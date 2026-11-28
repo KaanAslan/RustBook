@@ -30833,3 +30833,5915 @@ açıklanmıştır:
 *For other types an index expression a[b] is equivalent to \*std::ops::Index::index(&a, b), or
 \*std::ops::IndexMut::index_mut(&mut a, b) in a mutable place expression context. Just as with methods, Rust will also
 insert dereference operations on a repeatedly to find an implementation.*
+
+===========================================
+Operatör Metotları ve Dönüştürme Trait'leri
+===========================================
+
+Index ve IndexMut Trait'leri
+============================
+
+``Index`` trait'indeki ``index`` metoduna dikkat ediniz:
+
+.. code-block:: rust
+
+    pub trait Index<Idx>
+    where
+        Idx: ?Sized,
+    {
+        type Output: ?Sized;
+
+        // Required method
+        fn index(&self, index: Idx) -> &Self::Output;
+    }
+
+Bu metot ``Index`` trait'inin generic türü türünden bir indeks değeri alıp ``Output`` isimli ilişkili türden bir
+referansla geri dönmektedir. Yukarıdaki ``Date`` yapımız için bu trait'i desteklemeye çalışalım:
+
+.. code-block:: rust
+
+    impl Index<usize> for Date {
+        type Output = i32;
+
+        fn index(&self, index: usize) -> &i32 {
+            match index {
+                0 => &self.day,
+                1 => &self.month,
+                2 => &self.year,
+                _ => panic!("invalid date index"),
+            }
+        }
+    }
+
+``Index`` trait'inin generic parametresinin köşeli parantez içerisindeki ``index``'in türünü belirttiğini anımsayınız.
+Köşeli parantezler içerisinde genellikle ``usize`` türünden ``index`` değerleri bulunur. Ancak böyle bir zorunluluk
+yoktur. Yukarıdaki örneğimize göre ``Date`` türünden bir değişken ya da değer ile ``[]`` operatörünü kullandığımızda
+``[]`` içerisine ``usize`` türünden bir ``index`` değeri yazmak zorundayız. ``index`` metodunun geri dönüş değerinin
+``Output`` ilişkili türünden bir referans olması gerekir. Biz ``Index`` trait'ini desteklerken ``Output`` ilişkili
+türünü ``i32`` aldık. Bu durumda ``index`` metodunun geri dönüş değeri de ``&i32`` türünden olmak zorundadır. ``index``
+metodunun hemen her zaman ``self`` parametresinin içerisindeki bir değerle geri dönmesi gerekir. Çünkü geri dönüş değeri
+için bir ömür belirtilmediğinden ömür ``self`` ile ilişkili olmak zorundadır. Biz de ``index`` metodunun içerisinde
+``index`` 0 ise, ``self.day``, 1 ise ``self.month`` ve 2 ise ``self.year`` alanlarının adresiyle geri döndük. ``index``
+metotlarını yazarken geçersiz indeksler için mecburen ``panic!`` uygulamak gerekir. Operatör metodumuzun testini şöyle
+yapabiliriz:
+
+.. code-block:: rust
+
+    fn main() {
+        let date = Date::new(10, 12, 2021);
+
+        println!("{}/{}/{}", date[0], date[1], date[2]);
+    }
+
+Şimdi de ``IndexMut`` trait'ini destekleyelim. ``IndexMut`` trait'inin tanımlamasına bir kez daha dikkat ediniz:
+
+.. code-block:: rust
+
+    pub trait IndexMut<Idx>: Index<Idx>
+    where
+        Idx: ?Sized,
+    {
+        // Required method
+        fn index_mut(&mut self, index: Idx) -> &mut Self::Output;
+    }
+
+``IndexMut`` trait'i ``Index`` trait'inden türetilmiştir. Yani ``IndexMut`` trait'ini destekleyen programcı mutlaka
+``Index`` trait'ini de desteklemek zorundadır. Başka bir deyişle Rust'ta *write-only* bir ``[]`` operatör metodu
+yazılamamaktadır. ``index_mut`` metodunun birinci parametresinin ``&mut self`` türünden olduğuna dikkat ediniz. Yani bu
+operatörün mutlaka ``mut`` bir değişkenle kullanılması gerekmektedir. ``index_mut`` metodunun geri dönüş değeri de
+``&mut`` bir referanstır. ``IndexMut`` trait'inde ayrıca bir ``Output`` ilişkili türünün olmadığına da dikkat ediniz.
+``Output`` ilişkili türü ``Index`` trait'indeki türdür. Türemiş trait taban trait'in ilişkili türlerini
+kullanabilmektedir.
+
+``Date`` yapımız için bu trait'i şöyle destekleyebiliriz:
+
+.. code-block:: rust
+
+    impl IndexMut<usize> for Date {
+        fn index_mut(&mut self, index: usize) -> &mut i32 {
+            match index {
+                0 => &mut self.day,
+                1 => &mut self.month,
+                2 => &mut self.year,
+                _ => panic!("invalid date index"),
+            }
+        }
+    }
+
+``index_mut`` metodunda yapılanlar ``index`` metodunda yapılanlara benzerdir. Ancak geri döndürülen referans ``mut`` bir
+referanstır. Biz bu küçük örnekte atama sırasında herhangi bir geçerlilik sınaması yapmadık. Yani örneğin bu durumda
+yapıyı kullanan ``Date`` yapısının alanlarına geçersiz değerler de atayabilir. Bu metodun testini de şöyle yapabiliriz:
+
+.. code-block:: rust
+
+    fn main() {
+        let mut date = Date::new(10, 12, 2021);
+
+        println!("{}/{}/{}", date[0], date[1], date[2]);
+
+        date[0] = 20;
+        date[1] = 8;
+        date[2] = 2022;
+
+        println!("{}/{}/{}", date[0], date[1], date[2]);
+    }
+
+Yukarıdaki işlemlerin metot çağırma eşdeğerleri de şöyledir:
+
+.. code-block:: rust
+
+    fn main() {
+        let mut date = Date::new(10, 12, 2021);
+
+        println!("{}/{}/{}", *date.index(0), *date.index(1), *date.index(2));
+
+        *date.index_mut(0) = 20;
+        *date.index_mut(1) = 8;
+        *date.index_mut(2) = 22;
+
+        println!("{}/{}/{}", *date.index(0), *date.index(1), *date.index(2));
+    }
+
+Aşağıda örneğin tamamı verilmiştir.
+
+.. code-block:: rust
+
+    use std::ops::{Index, IndexMut};
+
+    fn main() {
+        let mut date = Date::new(10, 12, 2021);
+
+        println!("{}/{}/{}", date[0], date[1], date[2]);
+        date[0] = 20;
+        date[1] = 8;
+        date[2] = 2022;
+
+        println!("{}/{}/{}", date[0], date[1], date[2]);
+    }
+
+    struct Date {
+        day: i32,
+        month: i32,
+        year: i32,
+    }
+
+    impl Date {
+        fn new(day: i32, month: i32, year: i32) -> Self {
+            Date { day, month, year }
+        }
+
+        fn disp(&self) {
+            println!("{}/{}/{}", self.day, self.month, self.year);
+        }
+    }
+
+    impl Index<usize> for Date {
+        type Output = i32;
+
+        fn index(&self, index: usize) -> &i32 {
+            match index {
+                0 => &self.day,
+                1 => &self.month,
+                2 => &self.year,
+                _ => panic!("invalid date index"),
+            }
+        }
+    }
+
+    impl IndexMut<usize> for Date {
+        fn index_mut(&mut self, index: usize) -> &mut i32 {
+            match index {
+                0 => &mut self.day,
+                1 => &mut self.month,
+                2 => &mut self.year,
+                _ => panic!("invalid date index"),
+            }
+        }
+    }
+
+Farklı Türlerle İndeksleme
+--------------------------
+
+``[]`` operatör metodunda köşeli parantezler içerisine ``usize`` türünden bir ``index`` ifadesi getirilmesi zorunlu
+değildir. Eğer bağlam uygunsa programcı kendi yapı ya da ``enum`` türünden değişken ya da değerleri başka türlerle de
+indeksleyebilir. Örneğin bir ``enum`` türü için ``[]`` operatör metodunu aşağıdaki gibi destekleyebiliriz. Örneğin
+yukarıdaki ``Date`` yapımıza ilişkin bir değişkeni ``usize`` türüyle değil de ``DateType`` isimli bir ``enum`` türüyle
+de indeksleyebiliriz:
+
+.. code-block:: rust
+
+    enum DateType {
+        Day,
+        Month,
+        Year,
+    }
+
+    impl Index<DateType> for Date {
+        type Output = i32;
+
+        fn index(&self, index: DateType) -> &i32 {
+            match index {
+                DateType::Day => &self.day,
+                DateType::Month => &self.month,
+                DateTypeYear => &self.year,
+                _ => panic!("invalid date index"),
+            }
+        }
+    }
+
+    impl IndexMut<DateType> for Date {
+        fn index_mut(&mut self, index: DateType) -> &mut i32 {
+            match index {
+                DateType::Day => &mut self.day,
+                DateType::Month => &mut self.month,
+                DateTypeYear => &mut self.year,
+                _ => panic!("invalid date index"),
+            }
+        }
+    }
+
+Bu durumda artık köşeli parantezler içerisine ``DateType`` türünden bir değer de yazabiliriz. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let mut date = Date::new(10, 12, 2021);
+
+        println!("{}/{}/{}", date[DateType::Day], date[DateType::Month], date[DateType::Year]);
+        date[DateType::Day] = 20;
+        date[DateType::Month] = 8;
+        date[DateType::Year] = 2022;
+
+        println!("{}/{}/{}", date[DateType::Day], date[DateType::Month], date[DateType::Year]);
+    }
+
+Örneğin ``index``'in string olduğu bir kullanımı da mümkün hale getirebiliriz:
+
+.. code-block:: rust
+
+    impl Index<&str> for Date {
+        type Output = i32;
+
+        fn index(&self, index: &str) -> &i32 {
+            match index {
+                "day" => &self.day,
+                "month" => &self.month,
+                "year" => &self.year,
+                _ => panic!("invalid date index"),
+            }
+        }
+    }
+
+    impl IndexMut<&str> for Date {
+        fn index_mut(&mut self, index: &str) -> &mut i32 {
+            match index {
+                "day" => &mut self.day,
+                "month" => &mut self.month,
+                "year" => &mut self.year,
+                _ => panic!("invalid date index"),
+            }
+        }
+    }
+
+Kullanım için şöyle bir örnek verebiliriz:
+
+.. code-block:: rust
+
+    fn main() {
+        let mut date = Date::new(10, 12, 2021);
+
+        println!("{}/{}/{}", date["day"], date["month"], date["year"]);
+        date["day"] = 20;
+        date["month"] = 8;
+        date["year"] = 2022;
+
+        println!("{}/{}/{}", date["day"], date["month"], date["year"]);
+    }
+
+Range ile İndeksleme
+--------------------
+
+``[]`` operatör metoduna ``Range`` desteği de verebiliriz. Anımsanacağı gibi ``Range`` ve benzeri yapılar bir grup
+elemanı elde etmek için kullanılıyordu. Önce ``Range`` yapısını anımsatmak istiyoruz:
+
+.. code-block:: rust
+
+    pub struct Range<Idx> {
+        pub start: Idx,
+        pub end: Idx,
+    }
+
+Görüldüğü gibi yapının bir generic parametresi vardır, ``start`` ve ``end`` indeksleri aralık belirtmektedir. Şimdi
+aşağıdaki gibi bir ``MyArray`` yapımız olsun:
+
+.. code-block:: rust
+
+    struct MyArray {
+        array: [i32; 10]
+    }
+
+    impl MyArray {
+        fn new(array: [i32; 10]) -> MyArray {
+            MyArray {array}
+        }
+    }
+
+Burada ``MyArray`` 10 elemanlı ``i32`` türünden ``array`` isimli bir dizi alanına sahiptir. Biz de bu yapımız için
+``Range`` yapısını aşağıdaki gibi destekleyebiliriz:
+
+.. code-block:: rust
+
+    impl Index<Range<usize>> for MyArray {
+        type Output = [i32];
+
+        fn index(&self, range: Range<usize>) -> &[i32] {
+            &self.array[range]
+        }
+    }
+
+Burada bir noktaya dikkat ediniz. ``Output`` ilişkili türü ``[i32]`` biçiminde bir dilim belirtmektedir dolayısıyla da
+``index`` metodunun geri dönüş değeri ``&[i32]`` biçiminde bir dizi dilim referansıdır. Ancak bu metot çağrıldığında
+derleyici dereferens işlemini de kendisi yapmaktadır. (Dilim referanslarıyla doğrudan ``[]`` operatörünü
+kullanabildiğimizi anımsayınız.) Dolayısıyla bizim tıpkı normal dizileri dilimlerken yaptığımız gibi dilimleme
+işleminden elde edilen dizi diliminin adresini almamız gerekir. Örneğin:
+
+.. code-block:: rust
+
+    let a: [i32; 10] = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+    let ma = MyArray::new(a);
+
+    let rs: &[i32] = &ma[2..5];
+
+Bu işlemin eşdeğeri şöyledir:
+
+.. code-block:: rust
+
+    let rs: &[i32] = &*ma.index(2..5);
+
+Burada derleyicinin zaten ``*`` operatörünü uyguladığına dikkat ediniz. Biz atamayı şöyle yapamazdık:
+
+.. code-block:: rust
+
+    let rs: &[i32] = ma[2..5];
+
+Çünkü bu işlemin eşdeğeri şöyledir:
+
+.. code-block:: rust
+
+    let rs: &[i32] = *ma.index(2..5);
+
+Bir dizi dilimi dizi dilim referansına atanamaz.
+
+Tabii biz ``2..5`` biçiminde range operatörü yerine doğrudan ``Range`` nesnesini de kullanabilirdik:
+
+.. code-block:: rust
+
+    let rs: &[i32] = &ma[Range {start: 2, end: 5}];
+
+Deref ve DerefMut Trait'leri
+============================
+
+C++'ta olduğu gibi Rust'ta ``*`` operatörüne ilişkin operatör metodu yazılabilmektedir. Ancak Rust'ta bu operatör metodu
+doğrudan değil dolaylı bir biçimde yazılmaktadır. Bu işlemleri yapan operatör metotlarına gösterici gibi davranan
+yapılar ya da ``enum`` türleri oluşturmak amacıyla gereksinim duyulmaktadır. Gösterici gibi davranan yapılara (ya da
+sınıflara) İngilizce *smart pointer* denilmektedir.
+
+Rust'ta ``*`` operatörüne ilişkin operatör metotları ``Deref`` ve ``DerefMut`` trait'lerinin desteklenmesiyle
+yazılabilmektedir. ``Deref`` ve ``DerefMut`` trait'leri şöyle tanımlanmıştır:
+
+.. code-block:: rust
+
+    pub trait Deref {
+        type Target: ?Sized;
+
+        // Required method
+        fn deref(&self) -> &Self::Target;
+    }
+
+    pub trait DerefMut: Deref {
+        // Required method
+        fn deref_mut(&mut self) -> &mut Self::Target;
+    }
+
+``Deref`` ve ``DerefMut`` trait'lerinin generic olmadığına dikkat ediniz. ``Deref`` trait'inin ``Target`` isimli bir
+ilişkili türü vardır. ``deref`` metodu bu ilişkili tür türünden referansa geri dönmektedir. ``DerefMut`` trait'i
+``Deref`` trait'inden türetilmiş durumdadır. Bu trait'in ``deref_mut`` metodu ``&mut`` referans alıp ``&mut`` bir
+referans geri döndürmektedir.
+
+``x`` bir yapı ya da ``enum`` türünden ``mut`` olmayan bir değişken ya da değer belirtiyor olsun. ``*x`` ifadesinin
+eşdeğeri ``*x.deref()`` biçimindedir. Eğer ``x`` ``mut`` bir değişken ise ve ``*x`` ifadesine atama yapılıyorsa ``*x``
+ifadesinin eşdeğeri ``*x.deref_mut()`` biçiminde olur. Burada bir noktaya dikkat ediniz. ``deref`` ve ``deref_mut``
+metotları referans geri döndürmektedir. Bu referansa ``*`` operatörü uygulanmaktadır. Rust'ta C++'ta olduğu gibi
+doğrudan ``*`` operatör metodu yazılamamaktadır. Biz yapı ya da ``enum`` türünden değişken ya da değere ``*`` operatörü
+uyguladığımızda önce bu yapı ya da ``enum`` türünden değişken ya da değer üzerinde ``deref`` ya da ``deref_mut`` metodu
+çağrılmakta ve onun geri döndürdüğü referansın gösterdiği yere erişilmektedir. *The Rust Reference* dokümanlarında *The
+dereference operator* başlığında ``*`` operatörünün bu bağlamdaki davranışı şöyle açıklanmaktadır:
+
+    *On non-pointer types \*x is equivalent to \*std::ops::Deref::deref(&x) in an immutable place expression context and
+    \*std::ops::DerefMut::deref_mut(&mut x) in a mutable place expression context.*
+
+Örneğin:
+
+.. code-block:: rust
+
+    struct Number {
+        number: i32
+    }
+
+    impl Number {
+        fn new(number: i32) -> Number {
+            Number { number }
+        }
+
+        fn disp(&self) {
+            println!("{}", self.number)
+        }
+    }
+
+    impl Deref for Number {
+        type Target = i32;
+
+        fn deref(&self) -> &i32 {
+            &self.number
+        }
+    }
+
+Burada ``Deref`` trait'inin gerçekleştiriminde ``Target`` ilişkili türünün ``i32`` olduğuna dikkat ediniz. Bu durumda
+``deref`` metodu da ``&i32`` türünden geri dönüş değerine sahip olmak zorundadır. Metodun ``Number`` yapısının
+``number`` alanın adresiyle geri döndürüldüğüne dikkat ediniz. (Anımsanacağı gibi fonksiyonların ve metotların geri
+dönüş değerleri referans ise *lifetime elision* denilen özel iki durumda ömür bilgisinin iliştirilmesi elimine
+edilebilmektedir.)
+
+Yukarıdaki ``Number`` yapısı türünden bir değişken ya da değerle artık ``*`` operatörünü kullanabiliriz. Örneğin:
+
+.. code-block:: rust
+
+    let n = Number::new(10);
+
+    println!("{}", *n);
+
+Burada ``*n`` ifadesinin eşdeğeri ``*n.deref()`` biçimindedir.
+
+Bu örneğimizde ``n`` değişkenin ``mut`` olduğunu düşünelim:
+
+.. code-block:: rust
+
+    let mut n = Number::new(10);
+
+Biz yine ``n`` ile ``*`` operatörünü kullanabiliriz. Çünkü ``*n`` ifadesi ``n`` üzerinde bir değişiklik yapmayı
+hedeflememektedir. Ancak ``*n`` ifadesini ``*n = 20`` gibi bağlamda kullanamayız. Bu durumda bizim artık ``DerefMut``
+trait'ini de desteklememiz gerekir. Örneğin:
+
+.. code-block:: rust
+
+    impl DerefMut for Number {
+        fn deref_mut(&mut self) -> &mut i32 {
+            &mut self.number
+        }
+    }
+
+Burada ``deref_mut`` metodunun ``&mut self`` parametresine aldığına ve geri dönüş değerinin de ``&mut i32`` biçiminde
+olduğuna dikkat ediniz. Artık ``Number`` değişkenine ``*`` ile atama yapabiliriz:
+
+.. code-block:: rust
+
+    let mut n = Number::new(10);
+    *n = 20;            // geçerli
+
+Deref ve DerefMut ile Otomatik Referans Dönüştürmesi
+====================================================
+
+Biz yukarıda ``Deref`` ve ``DerefMut`` trait'lerini ``*`` operatörü bağlamında ele aldık. Ancak Rust'ta bu iki trait
+*deref conversion* denilen otomatik referans dönüştürmelerinde de devreye girmektedir. Anımsanacağı gibi Rust'ta
+*coercion* sözcüğü *otomatik dönüştürme* anlamına gelmektedir. Rust'ta temel türler arasında otomatik dönüştürmenin
+olmadığını da anımsayınız. Otomatik dönüştürmeler yalnızca referans ve göstericiler ile ilgili olarak yapılmaktadır. Bu
+konu *The Rust Reference* dokümanlarında *10.7 Type coercions* başlığında ele alınmıştır. Bu bölümde referanslar ve
+göstericilerle ilgili mümkün olan otomatik dönüştürmeler şöyle listelenmiştir:
+
+1) ``dyn T => dyn U``, eğer ``U`` trait'i ``T`` trait'inin taban trait'i ise
+2) ``&mut T => &T``
+3) ``*mut T => *const T``
+4) ``&T => *const T``
+5) ``&mut T => *mut T``
+6) ``&T`` ya da ``&mut T`` ``=> &U`` eğer ``T`` ``Deref<Target = U>`` trait'ini destekliyorsa
+7) ``&mut T => &mut U`` eğer ``T`` ``DerefMut<Target = U>`` trait'ini destekliyorsa
+
+Ayrıca bölümde *Unsized coercions* başlığı altında dizilerden dilimlere otomatik dönüştürmenin de mümkün olduğu
+belirtilmiştir:
+
+8) ``[T; n] => [T]``
+
+Tabii anımsanacağı gibi Rust'ta ``[T]`` türünden bir değişken bildirilememektedir. Ancak ``&[T]`` türünden değişkenler
+bildirilebilmektedir. Dolayısıyla bu 8'inci maddedeki dönüştürme aslında pratikte ``&[T; N] => &[T]`` biçiminde
+karşımıza çıkmaktadır.
+
+Yukarıdaki listede 6'ıncı ve 7'inci maddelere dikkat ediniz. Bu maddelerde özetle söylenmek istenen şey şudur: Eğer
+elimizde bir ``T`` türü varsa ancak bu ``T`` türü ``Deref<Target=U>`` trait'ini destekliyorsa ``&T`` türünden ``&U``
+türüne otomatik dönüştürme vardır. Benzer biçimde elimizde bir ``T`` türü varsa ancak bu ``T`` türü
+``DerefMut<Target=U>`` trait'ini destekliyorsa ``&mut T`` türünden ``&mut U`` türüne otomatik dönüştürme vardır.
+Örneğin:
+
+.. code-block:: rust
+
+    let n = Number::new(10);
+    let r: &i32;
+
+Aşağıdaki gibi bir atamanın yapılabilmesi için ``Number`` yapısının ``Deref<Target=i32>`` trait'ini destekliyor olması
+gerekir:
+
+.. code-block:: rust
+
+    r = &n;     // geçerli değer Number Deref<Target=i32> trait'ini destekliyorsa
+
+Benzer biçimde:
+
+.. code-block:: rust
+
+    let mut n = Number::new(10);
+    let r: &mut i32;
+
+Burada da aşağıdaki gibi bir atamanın yapılabilmesi için ``Number`` yapısının ``DerefMut<Target=i32>`` trait'ini
+destekliyor olması gerekmektedir:
+
+.. code-block:: rust
+
+    r = &mut n;
+
+Tersten gidersek eğer ``T`` türü ``Deref<Target=i32>`` trait'ini destekliyorsa biz ``T`` türünden bir değişkenin ya da
+değerin adresini ``Target`` türünden bir referansa atayabiliriz.
+
+Metot Çağrısı ve Alan Erişiminde Otomatik Dereferans (Autoderef)
+================================================================
+
+Anımsanacağı gibi ``x.foo()`` gibi metot çağırmasında ``x``'e alıcı (receiver) denilmektedir. Bu alıcı ile fonksiyonun
+birinci parametresi olan ``self`` parametresi tür bakımından eşleştirilmektedir. *The Rust Reference* dokümanları bu
+çağırma mekanizmasını şöyle açıklamıştır:
+
+    *The first step is to build a list of candidate receiver types. Obtain these by repeatedly dereferencing the
+    receiver expression’s type, adding each type encountered to the list, then finally attempting an unsized coercion at
+    the end, and adding the result type if that is successful.*
+
+    *Then, for each candidate T, add &T and &mut T to the list immediately after T.*
+
+    *For instance, if the receiver has type Box<[i32;2]>, then the candidate types will be Box<[i32;2]>, &Box<[i32;2]>,
+    &mut Box<[i32;2]>, [i32; 2] (by dereferencing), &[i32; 2], &mut [i32; 2], [i32] (by unsized coercion), &[i32], and
+    finally &mut [i32].*
+
+    *Then, for each candidate type T, search for a visible method with a receiver of that type in the following places:*
+
+    1) *T’s inherent methods (methods implemented directly on T).*
+    2) *Any of the methods provided by a visible trait implemented by T. If T is a type parameter, methods provided by
+       trait bounds on T are looked up first. Then all remaining methods in scope are looked up.*
+
+    *If this results in multiple possible candidates, then it is an error, and the receiver must be converted to an
+    appropriate receiver type to make the method call.*
+
+Bu açıklamalardan çıkan sonuç şöyledir: ``x.foo()`` gibi bir çağırma yapıldığında alıcı (receiver) üzerinde sürekli
+dereference işlemleri yapılarak (yani ``*`` operatörü uygulanarak) türler elde edilmekte ve her elde edilen tür ``T``
+olmak üzere ``T``, ``&T`` ve ``&mut T`` oluşturulan bir listeye eklenmektedir. En nihayetinde listeye diziden dilime
+dönüştürme söz konusuysa bu dizi dilim türü de eklenmektedir. İşte bu listedeki tüm elemanlara ilişkin türlerde ``foo``
+metodu aranır. Eğer böyle tek bir fonksiyon bulunursa ve o fonksiyonun birinci parametresi olan ``self`` parametresi bu
+alıcıyla uyumluysa o metot çağrılır. Eğer bu biçimde listedeki türlerde birden fazla metot bulunursa ya da hiç metot
+bulunmazsa error oluşur. Örneğin:
+
+.. code-block:: rust
+
+    x.foo();
+
+çağrısı yapılmış olsun. Buradaki ``x`` henüz görmemiş olsak da ``Box<[i32; 5]>`` türünden olsun. İşte aday alıcı listesi
+şöyle oluşturulmaktadır:
+
+.. code-block:: text
+
+    Box<[i32; 2]>
+    &Box<[i32; 2]>
+    &mut Box<[i32; 2]>
+    [i32; 2]
+    &[i32; 2]
+    &mut [i32; 2]
+    [i32]
+    &[i32]
+    &mut [i32]
+
+Biz henüz bu noktada ``Box`` türünü görmedik. Ancak burada ``Box`` türü dereferens edildiğinde (yani ``Box`` türüne
+``*`` operatörü uygulandığında) ``[i32; 2]`` türü elde edilmektedir. İşte nihayetinde elde edilen bu alıcı listesindeki
+her türde çağrılan metot aranacaktır. Eğer böyle bir metot bulunursa o çağrılacak, birden fazla metot bulunursa ya da
+hiç metot bulunamazsa bu durum error ile sonuçlanacaktır.
+
+Daha önce de belirttiğimiz gibi *The Rust Reference* dokümanlarında *8.2.11 (Field Access Expressions)* başlığında
+``x.a`` gibi bir alan erişimi için şunlar söylenmiştir:
+
+    *If the type of the container operand implements Deref or DerefMut depending on whether the operand is mutable, it
+    is automatically dereferenced as many times as necessary to make the field access possible. This process is also
+    called autoderef for short.*
+
+Burada anlatılmak istenen şey şudur: ``x.a`` gibi bir erişimde nokta operatörünün solunda operand'ın türünde
+(örneğimizde ``x``) bir ``a`` alanı yoksa bu operand'a sürekli olarak ``*`` operatörü uygulanır. Ta ki ifade geçerli
+olana kadar. İfadenin ilk geçerli olduğu durumdaki erişim gerçekleştirilir. Tabii ifade hala geçersiz olursa error
+oluşacaktır. Örneğin:
+
+.. code-block:: rust
+
+    let s = Sample { val: 10 };
+    let rs = &s;
+
+Burada biz ``s.val`` erişimini yapmış olalım. ``&Sample`` türünde ``val`` isimli bir alan yoktur. Bu durumda ``*rs``
+ifadenin türünde ``val`` alanı aranır. ``*rs`` ``Sample`` türünden olduğu için ve ``Sample`` türünde ``val`` alanı
+olduğu için erişim geçerlidir.
+
+AsRef ve AsMut Trait'leri
+=========================
+
+Standart kütüphanede ``Deref`` ve ``DerefMut`` trait'lerine benzer ``std::convert`` modülünde ``AsRef`` isimli ve
+``AsMut`` isimli trait'ler de vardır. ``AsRef`` trait'i şöyle tanımlanmıştır:
+
+.. code-block:: rust
+
+    pub trait AsRef<T>
+    where
+        T: ?Sized,
+    {
+        // Required method
+        fn as_ref(&self) -> &T;
+    }
+
+``AsMut`` trait'i de şöyle tanımlanmıştır:
+
+.. code-block:: rust
+
+    pub trait AsMut<T>
+    where
+        T: ?Sized,
+    {
+        // Required method
+        fn as_mut(&mut self) -> &mut T;
+    }
+
+Görüldüğü gibi iki trait arasındaki tek fark referansların ``mut``'luk durumudur. ``AsRef<T>`` ve ``AsMut<T>`` bu
+trait'ler bunları destekleyen türden ``T`` türüne dönüştürme yapmak için kullanılmaktadır. Ancak bu trait'ler otomatik
+dönüştürmede devreye girmemekte ve otomatik dereferens işlemini yapmamaktadır. Dolayısıyla bu trait'ler ``*``
+operatörüne ilişkin operatör metotlarının yazılmasında kullanılamazlar. Ancak açıkça (explicit) dönüştürme vurgulanmak
+isteniyorsa bu trait'ler tercih edilebilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    struct Number {
+        number: i32
+    }
+
+    impl Number {
+        fn new(number: i32) -> Number {
+            Number { number }
+        }
+
+        fn disp(&self) {
+            println!("{}", self.number)
+        }
+    }
+
+    impl AsRef<i32> for Number {
+        fn as_ref(&self) -> &i32 {
+            &self.number
+        }
+    }
+
+    impl AsMut<i32> for Number {
+        fn as_mut(&mut self) -> &mut i32 {
+            &mut self.number
+        }
+    }
+
+Burada ``Deref`` yerine ``AsRef``, ``DerefMut`` yerine ``AsMut`` trait'leri desteklenmiştir. Ancak artık biz ``Number``
+türünden bir değişkenden içerisindeki ``number`` alanının adresini açıkça ``as_ref`` ve ``as_mut`` metotlarını çağırarak
+elde edebiliriz. Örneğin:
+
+.. code-block:: rust
+
+    let mut n = Number::new(10);
+    let r: &i32;
+    let k: &mut i32;
+
+    r = n.as_ref();
+    println!("{}", *r);
+
+    k = n.as_mut();
+    *k = 20;
+    n.disp();
+
+Burada bir kez daha ``Deref`` ve ``DerefMut`` ile ``AsRef`` ve ``AsMut`` trait'lerinin arasındaki farkları vurgulamak
+istiyoruz:
+
+1) ``Deref`` ve ``DerefMut`` trait'leri desteklenirse ``*`` operatörü ilgili tür için kullanılabilir. Ancak ``AsRef`` ve
+   ``AsMut`` trait'lerinin böyle bir etkisi yoktur.
+
+2) ``Deref`` ve ``DerefMut`` trait'leri bunları destekleyen tür türünden değişkenlerin adresleri alındığında ilgili türe
+   otomatik dönüşüm (deref coercion) sağlamaktadır. Ancak ``AsRef`` ve ``AsMut`` trait'lerinin böyle bir özelliği
+   yoktur.
+
+Yani biz yalnızca ``AsRef`` ve ``AsMut`` trait'lerini desteklersek aşağıdaki işlemleri yapamayız:
+
+.. code-block:: rust
+
+    let n = Number::new(10);
+    let r: &i32;
+    let x: i32;
+
+    r = &n;     // error! bu işlem ancak Deref trait'i ile mümkündür
+    x = *x;     // error! bu işlem ancak Deref trait'i ile mümkündür
+
+Generic Yapılarda Operatör Metotları ve ``num`` Crate'i
+=======================================================
+
+Biz yukarıdaki örneklerde operatör metotlarını generic olmayan yapılarda kullandık. Eğer yapı (ya da ``enum``) generic
+ise sentaks biraz kafa karıştırıcı olabilmektedir. Bu nedenle generic yapı ya da ``enum`` türlerine ilişkin operatör
+metotlarının yazımı üzerinde de ayrıca durmak istiyoruz.
+
+Daha önce üzerinde çalışmış olduğumuz ``Rational`` yapısını bu kez generic olarak gerçekleştirmeye çalışalım:
+
+.. code-block:: rust
+
+    struct Rational<T> {
+        a: T,
+        b: T
+    }
+
+Rasyonel sayıların pay ve paydasının tamsayı olması gerektiğini anımsayınız. O halde bizim bu generic ``Rational``
+yapımızda generic ``T`` parametresi için *işaretli tamsayı türünden olma* sınırlamasını oluşturmamız gerekir. Rust'ta
+tür sınırlamalarının trait'lerle yapıldığını görmüştük. Peki bu işi yapan standart bir trait var mıdır? Maalesef Rust'ta
+bu sınırlamayı yapabilecek standart bir trait yoktur. Rust'ın standart kütüphanesi minimalist tutulmuştur. Standart
+kütüphanenin yetmediği durumlarda başkaları tarafından yazılmış olan kütüphaneler kullanılmaktadır. İşte temel türler
+üzerinde sınırlamalar yapmak için ``num`` isimli başkaları tarafından yazılmış bir crate bulunmaktadır. Anımsanacağı
+gibi bir crate'i kullanmak için tek yapılacak şey `.toml` dosyasında ``[dependencies]`` bölümüne crate'in versiyon
+numarasını belirtmektir. Örneğin:
+
+.. code-block:: toml
+
+    [package]
+    name = "RustRover-Project"
+    version = "0.1.0"
+    edition = "2021"
+
+    [dependencies]
+    num="0.4.2"
+
+``num`` crate'nin dokümantasyonuna *docs.rs* sitesindeki aşağıdaki bağlantıyla erişebilirsiniz:
+
+https://docs.rs/num/latest/num/
+
+``num`` crate'nin içerisindeki tür sınırlaması için oluşturulmuş önemli trait'ler şunlardır:
+
+* ``num::Integer`` - Tüm tamsayı türleri (hem işaretli hem işaretsiz) için genel trait
+* ``num::Signed`` - İşaretli sayılar için trait (negatif değer alabilenler)
+* ``num::PrimInt`` - Primitive integer türleri için trait
+* ``num::Num`` - Temel sayısal operasyonlar için en genel trait
+* ``num::Float`` - ``f32`` ve ``f64`` türleri için trait
+
+Bu durumda biz ``Rational`` yapı tanımlamasında ya da ``impl`` bloklarında aşağıdaki gibi tür sınırlaması
+uygulayabiliriz:
+
+.. code-block:: rust
+
+    use num::{Integer, Signed};
+    use std::fmt::Display;
+
+    struct Rational<T: Integer + Signed + Display = i64> {
+        a: T,
+        b: T
+    }
+
+Generic ``Rational`` yapımız için ``new`` ilişkili fonksiyonunu ve ``disp`` metodunu tanımlayalım:
+
+.. code-block:: rust
+
+    use num::{Integer, Signed, Zero, One};
+    use std::fmt::Display;
+
+    struct Rational<T = i64>
+    where T: Integer + Signed + Copy
+    {
+        a: T,
+        b: T
+    }
+
+    impl<T> Rational<T>
+    where T: Integer + Signed + Copy {
+        fn new(a: T, b: T) -> Result<Rational<T>, &'static str> {
+            if b == T::zero() {
+                return Err("invalid rational number");
+            }
+            let mut result = Rational { a, b };
+            result.simplify();
+            Ok(result)
+        }
+
+        fn gcd(mut a: T, mut b: T) -> T {
+            if a == Zero::zero() { return b; }
+            if b == Zero::zero() { return a; }
+            while b != Zero::zero() {
+                let r = a % b;
+                a = b;
+                b = r;
+            }
+            a
+        }
+
+        fn simplify(&mut self) {
+            let gcd = Self::gcd(self.a.abs(), self.b.abs());
+
+            self.a = self.a / gcd;
+            self.b = self.b / gcd;
+        }
+
+        fn disp(&self)
+        where T: Display {
+            if self.a == Zero::zero() {
+                println!("0");
+            }
+            else if self.b == One::one() {
+                println!("{}", self.a);
+            }
+            else {
+                println!("{}/{}", self.a, self.b);
+            }
+        }
+    }
+
+Burada ``disp`` metodunun nasıl yazıldığına dikkat ediniz. ``T`` generic parametresi zaten ``Integer`` ve ``Signed``
+trait'lerini destekliyor olduğu için biz de ``Display`` trait'ini desteklediğimizde artık ``self.a`` ve ``self.b``
+değerlerini ``println!`` makrosuyla yazdırabilir hale gelmekteyiz. Metotlarda 0 ve 1 sabitleri yerine ``num``
+crate'indeki ``Zero::zero`` ve ``One::one`` ilişkili fonksiyonlarının kullanıldığına dikkat ediniz. Biz bu metot
+içerisinde doğrudan 0 ve 1 sabitlerini kullanamayız. Her ne kadar ``T`` türü işaretli tamsayı türlerinden biri olacak
+biçimde sınırlandırılmışsa da karşılaştırma operatörlerinin her iki operand'ının da aynı türden olma zorunluluğu
+nedeniyle bu işlemi yapamamaktayız.
+
+Şimdi ``+`` ve ``-`` operatörlerine ilişkin operatör metotlarını yazalım:
+
+.. code-block:: rust
+
+    impl<T> Add<Rational<T>> for Rational<T>
+    where T: Integer + Signed + Copy {
+        type Output = Rational<T>;
+
+        fn add(self, other: Rational<T>) -> Rational<T> {
+            let a = self.a * other.b + self.b * other.a;
+            let b = self.b * other.b;
+
+            let mut result = Rational { a, b };
+            result.simplify();
+            result
+        }
+    }
+
+    impl<T> Sub<Rational<T>> for Rational<T>
+    where T: Integer + Signed + Copy {
+        type Output = Rational<T>;
+
+        fn sub(self, other: Rational<T>) -> Rational<T> {
+            let a = self.a * other.b - self.b * other.a;
+            let b = self.b * other.b;
+
+            let mut result = Rational { a, b };
+            result.simplify();
+            result
+        }
+    }
+
+Diğer operatör metotları da benzer biçimde yazılabilir. Bu örneğin bütünsel halini aşağıda veriyoruz.
+
+.. code-block:: rust
+
+    use num::{Integer, Signed, Zero, One};
+    use std::fmt::Display;
+    use std::ops::{Add, Sub};
+
+    fn main() {
+        let x = Rational::new(1, 2).unwrap();
+        let y = Rational::new(1, 2).unwrap();
+        let z: Rational<i32>;
+
+        z = x - y;
+        z.disp();
+    }
+
+    struct Rational<T = i64>
+    where T: Integer + Signed + Copy
+    {
+        a: T,
+        b: T
+    }
+
+    impl<T> Rational<T>
+    where T: Integer + Signed + Copy {
+        fn new(a: T, b: T) -> Result<Rational<T>, &'static str> {
+            if b == T::zero() {
+                return Err("invalid rational number");
+            }
+            let mut result = Rational { a, b };
+            result.simplify();
+            Ok(result)
+        }
+
+        fn gcd(mut a: T, mut b: T) -> T {
+            if a == Zero::zero() { return b; }
+            if b == Zero::zero() { return a; }
+            while b != Zero::zero() {
+                let r = a % b;
+                a = b;
+                b = r;
+            }
+            a
+        }
+
+        fn simplify(&mut self) {
+            let gcd = Self::gcd(self.a.abs(), self.b.abs());
+
+            self.a = self.a / gcd;
+            self.b = self.b / gcd;
+        }
+
+        fn disp(&self)
+        where T: Display {
+            if self.a == Zero::zero() {
+                println!("0");
+            }
+            else if self.b == One::one() {
+                println!("{}", self.a);
+            }
+            else {
+                println!("{}/{}", self.a, self.b);
+            }
+        }
+    }
+
+    impl<T> Add<Rational<T>> for Rational<T>
+    where T: Integer + Signed + Copy {
+        type Output = Rational<T>;
+
+        fn add(self, other: Rational<T>) -> Rational<T> {
+            let a = self.a * other.b + self.b * other.a;
+            let b = self.b * other.b;
+
+            let mut result = Rational { a, b };
+            result.simplify();
+            result
+        }
+    }
+
+    impl<T> Sub<Rational<T>> for Rational<T>
+    where T: Integer + Signed + Copy {
+        type Output = Rational<T>;
+
+        fn sub(self, other: Rational<T>) -> Rational<T> {
+            let a = self.a * other.b - self.b * other.a;
+            let b = self.b * other.b;
+
+            let mut result = Rational { a, b };
+            result.simplify();
+            result
+        }
+    }
+
+From ve Into Trait'leri
+=======================
+
+Rust'ta C++'taki gibi *tür dönüştürme operatör fonksiyonu* yoktur. Yukarıda görmüş olduğumuz ``Deref`` ve ``DerefMut``
+trait'leri sahipliği bırakmadan değişken içerisindeki alanın adresiyle geri dönmek için kullanılmaktadır. ``Deref`` ve
+``DerefMut`` trait'lerinin bir çeşit ödünç alma mekanizmasını uyguladığına dikkat ediniz. Rust'ta bu trait'lerin
+desteklenmesi ile C++'taki tür dönüştürme operatör fonksiyonu etkisi tam olmasa da adres yoluyla kısmen karşılamaktadır.
+
+Rust'ta ``Deref`` ve ``DerefMut`` trait'lerinin yanı sıra değişkenin sahipliğini devrederek dönüştürme yapmak için
+``std::convert`` modülünde bulunan ``From`` ve ``Into`` trait'leri de bulundurulmuştur. Bu trait'ler için standart
+prelude içerisinde ``use`` işlemi yapıldığından dolayı trait isimleri doğrudan kullanılabilmektedir. Biz aslında
+``From`` trait'iyle daha önce karşılaşmıştık:
+
+.. code-block:: rust
+
+    let s = String::from("ankara");
+
+İşte aslında ``String`` yapısındaki ``from`` ilişkili fonksiyonu ``From`` trait'inden gelmektedir.
+
+``From`` trait'i şöyle tanımlanmıştır:
+
+.. code-block:: rust
+
+    pub trait From<T>: Sized {
+        // Required method
+        fn from(value: T) -> Self;
+    }
+
+Burada ``from`` fonksiyonun bir metot olmadığına ilişkili fonksiyon olduğuna dikkat ediniz. Fonksiyon ``T`` türünden bir
+parametreye sahiptir. Parametre bir referans olmadığı için sahiplik devri söz konusu olmaktadır. Fonksiyonun geri dönüş
+değeri ``From`` trait'ini destekleyen tür türünden olmak zorundadır. Biz ``X`` türünden bir yapı ya da ``enum`` türünün
+``From<T>`` trait'ini desteklediğini görmüş olalım. Bu durumda şunu anlamalıyız: *X yapı ya da* ``enum`` *türünün*
+``from`` *isimli bir ilişkili fonksiyonu vardır. Bu* ``from`` *fonksiyonu* ``T`` *türünden bir değeri alıp* ``X``
+*türünden bir değer vermektedir*. Aşağıdaki kullanıma dikkat ediniz:
+
+.. code-block:: rust
+
+    let s = String::from("ankara");
+
+Burada biz ``String`` yapısında ``From<&str>`` trait'inin desteklendiğini anlıyoruz. Bu ``from`` fonksiyonu parametre
+olarak ``&str`` alıp bize ``String`` vermektedir. Şimdi de aşağıdaki örneğe bakınız:
+
+.. code-block:: rust
+
+    struct Number {
+        number: i32
+    }
+
+    impl Number {
+        fn new(number: i32) -> Number {
+            Number { number }
+        }
+
+        fn disp(&self) {
+            println!("{}", self.number)
+        }
+    }
+
+    impl From<i32> for Number {
+        fn from(value: i32) -> Number {
+            Number { number: value }
+        }
+    }
+
+    impl From<&str> for Number {                // dikkat! aslında kötü bir fikir
+        fn from(s: &str) -> Number {
+            Number { number: s.parse().unwrap() }
+        }
+    }
+
+Burada ``i32`` alıp ``Number`` veren ve ``&str`` alıp ``Number`` veren iki ``from`` fonksiyonu oluşturulmuştur. ``From``
+trait'indeki ``from`` fonksiyonunun her zaman başarılı olması gerektiğine dikkat ediniz. Aslında bu nedenle ``&str``
+alıp ``Number`` veren ``from`` fonksiyonunu oluşturmak iyi bir teknik değildir. Çünkü bu durumda eğer string
+içerisindeki yazı ``i32`` ile temsil edilen bir sayı belirtmiyorsa ``panic`` oluşacaktır.
+
+.. code-block:: rust
+
+    fn main() {
+        let n = Number::from(10);
+        n.disp();
+
+        let k = Number::from("20");
+        k.disp();
+    }
+
+    struct Number {
+        number: i32
+    }
+
+    impl Number {
+        fn new(number: i32) -> Number {
+            Number { number }
+        }
+
+        fn disp(&self) {
+            println!("{}", self.number)
+        }
+    }
+
+    impl From<i32> for Number {
+        fn from(value: i32) -> Number {
+            Number { number: value }
+        }
+    }
+
+    impl From<&str> for Number {                // dikkat! aslında kötü bir fikir
+        fn from(s: &str) -> Number {
+            Number { number: s.parse().unwrap() }
+        }
+    }
+
+``From`` trait'indeki ``from`` fonksiyonunun referans almadığına doğrudan değerin kendisini aldığına dikkat ediniz. O
+halde eğer kaynak tür ``Copy`` türünden değilse bir sahiplik devri de söz konusu olacaktır. Örneğin:
+
+.. code-block:: rust
+
+    struct Number<T> {
+        number: T
+    }
+
+    struct Rational {
+        a: i64,
+        b: i64
+    }
+
+    impl From<Rational> for Number<f64> {
+        fn from(r: Rational) -> Number<f64> {
+            Number { number: r.a as f64 / r.b as f64 }
+        }
+    }
+
+Burada ``Number`` generic bir yapıdır. ``From`` trait'i ``Number<f64>`` desteklenmiştir. Burada ``from`` fonksiyonu
+``Rational`` alıp ``Number<f64>`` vermektedir. Ancak ``Rational`` yapısı ``Copy`` türünden olmadığı için sahiplik devri
+söz konusu olacaktır. Dolayısıyla biz ``from`` çağrısından sonra artık argüman olarak verdiğimiz değişkeni kullanamayız:
+
+.. code-block:: rust
+
+    let r = Rational { a: 1, b: 2 };
+    let n = Number::from(r);
+
+    println!("{}", n.number);
+
+    println!("{}/{}", r.a, r.b);        // error! sahiplik devredildi
+
+.. code-block:: rust
+
+    fn main() {
+        let r = Rational {a: 1, b: 2};
+        let n = Number::from(r);
+
+        println!("{}", n.number);
+
+        // println!("{}/{}", r.a, r.b);        ===> error! sahiplik devredildi
+    }
+
+    struct Number<T> {
+        number: T
+    }
+
+    struct Rational {
+        a: i64,
+        b: i64
+    }
+
+    impl From<Rational> for Number<f64> {
+        fn from(r: Rational) -> Number<f64> {
+            Number { number: r.a as f64 / r.b as f64 }
+        }
+    }
+
+``Into`` Trait'i
+----------------
+
+``Into`` trait'i ``From`` trait'inin metotsal ters biçimi gibidir. Şöyle tanımlanmıştır:
+
+.. code-block:: rust
+
+    pub trait Into<T>: Sized {
+        // Required method
+        fn into(self) -> T;
+    }
+
+Buradaki ``into`` artık bir metottur. Bu metot trait'i destekleyen türden bir değeri alıp generic parametreyle
+belirtilen türe dönüştürmektedir. ``into`` metodunun parametresinin ``&self`` değil ``self`` biçiminde olduğuna dikkat
+ediniz. Yani metot çağrıldıktan sonra yine sahiplik devri yapılacaktır. Örneğin:
+
+.. code-block:: rust
+
+    struct Number {
+        number: i32
+    }
+
+    impl Number {
+        fn new(number: i32) -> Number {
+            Number { number }
+        }
+
+        fn disp(&self) {
+            println!("{}", self.number)
+        }
+    }
+
+    impl From<i32> for Number {
+        fn from(value: i32) -> Number {
+            Number { number: value }
+        }
+    }
+
+    impl Into<i32> for Number {
+        fn into(self) -> i32 {
+            self.number
+        }
+    }
+
+Burada ``from`` fonksiyonu ``i32``'den ``Number`` türüne ``into`` fonksiyonu ise ``Number`` türünden ``i32`` türüne
+dönüştürme yapmaktadır. Bu metotları aşağıdaki gibi kullanmış olalım:
+
+.. code-block:: rust
+
+    let n = Number::from(10);
+    n.disp();
+
+    let val: i32 = n.into();
+    println!("{}", val);
+
+Burada ``into`` metodunun kullanımına dikkat ediniz:
+
+.. code-block:: rust
+
+    let val: i32 = n.into();
+
+``into`` metodunun hangi türe dönüştürme yapmak için kullanıldığını derleyiciye söylemek için hedef türün açıkça
+belirtilmesi gerekmektedir. Aşağıdaki kullanım geçerli değildir:
+
+.. code-block:: rust
+
+    let val = n.into();                     // error!
+
+Burada derleyici hangi türe dönüştürme yapan ``into`` metodunun kullanılacağını anlayamamaktadır. (Örneğimizde yalnızca
+``i32`` türüne dönüştürme yapan ``into`` metodu vardır. Ancak derleyici *nasıl olsa yalnızca bir tane* ``into`` *var o
+halde hedef tür* ``i32`` *olmalıdır* biçiminde bir akıl yürütme yapmamaktadır.) Peki biz ``into`` metodunda hedef türü
+nasıl açıkça belirtebiliriz? Aşağıdaki bir sentaks geçerli değildir:
+
+.. code-block:: rust
+
+    let val = n.into::<i32>();              // error!
+
+Çünkü burada ``into`` metodu generic değildir, ``Into`` trait'i generic'tir. O halde mecburen bu işlem için UFCS
+sentaksını kullanmamız gerekir:
+
+.. code-block:: rust
+
+    let val = Into::<i32>::into(n);         // geçerli
+
+``into`` metodunda ``self`` üzerinden sahiplik devrinin yapıldığına dikkat ediniz:
+
+.. code-block:: rust
+
+    let n = Number::from(10);
+    let val: i32;
+
+    val = n.into();
+    println!("{}", val);
+
+    println!("{}", n.number);       // error!
+
+Bu örnekte ``n`` değişkenin sahipliği devredilerek tüketilmiştir. Dolayısıyla ``into`` çağrısından sonra artık biz ``n``
+değişkenini kullanamayız.
+
+Kaplayıcı Destekleme (Blanket Implementation)
+---------------------------------------------
+
+Rust'ın standart kütüphanesinde ``From<T>`` türünü destekleyen her tür için ``Into<T>`` desteği de *kaplayıcı destekleme
+(blanket implementation)* yoluyla verilmiştir. ``From`` trait'i üzerinden ``Into`` kaplayıcı desteklemesi şöyle
+oluşturulmuştur:
+
+.. code-block:: rust
+
+    impl<T, U> Into<U> for T
+    where
+        U: From<T>
+    {
+        fn into(self) -> U {
+            U::from(self)
+        }
+    }
+
+Burada ana noktaya dikkat ediniz: Aslında ``from`` kullanılarak ``into`` yazılabilmektedir. Yukarıdaki kapsayıcı
+destekleme şu anlama gelmektedir: Eğer bir ``U`` türünden ``T`` türüne dönüştürme yapan bir ``from`` fonksiyonu varsa
+``U`` türünün içerisinde de ``T`` türünde dönüştürme yapan bir ``into`` metodu da otomatik olarak oluşturulmaktadır.
+Yani örneğin biz ``i32`` türünden ``Number`` türüne dönüştürme yapan bir ``from`` fonksiyonu oluşturmuşsak, ``i32``
+türünün içerisinde de ``Number`` türüne dönüştürme yapan bir ``into`` metodu da otomatik olarak oluşturulmaktadır. Bunun
+için bizim ayrıca ``i32`` türü için ``Number`` türüne dönüştürme yapan ``into`` metodunu yazmamıza gerek yoktur.
+Örneğin:
+
+.. code-block:: rust
+
+    struct Number {
+        number: i32
+    }
+
+    impl Number {
+        fn new(number: i32) -> Number {
+            Number { number }
+        }
+
+        fn disp(&self) {
+            println!("{}", self.number)
+        }
+    }
+
+    impl From<i32> for Number {
+        fn from(value: i32) -> Number {
+            Number { number: value }
+        }
+    }
+
+Burada ``i32`` türünden ``Number`` türüne dönüştürme yapan ``from`` ilişkili fonksiyonunu biz yazdık. Artık ``i32``
+türünün içerisinde de ``Number`` türüne dönüştürme yapan ``into`` metodu kapsayıcı destekleme sayesinde otomatik olarak
+oluşturulacaktır. Burada sıklıkla yapılan bir yanlış anlaşılmaya dikkatinizi çekmek istiyoruz: ``i32`` türünden
+``Number`` türüne ``from`` ile yapılan dönüştürmenin kapsayıcı karşılığı ``Number`` türünden ``i32`` türüne yapılan
+dönüştürme değildir, yine ``i32`` türünden ``Number`` türüne yapılan ancak ``i32`` içerisindeki metotla yapılan
+dönüştürmedir. Zaten kapsayıcı destekleme *bir fonksiyon ya da metot varsa onu kullanarak diğerinin otomatik yazılması*
+anlamına gelmektedir. Örneğin elimizde ``i32`` türünden ``Number`` türüne dönüştürme yapan bir ``from`` fonksiyonu varsa
+biz ``i32`` türünden ``Number`` türüne dönüştürme yapan ``into`` metodunu bu fonksiyonu kullanarak aşağıdaki gibi
+yazabiliriz:
+
+.. code-block:: rust
+
+    impl Into<Number> for i32 {
+        fn into(self) -> Number {
+            Number::from(self)
+        }
+    }
+
+Buradaki ``self`` artık ``i32`` anlamına gelmektedir. Tabii biz bu biçimde bir desteği kodumuza eklersek aynı zamanda
+kapsayıcı destekleme de bulunduğu için error oluşacaktır. Ancak burada bizim göstermek istediğimiz şey ``U`` türünden
+``T`` türüne dönüştürme yapan bir ``from`` fonksiyonu varsa ``U`` türü için ``T`` türüne dönüştürme yapan ``into``
+metodu da ``from`` metodu kullanılarak yazılabilmektedir. Örneğin ``Rational`` türünden ``Number`` türüne dönüştürme
+yapan bir ``from`` fonksiyonu varsa ``Rational`` türünden de ``Number`` türüne dönüştürme yapan bir ``into`` metodu
+otomatik olarak bulunuyor olacaktır. Örneğin:
+
+.. code-block:: rust
+
+    let s = String::from("ankara");
+
+Burada ``&str`` türünden ``String`` türüne dönüştürme yapan bir ``from`` fonksiyonun olduğunu görüyorsunuz. O halde
+``&str`` türünün içerisinde de ``String`` türüne dönüştürme yapan bir ``into`` metodu bulunmak zorundadır:
+
+.. code-block:: rust
+
+    let k: String;
+
+    k = "ankara".into();
+
+From Metodunun Tercih Edilmesi
+------------------------------
+
+Yukarıda da belirttiğimiz gibi biz ``i32`` türünden ``Number`` türüne dönüştürme yapan ``from`` fonksiyonunu yazmış
+olalım. Bu durum bizim ``Number`` türünden ``i32`` türüne dönüştürme yapabileceğimiz anlamına gelmemektedir. ``i32``
+içerisinde ``Number`` türüne dönüştürme yapan bir metodun da otomatik bulundurulduğu anlamına gelmektedir.
+
+Peki biz ``Number`` türünden de ``i32`` türüne dönüştürme yapmak isteyelim. Bu durumda ``Number`` için ``i32``
+dönüştürmesi yapan ``into`` metodunu mu yazmalıyız, yoksa ``i32`` için ``Number`` dönüştürmesini yapan ``from`` metodunu
+mu yazmalıyız? İşte bu tür durumlarda *her zaman* ``from`` *metodunun yazılması* tercih edilmektedir. Nasıl olsa
+``into`` metodu da kapsayıcı destekleme sayesinde otomatik olarak oluşturulacaktır.
+
+===============================================
+Rust'ta Hataların Ele Alınması (Error Handling)
+===============================================
+
+Bu bölümde Rust'ta *hataların ele alınması (error handling)* konusu üzerinde duracağız.
+
+C ve Exception Mekanizması ile Hata Ele Alma
+============================================
+
+C'de hataların ele alınması genellikle fonksiyonların geri dönüş değerlerinin kontrol edilmesi yoluyla yapılmaktadır.
+Yani programcı bir fonksiyonu çağırdığında fonksiyonun başarılı olup olmadığını genellikle fonksiyonun geri dönüş
+değerine bakarak tespit eder ve hata durumunda gerekli işlemleri ``if`` deyimini kullanarak gerçekleştirir. Örneğin
+UNIX/Linux sistemlerindeki POSIX fonksiyonlarının önemli bir bölümü ``int`` türden geri dönüş değerine sahiptir. Bu
+fonksiyonlar başarı durumunda 0 değerine başarısızlık durumunda -1 değerine geri dönmektedir:
+
+.. code-block:: c
+
+    struct stat finfo;
+
+    if (stat("test.dat", &finfo) == -1) {
+        perror("stat");
+        exit(EXIT_FAILURE);
+    }
+
+Aynı teknik çoğu kez C++'ta da kullanılmaktadır. Ancak C++, Java ve C# gibi diller *exception* mekanizmasına da
+sahiptir. Bu sayede bir kod içerisinde her fonksiyon çağrısının geri dönüş değerini kontrol etmeye gerek kalmamaktadır.
+Bu fonksiyonlar başarısızlık durumunda exception fırlatmakta ve fırlatılan exception'lar ortak bir noktada ele
+alınabilmektedir. Örneğin biz Linux sistemlerinde peşi sıra üç kez ``read`` işlemi yapmış olalım:
+
+.. code-block:: c
+
+    if (read(...) == -1) {
+        perror("read");
+        exit(EXIT_FAILURE);
+    }
+    if (read(...) == -1) {
+        perror("read");
+        exit(EXIT_FAILURE);
+    }
+    if (read(...) == -1) {
+        perror("read");
+        exit(EXIT_FAILURE);
+    }
+
+Halbuki örneğin buna benzer işlemler C#'ta şöyle yapılabilmektedir:
+
+.. code-block:: csharp
+
+    try {
+        fs = FileStream(...);
+
+        fs.Read(...);
+        fs.Read(...);
+        fs.Read(...);
+    }
+    catch (Exception e) {
+        Console.WriteLine(e);
+    }
+
+Exception mekanizmasında fonksiyonlar zaten başarısız olduğunda exception fırlatabilmektedir. Programcı hatanın ele
+alımını tek bir noktada yapabilmektedir.
+
+C'de fonksiyonun her çağrımında kontrol yapılması istenmiyorsa genellikle sarma fonksiyon yazılmaktadır. Hata ele
+alımları da ``goto`` deyimi ile ortak bir noktada yapılabilmektedir.
+
+Exception mekanizması daha açık bir kodlamaya olanak sağlasa da bu mekanizmanın derleyici tarafından gerçekleştirilmesi
+bir maliyet gerektirmektedir. Bu nedenle aşağı seviyeli sistem programlama uygulamalarında exception mekanizması uygun
+bir araç olmaktan çıkmaktadır. Exception mekanizması genel olarak nesne yönelimli programlama dillerinde bulunan bir
+özelliktir.
+
+Rust'ta Option ve Result ile Hata Ele Alma
+==========================================
+
+Rust'ta exception mekanizması yoktur. Hatalar ``Option`` ve ``Result`` ``enum`` türleri yoluyla ele alınmaktadır. Yani
+Rust'ta bir fonksiyon başarısız olabiliyorsa genellikle onun geri dönüş değeri ``Option<T>`` ya da ``Result<T, E>``
+türündendir. Programcı da kalıp uyuşumu özelliklerini kullanarak hatayı belirleyip ele almaktadır. Anımsayacağınız gibi
+``Option<T>`` ``enum`` türü ``Some(T)`` ve ``None`` varyantlarına, ``Result<T, E>`` ``enum`` türü ise ``Ok(T)`` ve
+``Err(E)`` varyantlarına sahipti. ``Option<T>`` türü hata durumunda hataya ilişkin bir bilgi vermemektedir.
+``Option<T>`` türünde hata durumu ``None`` varyantıyla tespit edilmektedir. Halbuki ``Result<T, E>`` türünde hatalı
+durumun nedenine ilişkin bir bilgi de iletilmektedir. Eğer hatanın nedeni ile ilgilenilmiyorsa ya da hata tek bir
+nedenden kaynaklanıyorsa ``Option<T>`` türü kullanılabilir. Ancak hatanın pek çok nedeni varsa ve hata durumunda bu hata
+nedeni de fonksiyonu çağıran kişiye iletilecekse ``Result<T, E>`` türü tercih edilmelidir. Bu ``enum`` türlerinin
+tanımlamasını yeniden veriyoruz:
+
+.. code-block:: rust
+
+    pub enum Option<T> {
+        None,
+        Some(T),
+    }
+
+    pub enum Result<T, E> {
+        Ok(T),
+        Err(E),
+    }
+
+Rust'ta hataları iki grupta ele alabiliriz:
+
+1) Telafi Edilemeyecek Hatalar (Unrecoverable Errors)
+2) Telafi Edilebilecek Hatalar (Recoverable Errors)
+
+Telafi edilemeyecek hata demekle *hata oluştuğunda artık programa devam etmenin bir anlamının kalmadığı* durumları
+kastediyoruz. Rust'ta böylesi durumlarda tipik olarak ``panic`` makrolarıyla program sonlandırılmaktadır. Telafi
+edilebilecek hatalar ise *hata oluştuğunda kodun bir biçimde yoluna devam edebileceği* durumları belirtmektedir. Örneğin
+bir dosya açılamazsa programcı başka bir dosyayı kullanarak işlemine devam edebilir.
+
+Biz önce telafi edilebilir hatalar üzerinde sonra da telafi edilemez hatalar üzerinde duracağız.
+
+``Option<T>`` Türüyle Hata Ele Alma
+===================================
+
+Bir fonksiyonun geri dönüş değeri ``Option<T>`` türündense hata ele alımı tipik olarak birkaç biçimde yapılabilmektedir.
+En sık kullanılan yöntemler ``if let`` ve ``match`` deyimleridir. Örneğin ``f32`` değer üzerinde bölme işlemi yapan
+``div`` isimli bir fonksiyon yazacak olalım. Eğer payda 0 ise bölme yapılamayacaktır. Bu durumda fonksiyonun geri dönüş
+değeri ``Option<f64>`` olabilir:
+
+.. code-block:: rust
+
+    fn div(a: i32, b: i32) -> Option<f64> {
+        if b != 0 {
+            Some(a as f64 / b as f64)
+        }
+        else {
+            None
+        }
+    }
+
+Programcı da fonksiyonu çağırıp hata ele alımını ``if let`` ya da ``match`` deyiminde yapabilir:
+
+.. code-block:: rust
+
+    if let Some(result) = div(10, 0) {
+        println!("{}", result);
+    }
+    else {
+        eprintln!("divide by zero!");
+    }
+    //...
+
+Ya da örneğin:
+
+.. code-block:: rust
+
+    match div(10, 4) {
+        Some(result) => println!("{}", result),
+        None => eprintln!("divide by zero!..")
+    }
+    println!("program continues...");
+
+``if let`` deyiminde kalıptaki değişkenin yalnızca ``if`` deyiminin doğruysa kısmında kullanılabildiğine dikkat ediniz.
+Eğer bu değer dışarıya iletilecekse ``if`` deyimini bir ifade gibi kullanmak gerekir. Tabii bu durumda deyimin ``else``
+kısmı ya aynı türden olmalı ya da ``!`` türünden (yani *divergent*) olmalıdır. Örneğin:
+
+.. code-block:: rust
+
+    let result: f64;
+
+    result = if let Some(result) = div(10, 0) {
+        //...
+        result
+    }
+    else {
+        eprintln!("divide by zero!");
+        std::process::exit(1)
+    };
+    println!("{}", result);
+
+Aynı durum ``match`` deyiminde de geçerlidir. Kalıp uyuşumu ile elde edilen değerin yerleştirildiği değişken yalnızca
+ilgili ``match`` kolunda kullanılabilmektedir. Bu değerin dışarıya iletilmesi için ``match`` deyimini bir ifade
+biçiminde kullanılması gerekmektedir. Örneğin:
+
+.. code-block:: rust
+
+    let result: f64;
+
+    result = match div(10, 4) {
+        Some(result) => {
+            //...
+            result
+        },
+        None => {
+            eprintln!("divide by zero!");
+            std::process::exit(1)
+        }
+    };
+    println!("{}", result);
+
+Tabii eğer ``None`` durumunda özel birtakım işlemler yapılmayacaksa ``Option<T>`` türüne geri dönen fonksiyonlarla
+doğrudan ``Option<T>`` ``enum`` türünün ``unwrap`` ya da ``expect`` metotları çağrılabilir. Örneğin:
+
+.. code-block:: rust
+
+    let result: f64;
+
+    result = div(10, 4).unwrap();
+    println!("{}", result);
+
+Hatayı önce ``is_none`` metoduyla ele alıp sonra yola devam etmek Rust için iyi bir teknik değildir. Örneğin:
+
+.. code-block:: rust
+
+    if result.is_none() {              // kötü teknik
+        println!("dive by zero!..");
+        std::process::exit(1);
+    }
+    let val = result.unwrap();
+    println!("{}", val);
+
+``unwrap`` metodu kendi içerisinde yeniden kontrol uygulamaktadır. Bu yöntemde aslında ``None`` kontrolü iki kez
+yapılmış olacaktır. İkinci kez kontrolün yapılmaması için ``unwrap_unchecked`` isimli bir metodun da bulunduğunu
+anımsayınız. Ancak bu metot ``unsafe`` olduğu için ``unsafe`` bağlamda kullanılabilmektedir. Yukarıdaki durum için bu
+metodun kullanılması da tavsiye edilmez. Örneğin:
+
+.. code-block:: rust
+
+    if result.is_none() {
+        println!("dive by zero!..");
+        std::process::exit(1);
+    }
+    let val = unsafe {
+        result.unwrap_unchecked()
+    };
+    println!("{}", val);
+
+Görüldüğü gibi *önce hatayı kontrol et, hata varsa programı sonlandır, hata yoksa devam et* biçimindeki kontrol C'de
+çokça uygulanıyor olsa da Rust'ta ``Option`` türü için uygun değildir.
+
+``Option<T>`` türü için hatayı ele almanın diğer bir yolu da ``unwrap_or_else`` metodunu kullanmaktır. Bu metot eğer
+``Option<T>`` değerindeki varyant ``Some(T)`` ise ``T`` türünden değeri geri döndürmektedir, değilse parametresiyle
+aldığı closure çağrımını yapıp o çağrıdan elde edilen değeri geri döndürmektedir. Tabii closure çağrısı ``T`` türünden
+değer geri döndürmeyecekse divergent olmak zorundadır. Örneğin:
+
+.. code-block:: rust
+
+    let result: f64;
+
+    result = div(10, 4).unwrap_or_else(|| {
+        println!("divide by zero!..");
+        std::process::exit(1)
+    });
+
+    println!("{}", result);
+
+Closure konusu ileride ele alınacaktır.
+
+Result<T, E> Türüyle Hata Ele Alma
+==================================
+
+Bir fonksiyon ``Result<T, E>`` türüne geri dönüyorsa hata durumunda hata nedeni hakkında da bilgi vermektedir. Bu tür
+fonksiyonların ele alımı ``Option<T>`` türüne geri dönen fonksiyonların ele alımına oldukça benzemektedir. Eğer söz
+konusu hata telafi edilemez ise ve hatanın nedeni ile ilgilenilmiyorsa yine doğrudan ``unwrap`` ya da ``expect``
+metotları kullanılabilir. Programcılar özellikle deneme kodları yazarken ``unwrap`` ve ``expect`` metotlarını
+``Result<T, E>`` türü için de oldukça sık kullanmaktadır.
+
+Örneğin kişinin yaşını kontrol eden ``validate_age`` isimli bir fonksiyon yazacak olalım. Bu fonksiyon eğer parametre
+olarak girilen yaş negatif ise ya da 150'den büyük ise farklı mesaj metinleri oluşturarak başarısızlıkla geri dönüyor
+olsun. Eğer yaş geçerliyse fonksiyon parametresiyle girilen yaştan 1 fazlasıyla geri dönüyor olsun.
+
+.. code-block:: rust
+
+    fn validate_age(age: i32) -> Result<i32, String> {
+        if age < 0 {
+            Err(String::from("age cannot be negative!.."))
+        }
+        else if age > 150 {
+            Err(String::from("age too high!.."))
+        }
+        else {
+            Ok(age + 1)
+        }
+    }
+
+Burada fonksiyon başarı durumunda ``i32`` değeri ile başarısızlık durumunda da başarısızlığın nedenini belirten bir
+``String`` ile geri dönmektedir. Biz hata mesajını dikkate almadan durumu da *telafi edilemez biçimde* ele alacaksak
+doğrudan ``unwrap`` ya da ``expect`` metotlarını kullanabiliriz:
+
+.. code-block:: rust
+
+    let new_age: i32;
+
+    new_age = validate_age(10).unwrap();
+    println!("{}", new_age);
+
+Eğer hatanın nedenini dikkate alacak ve onu rapor edeceksek ``match`` deyimini kullanabiliriz. Örneğin:
+
+.. code-block:: rust
+
+    match validate_age(10) {
+        Ok(new_age) => println!("{}", new_age),
+        Err(msg) => eprintln!("Error: {msg}")
+    }
+
+Eğer ``Ok(T)`` durumunda elde edilen değer dışarıda kullanılacaksa ``match`` deyimi bir ifade biçiminde kullanılmalıdır.
+Tabii ``Err(E)`` varyantı ele alınırken divergent durum oluşturulmalıdır. Örneğin:
+
+.. code-block:: rust
+
+    let new_age: i32;
+
+    new_age = match validate_age(10) {
+        Ok(new_age) => new_age,
+        Err(msg) => {
+            eprintln!("Error: {msg}");
+            std::process::exit(1)
+        }
+    };
+    println!("{}", new_age);
+
+``Result<T, E>`` türüne geri dönen fonksiyonlarda ``if let`` deyimi pek işlevsel olamamaktadır. Çünkü bu durumda hata
+mesajı etkin bir biçimde elde edilemeyecektir. Örneğin:
+
+.. code-block:: rust
+
+    if let Ok(new_age) = validate_age(10) {
+        println!("{}", new_age);
+    }
+    else {
+        eprintln!("invalid age!..");
+    }
+
+Aklınıza ``else if let`` kullanmak da gelebilir. Ama bu durumda da birden fazla kez kalıp uyuşumu yapılacaktır. Örneğin:
+
+.. code-block:: rust
+
+    if let Ok(new_age) =  result {
+        println!("{}", new_age);
+    }
+    else if let Err(msg) = result {
+        eprintln!("Error: {msg}");
+    }
+
+Bu işlemin ``match`` deyiminden zaten bir farkı da kalmamıştır. C'deki gibi önce hatayı ele alıp sonra yola devam etmek
+de Rust'ta genellikle iyi bir teknik değildir. Örneğin:
+
+.. code-block:: rust
+
+    let result =  validate_age(10);
+    let new_age: i32;
+
+    if let Err(msg) = result {
+        eprintln!("{}", msg);
+        std::process::exit(1);
+    }
+    new_age = unsafe {
+        result.unwrap_unchecked()
+    };
+    println!("{}", new_age);
+
+Burada ``unwrap_unchecked`` metodu ``Ok`` kontrolü yapmamaktadır. Ancak metot ``unsafe`` olduğu için ``unsafe`` bağlamda
+çağrılma zorunluluğu ortaya çıkmıştır.
+
+Tıpkı ``Option<T>`` türünde olduğu gibi ``Result<T, E>`` türünün de ``unwrap_or_else`` metodu bulunmaktadır. Bu metot
+eğer ``Result`` değeri ``Ok(T)`` ise ``T`` türünden değeri, ``Err(E)`` ise ``E`` türünden değerle parametresiyle
+belirtilen closure çağrısını yapıp closure çağrısından elde edilen değeri geri döndürmektedir. Tabii burada closure
+çağrısının divergent olması gerekmektedir. Örneğin:
+
+.. code-block:: rust
+
+    let new_age: i32;
+
+    new_age = validate_age(10).unwrap_or_else(|msg| {
+        eprintln!("Error: {msg}");
+        std::process::exit(1)
+    });
+    println!("{}", new_age);
+
+panic! Makrosu
+==============
+
+Biz ``panic!`` makrosunu daha önce kullandık. Bu makro *telafi edilemeyecek (unrecoverable)* hata durumlarında programı
+sonlandırmak için kullanılmaktadır. ``panic!`` makrosu argüman olarak hataya ilişkin bir bilgi alabilmektedir.
+``panic!`` makrosunda tıpkı ``print!`` makrosunda olduğu gibi ``{}`` biçiminde yer tutucular kullanılabilmektedir.
+Örneğin:
+
+.. code-block:: rust
+
+    if a < 0 {
+        panic!("Invalid value: {}", a);
+    }
+
+Burada panic oluştuğunda ``a`` değişkenin değeri de yazdırılmıştır. ``panic!`` makrosu hata mesajını ``stderr``
+dosyasına yazdırmaktadır. ``print!`` ve ``println!`` makrolarının mesajları ``stdout`` dosyasına ``eprint!`` ve
+``eprintln!`` makrolarının ise ``stderr`` dosyasına yazdırdığını anımsayınız.
+
+``panic!`` makrosu aynı zamanda default durumda o zamana kadar yaratılmış ancak yok edilmemiş olan tüm yerel
+değişkenleri ``drop`` etmektedir. Yani eğer ilgili tür ``Copy`` türü değilse ve ``Drop`` trait'ini destekliyorsa onların
+``drop`` metotları da ters sırada çağrılacaktır. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let x = Sample::new(10);
+
+        foo(-10);
+    }
+
+    fn foo(a: i32) {
+        let y = Sample::new(20);
+
+        bar(a);
+    }
+
+    fn bar(a: i32) {
+        let z = Sample::new(30);
+
+        if a < 0 {
+            panic!("invalid parameter!");
+        }
+    }
+
+    struct Sample {
+        val: i32,
+    }
+
+    impl Sample {
+        fn new(val: i32) -> Self {
+            Self { val }
+        }
+    }
+
+    impl Drop for Sample {
+        fn drop(&mut self) {
+            println!("Drop: {}", self.val);
+        }
+    }
+
+Burada ``main`` fonksiyonu ``foo`` fonksiyonunu ``foo`` fonksiyonu da ``bar`` fonksiyonunu çağırmıştır. ``bar``
+fonksiyonu içerisinde ``panic!`` makrosu çağrılmıştır. İşte default durumda programın başından beri yaratılan tüm yerel
+değişkenler için *ters sırada* ``drop`` metotları çağrılacaktır. Yukarıdaki programın çıktısı panic haricinde şöyle
+olacaktır:
+
+.. code-block:: text
+
+    Drop: 30
+    Drop: 20
+    Drop: 10
+
+Stack unwinding süreci için derleyici bizim görmediğimiz biçimde bazı kayıtlar da tutmaktadır. Sistem programlama
+uygulamalarında bu tür ekstra kayıtlar genellikle istenmez. İşte Rust'ta panic sırasındaki *stack unwinding* durumu
+`Cargo.toml` dosyası yoluyla elimine edilebilmektedir. Programcı isterse bu dosyaya aşağıdakini ekleyerek default olan
+``unwind`` durumunu ``abort`` haline getirebilmektedir:
+
+.. code-block:: toml
+
+    [profile.dev]
+    panic = "abort"
+
+    [profile.release]
+    panic = "abort"
+
+Burada ``dev`` projenin debug versiyonunu, ``release`` ise release versiyonunu belirtmektedir.
+
+todo!, unimplemented! ve unreachable! Makroları
+-----------------------------------------------
+
+``panic!`` makrosunun dışında Rust'ta benzer amaçlarla kullanılan ``todo!`` ve ``unimplemented!`` makroları da vardır.
+Bu makrolar da panic oluşturmaktadır. Dolayısıyla ``panic!`` makrosu için söylediklerimiz bu makrolar için de
+geçerlidir. İki makro arasında niyet bakımından belki bir farklılık düşünülebilir. ``todo!`` makrosu daha çok *şimdi
+yazılmadı ama ileride yazılacak* anlamına gelmektedir. ``unimplemented!`` makrosu ise daha çok *kasti olarak yazılmadı*
+gibi bir anlama gelmektedir. Örneğin:
+
+.. code-block:: rust
+
+    fn foo() {
+        todo!("foo");
+    }
+
+Burada ``foo`` fonksiyonun içi henüz yazılmamıştır. İleride buraya dönülüp içinin yazılması gibi bir niyet vardır.
+
+``todo!`` ve ``unimplemented!`` makrolarının dışında ``unreachable!`` isimli bir makro da vardır. Bu makro bir noktaya
+kodun gelmemesi gerektiği halde geldiği durumlarda panik oluşturmak için kullanılmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    match foo() {
+        0 => bar(),
+        1 => tar(),
+        2 => zar(),
+        _ => unreachable!("unexpected match!..")
+    }
+
+Burada ``foo`` fonksiyonun geri dönüş değerinin ``i32`` türünden olduğunu ve fonksiyonun normal olarak 0, 1 ya da 2
+değeri geri döndürdüğünü kabul edelim. ``match`` deyiminin exhaustive olması gerektiği için mecburen sonuna ``_`` kalıbı
+yerleştirilmiştir. Ancak aslında akış buraya hiç gelmemelidir. İşte bu tür durumlarda okunabilir bir biçimde panik
+oluşturmak için ``unreachable!`` makrosu kullanılabilmektedir. (Tabii aslında yukarıdaki gibi bir örnekte ``foo``
+fonksiyonun ``enum`` geri döndürmesi daha iyi bir tekniktir. Çünkü bu durumda zaten tüm ``enum`` varyantları ``match``
+kollarına dizildiğinde ``match`` ifadesi exhaustive hale gelmektedir. Ancak bu tür durumlarla da bazen mecburen
+karşılaşılabilmektedir.)
+
+assert Makroları
+================
+
+Rust'ta da C'de ve C++'ta olduğu gibi ``assert`` makroları vardır. Programlama dillerinde assert mekanizması programın
+*release* versiyonunda bulunmayacak olan ancak *debug* versiyonunda böcek yakalamak için eklenen kontrol kodlarının
+oluşturulmasını sağlamaktadır. ``assert`` makrolarında aslında görünüşte gereksiz olan kontroller koda eklenmektedir.
+Çünkü bu kontrollerin amacı programın geliştirilmesi sırasında olası hataların programcı tarafından tespit edilmesini
+sağlamaktır. Assert mekanizmalarında *release* derlemesi yapılırken otomatik olarak tüm ``assert`` makroları koddan
+kaldırılır. Yani sanki onun oluşturduğu kontroller bir derleyici ayarıyla koddan atılmaktadır. Böylece geliştiricinin
+geliştirme aşamasında bolca assert kullanmasının bir sakıncası yoktur. Nasıl olsa onlar nihai üründe koddan
+çıkartılacaktır.
+
+Rust'ta ``assert`` makrolarının listesi şöyledir:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 22 56 22
+
+    * - Makro
+      - Parametreler
+      - Mod
+    * - ``assert!``
+      - ``assert!(condition)``
+
+        ``assert!(condition, format_string, args...)``
+      - Debug + Release
+    * - ``assert_eq!``
+      - ``assert_eq!(left, right)``
+
+        ``assert_eq!(left, right, format_string, args...)``
+      - Debug + Release
+    * - ``assert_ne!``
+      - ``assert_ne!(left, right)``
+
+        ``assert_ne!(left, right, format_string, args...)``
+      - Debug + Release
+    * - ``debug_assert!``
+      - ``debug_assert!(condition)``
+
+        ``debug_assert!(condition, format_string, args...)``
+      - Sadece Debug
+    * - ``debug_assert_eq!``
+      - ``debug_assert_eq!(left, right)``
+
+        ``debug_assert_eq!(left, right, format_string, args...)``
+      - Sadece Debug
+    * - ``debug_assert_ne!``
+      - ``debug_assert_ne!(left, right)``
+
+        ``debug_assert_ne!(left, right, format_string, args...)``
+      - Sadece Debug
+
+Buradaki başı ``debug`` ile başlamayan makrolar programın *release* versiyonunda da kodda kalmaktadır. Başı *debug* ile
+başlayan makrolar programın *debug* versiyonunda koda eklenmekte, *release* versiyonunda koddan çıkartılmaktadır.
+Buradaki ``assert`` makroları aynı zamanda asıl argümanlardan sonra yer tutucu içeren mesaj yazısı da alabilmektedir.
+Örneğin:
+
+.. code-block:: rust
+
+    fn draw_rect(row1: u32, col1: u32, row2: u32, col2: u32) {
+        debug_assert!(row1 < row2 && col1 < col2, "invalid rectangle");
+
+        println!("drawing rectangle...");
+    }
+
+Burada ekranda dikdörtgensel bir çizim yapan fonksiyon yazılmıştır. Normal olarak bu fonksiyonda hiçbir zaman ``row1 >=
+row2`` ya da ``col1 >= col2`` durumu oluşmamalıdır. İşte böyle bir kontrolü projeyi geliştirirken olası böcekleri
+yakalamak amacıyla koda ekleyebiliriz. Nasıl olsa programın *release* aşamasında bunlar basit bir biçimde koddan
+otomatik biçimde kaldırılabilecektir.
+
+Pek çok IDE'de programın *debug* versiyonu ile *release* versiyonu bir combobox'tan ayarlanabilmektedir. Eğer derlemeyi
+komut satırından yapıyorsanız default versiyon *debug* versiyonudur. *Release* versiyonunda derleme yapmak için
+``rustc`` derleyicisinde ``cargo`` aracında ``--release`` komut satırı argümanı kullanılmalıdır. Örneğin:
+
+.. code-block:: bash
+
+    rustc --release main.rs
+    cargo build --release
+    cargo run --release
+
+? Operatörü
+===========
+
+Rust'ta diğer bazı dillerde de bulunan ``?`` ile temsil edilen önemli bir operatör vardır. Bu operatöre Rust dünyasında
+*soru işareti operatörü (question mark operator)* ya da *try operatörü (try operator)* denilmektedir. *The Rust
+Reference* dokümanlarında bu operatör 8.2.4. Bölümünde *The try propagation expression* başlığı altında ele alınmıştır.
+
+``?`` operatörü tek *operand'lı sonek (unary postfix)* bir operatördür. Bu operatörün solundaki operand'ın ``Try``
+isimli trait'i destekleyen bir tür türünden olması gerekmektedir. Yani ``ifade?`` gibi bir kullanımda ``ifade``'nin
+``Try`` trait'ini destekleyen bir tür türünden olması zorunludur. Her ne kadar ``?`` operatörü daha genel biçimde trait
+ile ilişkilendirilmiş olsa da tipik olarak ``Option`` ve ``Result`` türleri için düşünülmüştür. Zaten ilk zamanlar
+``Try`` trait'i yoktu. Dolayısıyla ``?`` operatörü built-in bir biçimde ``Option`` ve ``Result`` türleriyle
+kullanılabiliyordu.
+
+``?`` operatörünün nasıl bir işlev gördüğü ilk karşılaşan kişilerde kavramsal zorluk oluşturabilmektedir. Biz de önce bu
+operatöre neden gereksinim duyulduğuna yönelik bir örnekle konuya girelim. ``foo`` ve ``bar`` fonksiyonlarının
+``Option<i32>`` türüyle geri döndüğünü varsayalım. ``tar`` fonksiyonu da ``Option<i32>`` türüyle geri dönüyor olsun.
+``tar`` fonksiyonun ``foo`` ve ``bar`` fonksiyonlarını çağırarak onların çarpım değerleriyle geri döndüğünü kabul
+edelim:
+
+.. code-block:: rust
+
+    fn foo(a: i32) -> Option<i32> {
+        if a < 10 {
+            Some(a * 2)
+        }
+        else {
+            None
+        }
+    }
+
+    fn bar(a: i32) -> Option<i32> {
+        if a < 5 {
+            Some(a * 4)
+        }
+        else {
+            None
+        }
+    }
+
+    fn tar(a: i32) -> Option<i32> {
+        let val1: i32;
+        let val2: i32;
+
+        val1 = match foo(a) {
+            Some(val) => val,
+            None => return None
+        };
+
+        val2 = match bar(a) {
+            Some(val) => val,
+            None => return None
+        };
+
+        Some(val1 * val2)
+    }
+
+Burada görüldüğü gibi ``tar`` fonksiyonu ``foo`` fonksiyonunu çağırdığında onun geri dönüş değerini kontrol etmektedir.
+Eğer ``foo`` ``None`` ile geri dönmüşse ``tar`` da ``None`` ile geri dönmektedir. Benzer biçimde ``bar`` fonksiyonun da
+geri dönüş değeri kontrol edilmiştir. İşte ``?`` operatörü bu sıkıcı işlemi yapan bir operatördür.
+
+? Operatörü ve Option
+=====================
+
+``tar`` fonksiyonun yazımına bir kez daha dikkat ediniz:
+
+.. code-block:: rust
+
+    fn tar(a: i32) -> Option<i32> {
+        let val1: i32;
+        let val2: i32;
+
+        val1 = match foo(a) {
+            Some(val) => val,
+            None => return None
+        };
+
+        val2 = match bar(a) {
+            Some(val) => val,
+            None => return None
+        };
+
+        Some(val1 * val2)
+    }
+
+Burada eğer ``foo`` fonksiyonu ``Option<i32>::None`` varyantı ile geri dönüyorsa biz de ``tar`` fonksiyonunu hedef türün
+``None`` varyantıyla geri döndürmüş durumdayız. Aynı işlemi ``bar`` çağrısı için de yaptık. İşte buradaki işlemler ``?``
+operatörü ile çok daha kısa bir biçimde yapılabilmektedir:
+
+.. code-block:: rust
+
+    fn tar(a: i32) -> Option<i32> {
+        let val1: i32;
+        let val2: i32;
+
+        val1 = foo(a)?;
+        val2 = bar(a)?;
+
+        Some(val1 * val2)
+    }
+
+O halde ``?`` operatörü ne anlama gelmektedir?
+
+1) Eğer ``?`` operatörünün solundaki ifade ``Option<T>`` türündense ve ``Option<T>::None`` varyantı içeriyorsa bu
+   operatör kullanıldığı fonksiyonu hedef ``Option`` türünün ``None`` varyantıyla geri döndürmekte, eğer solundaki ifade
+   ``Option<T>`` türündense ve ``Option<T>::Some(val)`` varyantı içeriyorsa ``val`` değerini üretmektedir.
+
+2) Eğer ``?`` operatörünün solundaki ifade ``Result<T, E>`` türündense ve ``Result<T, E>::Err(e)`` varyantını içeriyorsa
+   bu operatör kullanıldığı fonksiyonu hedef türün ``Err(e.into())`` değeri ile geri döndürmekte, eğer solundaki ifade
+   ``Result<T, E>`` ve ``Result<T, E>::Ok(val)`` varyantı içeriyorsa ``val`` değerini üretmektedir.
+
+Şimdi de bu operatörün yaklaşık eşdeğerlerini oluşturalım. Örneğin ``exp`` ifadesi ``Option<T>`` türünden olsun ve ``?``
+operatörü şöyle kullanılmış olsun:
+
+.. code-block:: rust
+
+    a = exp?;
+
+Bu işlemin eşdeğeri şöyledir:
+
+.. code-block:: rust
+
+    a = match exp {
+        Some(val) => val,
+        None => return None
+    };
+
+Şimdi de ``exp`` ifadesinin ``Result<T, E>`` türünden olduğunu kabul edelim ve ``?`` operatörü aşağıdaki gibi
+kullanılmış olsun:
+
+.. code-block:: rust
+
+    a = exp?;
+
+Bunun ``match`` eşdeğeri de şöyledir:
+
+.. code-block:: rust
+
+    val = match exp {
+        Ok(val) => val,
+        Err(e) => return Err(e.into()),
+    };
+
+Burada ``Result<T, E>`` türü söz konusu olduğunda ve ``match`` ifadesi ``Err(e)`` varyantını içerdiğinde fonksiyonun
+``Err(e.into())`` varyantı ile geri döndürüldüğüne dikkat ediniz. ``From`` trait'inden gelen ``from`` ilişkili
+fonksiyonunun kaplayıcı destekleme sayesinde ``into`` metodu olarak da kullanılabildiğini anımsayınız. O halde
+yukarıdaki eşdeğerlik şöyle oluşturulabilir:
+
+.. code-block:: rust
+
+    val = match exp {
+        Ok(val) => val,
+        Err(e) => return Err(From::from(e)),
+    };
+
+Buradaki son dönüştürmenin neden yapıldığını izleyen paragraflarda ele alacağız.
+
+.. code-block:: rust
+
+    fn main() {
+        let result: i32;
+
+        result = tar(3).unwrap();
+        println!("{}", result);
+    }
+
+    fn foo(a: i32) -> Option<i32> {
+        if a < 10 {
+            Some(a * 2)
+        }
+        else {
+            None
+        }
+    }
+
+    fn bar(a: i32) -> Option<i32> {
+        if a < 5 {
+            Some(a * 4)
+        }
+        else {
+            None
+        }
+    }
+
+    fn tar(a: i32) -> Option<i32> {
+        let val1: i32;
+        let val2: i32;
+
+        val1 = foo(a)?;
+        val2 = bar(a)?;
+
+        Some(val1 * val2)
+    }
+
+? Operatörü ve Result
+=====================
+
+Şimdi de ``?`` operatörünün ``Result<T, E>`` ile kullanıma basit bir örnek verelim. ``foo``, ``bar`` ve ``tar``
+fonksiyonları ``Result<i32, &'static str>`` türü ile geri dönüyor olsun:
+
+.. code-block:: rust
+
+    fn foo(a: i32) -> Result<i32, &'static str> {
+        if a < 10 {
+            Ok(a * 2)
+        }
+        else {
+            Err("invalid argument!..")
+        }
+    }
+
+    fn bar(a: i32) -> Result<i32, &'static str> {
+        if a < 5 {
+            Ok(a * 4)
+        }
+        else {
+            Err("invalid argument!..")
+        }
+    }
+
+    fn tar(a: i32) -> Result<i32, &'static str> {
+        let val1: i32;
+        let val2: i32;
+
+        val1 = foo(a)?;
+        val2 = bar(a)?;
+
+        Ok(val1 * val2)
+    }
+
+Burada ``tar`` fonksiyonunda ``foo`` ve ``bar`` çağrılarına dikkat ediniz:
+
+.. code-block:: rust
+
+    val1 = foo(a)?;
+    val2 = bar(a)?;
+
+Burada eğer ``foo`` ve ``bar`` fonksiyonları ``Err(e)`` varyantıyla geri dönerse ``tar`` fonksiyonu da bununla geri
+döndürülmüştür. Eğer bu fonksiyonlar ``Ok(val)`` varyantıyla geri dönerlerse çağrılardan ``val`` değerleri elde
+edilmiştir. Fonksiyonlar aşağıdaki gibi bir kodla test edilebilir:
+
+.. code-block:: rust
+
+    fn main() {
+        let result: i32;
+
+        result = tar(3).unwrap();
+        println!("{}", result);
+    }
+
+.. code-block:: rust
+
+    fn main() {
+        let result: i32;
+
+        result = tar(3).unwrap();
+        println!("{}", result);
+    }
+
+    fn foo(a: i32) -> Result<i32, &'static str> {
+        if a < 10 {
+            Ok(a * 2)
+        }
+        else {
+            Err("invalid argument!..")
+        }
+    }
+
+    fn bar(a: i32) -> Result<i32, &'static str> {
+        if a < 5 {
+            Ok(a * 4)
+        }
+        else {
+            Err("invalid argument!..")
+        }
+    }
+
+    fn tar(a: i32) -> Result<i32, &'static str> {
+        let val1: i32;
+        let val2: i32;
+
+        val1 = foo(a)?;
+        val2 = bar(a)?;
+
+        Ok(val1 * val2)
+    }
+
+? Operatörü ve Tür Dönüştürmeleri
+=================================
+
+``exp?`` ifadesindeki ``?`` operatörü eğer ``exp`` ifadesi ``Option<T>`` türünün ``None`` varyantını içeriyorsa fakat
+fonksiyonun geri dönüş değeri ``Option<K>`` türündense gerekli dönüştürmeyi kendisi yapmaktadır. Aşağıdaki örneğe dikkat
+ediniz:
+
+.. code-block:: rust
+
+    fn foo(a: i32) -> Option<i32> {
+        if a < 10 {
+            Some(a * 2)
+        }
+        else {
+            None
+        }
+    }
+
+Burada ``foo`` ve ``bar`` fonksiyonlarının ``Option<i32>`` geri dönüş değerine sahip olduğunu görüyorsunuz. Şimdi
+``tar`` fonksiyonunun aşağıdaki gibi yazılmış olduğunu düşünelim:
+
+.. code-block:: rust
+
+    fn tar(a: i32) -> Option<i64> {
+        let result: i32;
+
+        result = foo(a)?;
+
+        Some(result as i64 * 2)
+    }
+
+Burada ``foo`` fonksiyonun ``Option<i32>::None`` değeri ile geri döndüğünü düşünelim. Normalde fonksiyonun geri dönüş
+değeri ``Option<i64>`` olduğu için burada bir sorun çıkacağını düşünebilirsiniz. Ancak yukarıda verdiğimiz eşdeğerlik
+dikkate alındığında burada bir sorun çıkmayacağı anlaşılacaktır:
+
+.. code-block:: rust
+
+    result = match foo() {
+        Some(val) => val,
+        None => return None
+    };
+
+Bu tür dönüştürmeye Rust'ta resmi olmayan bir biçimde *kovaryans dönüştürmesi* de denilmektedir. Aynı durum ``Result``
+türü için de geçerlidir. Örneğin:
+
+.. code-block:: rust
+
+    fn foo(a: i32) -> Result<i32, String> {
+        if a < 10 {
+            Ok(a * 2)
+        }
+        else {
+            Err(String::from("invalid value!.."))
+        }
+    }
+
+    fn tar(a: i32) -> Result<i64, String> {
+        let result: i32;
+
+        result = foo(a)?;
+
+        Ok(result as i64 * 2)
+    }
+
+Burada ``foo`` fonksiyonu ``Result<i32, String>`` türünden bir değer geri döndürmektedir. ``result = foo()?`` ifadesinin
+eşdeğerinin aşağıdaki gibi olduğunu anımsayınız:
+
+.. code-block:: rust
+
+    result = match foo(a) {
+        Ok(val) => val,
+        Err(e) => return Err(e.into()),
+    }
+
+Burada ``tar`` fonksiyonun geri dönüş değeri ``Result<i64, String>`` türünden olması bir sorun oluşturmayacaktır. Çünkü
+aslında derleyicinin geri döndürdüğü değer ``Result<i32, String>`` türünden ``Err(e.into())`` değil ``Result<i64,
+String>`` türünden ``Err(e.into())`` değeridir.
+
+Yukarıdaki anlatımlardan şu sonuçları çıkartabiliriz:
+
+1) ``exp?`` ifadesinde ``exp`` ifadesi ``Option<T>`` türündense ancak ifadenin kullanıldığı fonksiyon ``Option<K>``
+   türündense bir sorun ortaya çıkmayacaktır.
+
+2) ``exp?`` ifadesinde ``exp`` ifadesi ``Result<T, E>`` türündense ve ifadenin kullanıldığı fonksiyonun geri dönüş
+   değeri ``Result<K, E>`` ise bir sorun ortaya çıkmayacaktır.
+
+Hata Türlerinin Farklı Olması Durumu
+------------------------------------
+
+Yukarıdaki anlatımlardan da anlaşılacağı gibi eğer ``exp?`` ifadesinde ``exp`` ifadesi ``Result<T, E>`` türündense fakat
+bu ifadenin kullanıldığı fonksiyonun geri dönüş değeri ``Result<T, K>`` türündense ``exp?`` ifadesinin kullanımı error
+oluşturacaktır. Örneğin:
+
+.. code-block:: rust
+
+    struct Sample;
+
+    fn foo(a: i32) -> Result<i32, String> {
+        if a < 10 {
+            Ok(a * 2)
+        }
+        else {
+            Err(String::from("invalid value!.."))
+        }
+    }
+
+    fn tar(a: i32) -> Result<i32, Sample> {
+        let result: i32;
+
+        result = foo(a)?;           // error
+
+        Ok(result * 2)
+    }
+
+Burada ``result = foo()?`` ifadesinin eşdeğeri şöyledir:
+
+.. code-block:: rust
+
+    result = match foo(a) {
+        Ok(val) => val,
+        Err(e) => Err(e.into()),        // error!
+    };
+
+Burada artık adeta ``Err(e.into())`` ifadesi sanki ``Result<i32, Sample>`` türüne atanmış olmaktadır. Bu atama da
+geçersizdir.
+
+İşte ``into`` metodu ya da ``from`` fonksiyonu bu tür durumlarda otomatik dönüştürme yapmakta kullanılmaktadır. Eğer
+``exp?`` türü ``Result<T, E>`` ise ancak ifadenin kullanıldığı fonksiyonun geri dönüş değerindeki ``E`` türü farklı ise
+(tabii ``T`` türü de farklı olabilir) ``into`` metodu ya da ``from`` fonksiyonu bu dönüştürmeyi yapabiliyorsa sorun
+ortadan kaldırılmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    fn foo(a: i32) -> Result<i32, String> {
+        if a < 10 {
+            Ok(a * 2)
+        }
+        else {
+            Err(String::from("invalid value!.."))
+        }
+    }
+
+    fn tar(a: i32) -> Result<i32, Sample> {
+        let result: i32;
+
+        result = foo(a)?;       // geçerli
+
+        Ok(result * 2)
+    }
+
+    struct Sample;
+
+    impl From<String> for Sample {
+        fn from(s: String) -> Self {
+            Sample
+        }
+    }
+
+Burada artık ``tar`` içerisindeki ``result = foo(a)?`` çağrısı geçerlidir. Çünkü artık eşdeğerlikte ``Err(e.into())``
+varyantı ``Result<i32, Sample>`` ile uyum hale gelmektedir. Burada bir noktaya dikkat ediniz. Yukarıdaki örnekte ``tar``
+fonksiyonun geri dönüş değerinin ``T`` generic parametresi ``i32`` türünden olmak zorunda da değildir. Tabii ``tar``
+fonksiyonunun içinde ona uygun düzenlemenin yapılması gerekmektedir. Örneğin:
+
+.. code-block:: rust
+
+    fn tar(a: i32) -> Result<i64, Sample> {
+        let result: i32;
+
+        result = foo(a)?;
+
+        Ok(result as i64 * 2)
+    }
+
+``into`` çağrısının (ya da ``from`` çağrısının) ``Result`` türü için söz konusu olduğuna ``Option`` için söz konusu
+olmadığına dikkat ediniz.
+
+Try Trait'i
+===========
+
+Konuya girişte ``?`` operatörünün aslında yalnızca ``Option`` ve ``Result`` türü ile değil de genel olarak ``Try``
+trait'ini destekleyen türlerle kullanılabildiğini söylemiştik. Eskiden bu operatör gerçekte ``Option`` ve ``Result``
+türü ile çalışıyordu. Ancak maalesef güncel Rust derleyicilerinin stabil versiyonlarında henüz programcı kendi yapıları
+ya da ``enum`` türleri için bu trait'i destekleyememektedir. Bu özellik şimdilik ancak Rust'ın *nightly* tabir edilen
+deneme sürümlerinde kullanılabilmektedir. Biz kursumuzda henüz konu tam oturmadığı için ``Try`` trait'inden
+bahsetmeyeceğiz.
+
+Standart Kütüphane Örneği: parse
+================================
+
+Şimdi ``?`` operatörünün kullanımına standart kütüphane bağlamında bir örnek verelim. Anımsanacağı gibi ``str`` (yani
+string dilimi) yapısının ``parse`` metodu eğer parse işlemi tamsayı türlerine doğru yapılıyorsa ``Result<T,
+ParseIntError>`` değeri ile geri dönmektedir. (Burada ``T`` tamsayı türlerini temsil ediyor.) Yani bu metot eğer parse
+işlemi başarılıysa bize ``Ok(T)`` türünden değer, başarısızsa ``Err(ParseIntError)`` türünden değer geri döndürmektedir.
+Şimdi aşağıdaki gibi bir fonksiyon yazacak olalım:
+
+.. code-block:: rust
+
+    use std::num::ParseIntError;
+
+    fn tsquare(s: &str) -> Result<i32, ParseIntError> {
+        let result: i32;
+
+        result = s.parse()?;
+        Ok(result * result)
+    }
+
+Burada ``tsquare`` fonksiyonu bir string dilim referansını parametre olarak alıp ``Result<i32, ParseIntError>`` türüne
+geri dönmektedir. ``parse`` işleminin nasıl yapıldığına dikkat ediniz:
+
+.. code-block:: rust
+
+    result = s.parse()?;
+
+Burada ``parse`` işlemi başarısızsa fonksiyon hemen geri dönecektir. Başarılıysa da parse edilen değer ``result``
+değişkenine atanacaktır. Fonksiyonu şöyle test edebiliriz:
+
+.. code-block:: rust
+
+    fn main() {
+        let s = "10";
+        let result: i32;
+
+        result = tsquare(s).unwrap();
+        println!("{}", result);
+    }
+
+.. code-block:: rust
+
+    use std::num::ParseIntError;
+
+    fn main() {
+        let s = "10";
+        let result: i32;
+
+        result = tsquare(s).unwrap();
+        println!("{}", result);
+    }
+
+    fn tsquare(s: &str) -> Result<i32, ParseIntError> {
+        let result: i32;
+
+        result = s.parse()?;
+        Ok(result * result)
+    }
+
+============================================
+Hata Türlerinin Dönüştürülmesi ve Box Yapısı
+============================================
+
+? Operatörü ve From Trait'i
+===========================
+
+Yukarıda da belirttiğimiz gibi eğer fonksiyonun geri dönüş değerindeki ``Result`` türündeki ``Err`` türü ``?``
+operatörünün solundaki türle uyuşmuyorsa fonksiyonun geri dönüş değerindeki ``Result`` türünün ``Err`` türü için
+``From`` trait'inin desteklenmesi gerekmektedir. Yukarıdaki örnekte ``tsquare`` fonksiyonunun geri dönüş değerinin
+``MyError`` türünden olduğunu düşünelim:
+
+.. code-block:: rust
+
+    #[derive(Debug)]
+    enum MyError {
+        Err(&'static str),
+    }
+
+    fn tsquare(s: &str) -> Result<i32, MyError> {
+        let result: i32;
+
+        result = s.parse()?;
+        Ok(result * result)
+    }
+
+Burada ``parse`` metodu ``Result<i32, ParseIntError>`` ile geri dönmektedir. Halbuki fonksiyonumuz ``Result<i32,
+MyError>`` geri dönüyor. İşte bu durumda bizim ``ParseIntError`` türünün ``MyError`` türüne dönüştürülmesini sağlayan
+``From`` trait'ini desteklememiz gerekir. Örneğin:
+
+.. code-block:: rust
+
+    impl From<ParseIntError> for MyError {
+        fn from(val: ParseIntError) -> Self {
+            MyError::Err("Error!")
+        }
+    }
+
+.. code-block:: rust
+
+    use std::num::ParseIntError;
+
+    fn main() {
+        let s = "10";
+        let result: i32;
+
+        result = tsquare(s).unwrap();
+        println!("{}", result);
+    }
+
+    #[derive(Debug)]
+    enum MyError {
+        Err(&'static str),
+    }
+
+    fn tsquare(s: &str) -> Result<i32, MyError> {
+        let result: i32;
+
+        result = s.parse()?;
+        Ok(result * result)
+    }
+
+    impl From<ParseIntError> for MyError {
+        fn from(val: ParseIntError) -> Self {
+            MyError::Err("Error!")
+        }
+    }
+
+Box<dyn std::error::Error> ile Genel Hata Desteği
+=================================================
+
+Aslında henüz görmemiş olsak da bu tür durumlarda çokbiçimliliği kullanarak daha genel bir destek de
+oluşturulabilmektedir. Rust'ın standart kütüphanesindeki ve standart olmayan pek çok kütüphanedeki ``Result`` ``enum``
+türünün ``Err`` türü genel olarak ``std::error::Error`` isimli bir trait'i desteklemektedir. İşte biz çokbiçimli
+davranışı da devreye sokarak bu ``Err`` türünü ``Box<dyn std::error::Error>`` türünden alarak onun her türlü
+``XXXError`` türü için geçerli olmasını sağlayabiliriz. Böylece ``?`` operatörünün solundaki ``Result`` türünden değerin
+``Err`` türü ne olursa olsun (tabii bu türün ``std::error::Error`` türünü desteklemesi gerekmektedir) tüm hataları elde
+edebiliriz. Örneğin:
+
+.. code-block:: rust
+
+    fn tsquare(s: &str) -> Result<i32, Box<dyn std::error::Error>> {
+        let result: i32;
+
+        result = s.parse()?;
+        Ok(result * result)
+    }
+
+Yukarıdaki kod sorunsuz derlenecektir. ``tsquare`` metodunun içerisindeki ``?`` solunda bulunan ifade ``Result<i32,
+std::num::ParseIntError>`` olsa bile bir sorun çıkmayacaktır. Bu durumda hatanın ele alınması şöyle yapılabilecektir:
+
+.. code-block:: rust
+
+    fn main() {
+        let s = "10";
+        let result: i32;
+
+        match tsquare("ankara") {
+            Ok(val) => println!("{}", val),
+            Err(e) => println!("{}", e),
+        }
+    }
+
+Burada elde edilecek mesaj aslında ``ParseIntError`` yapısının verdiği mesajdır. Burada henüz görmediğimiz ``Box``
+konusu olduğu için biz açıklamaları burada keseceğiz. Ancak buradaki mekanizma diğer pek çok nesne yönelimli programlama
+dillerindeki exception sınıflarının taban bir exception sınıfından türetilmiş olmasına benzemektedir. O dillerdeki taban
+exception sınıfı ise hata mesajını çokbiçimli olarak veren metotlara sahiptir. Rust'taki ``std::error::Error`` trait'i
+``Display`` ve ``Debug`` trait'lerinden türetilmiştir:
+
+.. code-block:: rust
+
+    pub trait Error: Debug + Display {
+        // ...
+    }
+
+Elimizde bu trait türünden ``dyn`` bir referans varsa biz bu trait'lerin sağladığı metotlar yoluyla orijinal hata
+mesajını elde edebilmekteyiz.
+
+.. code-block:: rust
+
+    fn main() {
+        let s = "10";
+        let result: i32;
+
+        match tsquare("ankara") {
+            Ok(val) => println!("{}", val),
+            Err(e) => println!("{}", e),
+        }
+    }
+
+    fn tsquare(s: &str) -> Result<i32, Box<dyn std::error::Error>> {
+        let result: i32;
+
+        result = s.parse()?;
+        Ok(result * result)
+    }
+
+    fn main() {
+        let s = "10";
+        let result: i32;
+
+        match tsquare("ankara") {
+            Ok(val) => println!("{}", val),
+            Err(e) => println!("{}", e),
+        }
+    }
+
+Aşağıdaki fonksiyona dikkat ediniz:
+
+.. code-block:: rust
+
+    fn get_square() -> Result<i32, Box<dyn std::error::Error>> {
+        let val: i32;
+        let mut s: String = String::new();
+        let result: i32;
+
+        std::io::stdin().read_line(&mut s)?;
+        val = s.trim().parse()?;
+
+        Ok(val * val)
+    }
+
+Burada ``get_square`` fonksiyonu klavyeden (``stdin`` dosyasından) bir değer okuyup o değerin karesiyle geri
+dönmektedir. Burada önce ``std::io::stdin`` fonksiyonun geri döndürdüğü ``Stdin`` yapısı türünden değer ile
+``read_line`` metodu çağrılmıştır. Buradaki ``read_line`` metodu aslında ``Result<i32, std::io::Error>`` türü ile geri
+dönmektedir. (Buradaki ``Error`` türünü ``std::error::Error`` trait'i ile karıştırmayınız). Buradan elde edilen yazı ile
+de önce ``String`` yapısının ``trim`` metodu çağrılmıştır. Bu ``trim`` metodu ``&str`` türünden bir string dilim
+referansı vermektedir. string dilim referansı ile de ``str`` türünün ``parse`` metodu çağrılmıştır. Bu ``parse``
+metodunun örneğimizde ``Result<i32, std::num::ParseIntError>`` türüyle geri döndüğünü anımsayınız. İşte burada aslında
+``?`` operatörünün solundaki ifadedeki ``Result`` türünün ``Err`` türleri farklıdır. Fonksiyonda iki farklı tür için
+``?`` operatörünün kullanılması ancak fonksiyonun geri dönüş değerinin ``Result<i32, Box<dyn std::error::Error>>``
+olması ile sağlanabilmektedir. Bu örnekte ``get_square`` fonksiyonun geri dönüş değeri aynı biçimde kullanılacaktır:
+
+.. code-block:: rust
+
+    fn main() {
+        match get_square() {
+            Ok(val) => println!("{}", val),
+            Err(e) => println!("{}", e),
+        }
+    }
+
+.. code-block:: rust
+
+    fn main() {
+        match get_square() {
+            Ok(val) => println!("{}", val),
+            Err(e) => println!("{}", e),
+        }
+    }
+
+    fn get_square() -> Result<i32, Box<dyn std::error::Error>> {
+        let val: i32;
+        let mut s: String = String::new();
+        let result: i32;
+
+        std::io::stdin().read_line(&mut s)?;
+        val = s.trim().parse()?;
+
+        Ok(val * val)
+    }
+
+Box Yapısı
+==========
+
+Kursumuzun bu bölümünde Rust'ta heap tahsisatları için kullanılan ``std::boxed`` modülünde bulunan ``Box`` yapısını ele
+alacağız. ``Box`` Rust'ta built-in bir yapıdır. Dolayısıyla ``Box`` türünü kullanırken herhangi bir ``use`` işlemi
+yapmaya gerek yoktur.
+
+Bilindiği gibi programlama dillerinde heap alanı iki gerekçeyle kullanılmaktadır:
+
+1) Derleme zamanında uzunluğu bilinmeyen ancak çalışma zamanında bilinen nesneleri tahsis etmek için.
+2) Nesnelerin ömürlerini kontrol etmek için.
+
+Programlama dillerindeki global değişkenlerin statik ömürlü olduğunu, yerel değişkenlerin ise içerisinde tanımlandıkları
+bloğun yaşamı kadar olduğunu anımsayınız. Biz nesnelerin istediğimiz bir noktada yaratılmasını ve yok edilmesini
+istiyorsak onları heap'te yaratıyorduk.
+
+C++'ta bir kaynağın ömrünün bir nesnenin ömrüyle ilişkilendirilmesine *RAII (Resource Acquisition is Initialization)*
+denilmektedir. C++'taki bu teknik sayesinde bir kaynak nesnenin ömrü bittiğinde otomatik boşaltılmaktadır. C++'ta
+dinamik nesne tahsisatları için RAII prensibini kullanan *akıllı gösterici (smart pointer)* sınıfları bulundurulmuştur.
+Rust zaten RAII prensibini doğuştan desteklemektedir. İşte Rust'taki ``Box`` yapısı adeta C++'ta ``unique_ptr`` sınıfı
+gibi bir işlev görmektedir. ``Box`` yapısı ile heap'te yapılan tahsisatlar ``Box`` değişkeninin ömrü bittiğinde otomatik
+olarak heap'ten silinmektedir. Tabii bu silinme işlemi ``Box`` yapısının ``Drop`` trait'ini desteklemesi ile
+sağlanmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    {
+        let b = Box::new(100);
+        //...
+    }
+
+Burada heap'te bir ``i32`` uzunluğunda yer tahsis edilmiştir. Ancak tahsis edilen yer bir yapı değişkeni ile kullanıma
+sunulmaktadır. Örneğimizdeki ``b`` yapı değişkeninin ömrü bittiğinde ``Box`` yapısının ``drop`` metodu çağrılacak ve
+heap'te yapılan tahsisat serbest bırakılacaktır. Böylece Rust programcısı C'deki ``free`` gibi bir fonksiyonu C++'taki
+``delete`` gibi bir operatörü kullanmak zorunda kalmamaktadır. Rust'ta bu sayede bellek sızıntısı olasılığı ortadan
+kaldırılmış olmaktadır. Rust'ta ``Copy`` türünden olmayan her nesnenin bir sahibinin olduğunu ve bu sahipliğin atama
+işlemleriyle devredildiğini anımsayınız. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let a: Box<i32>;
+
+        a = foo();
+        bar(a);
+        //...
+    }
+
+    fn foo() -> Box<i32> {
+        Box::new(100)
+    }
+
+    fn bar(b: Box<i32>) {
+        //...
+    }
+
+Burada ``foo`` fonksiyonun içerisinde ``Box::new(100)`` çağrısı ile heap'te ``i32`` türünden bir nesne tahsis
+edilmiştir. Sonra bu nesnenin sahipliği geri dönüş değerine ilişkin geçici değişkene devredilmiştir. Oradan da sahiplik
+``a`` değişkenine devredilmiştir. Sonra ``a`` değişkenin sahipliği ``bar`` fonksiyonun parametre değişkeni olan ``b``'ye
+devredilmiştir. Nihayetinde heap'teki ``i32`` türünden nesne ``bar`` fonksiyonu bittiğinde ``drop`` metodu yoluyla free
+hale getirilecektir.
+
+Box Yapısının Tanımı
+--------------------
+
+``Box`` yapısı yukarıdaki örnekten de gördüğünüz gibi generic bir yapıdır. Şöyle tanımlanmıştır:
+
+.. code-block:: rust
+
+    pub struct Box<T, A = Global>(/* private fields */)
+    where
+        A: Allocator,
+        T: ?Sized;
+
+Bu tanımlamadan ``Box`` türünün iki generic parametresinin olduğu görülmektedir. ``T`` ile temsil edilen birinci generic
+parametre heap'te tahsis edilecek nesnenin türünü belirtmektedir. İkinci generic parametre ise tahsisat işleminde
+kullanılacak tahsisat nesnesinin türünü belirtmektedir. Bu generic parametrenin default olarak ``Global`` türünü
+belirttiğine dikkat ediniz. ``Global`` isimli tahsisat yapısı zaten Rust'ta kullanılan default tahsisat yapısıdır. Yani
+tahsisatlar default durumda Rust'ın bu yapısının içerisindeki ilişkili fonksiyonlar tarafından yapılmaktadır.
+Programcılar bu default tahsisat yapısını çok uç durumlarda değiştirmek zorunda kalmaktadır. (Örneğin programcı başka
+bir heap tahsisat algoritması kullanmak isteyebilir. ``Box`` tahsisatlarının da bu algoritma tarafından yapılmasını
+sağlayabilir.) Tanımlamadaki generic tür sınırlamalarına da dikkat ediniz. Tahsisatı yapacak yapının ``Allocator``
+isimli bir trait'i desteklemesi gerekmektedir. Ancak tahsis edilecek nesnenin türünün de derleme zamanında biliniyor
+olması gerekmemektedir.
+
+Box::new ile Nesne Yaratma
+--------------------------
+
+``Box`` türünden bir değer ``Box`` yapısının ``new`` ilişkili fonksiyonuyla yaratılmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    let b = Box::new(100);
+
+Bu bağlama aşağıdakiyle eşdeğerdir:
+
+.. code-block:: rust
+
+    let b: Box<i32> = Box::new(100);
+
+Burada 100 sabiti ``i32`` türünden kabul edilmiştir. Tabii istenirse tahsisat türü açıkça da belirtilebilir. Örneğin:
+
+.. code-block:: rust
+
+    let b = Box::<i64>::new(100);
+
+Burada artık heap'te ``i64`` türünden bir nesne yaratılmaktadır. ``b``'nin türü de ``Box<i64>`` olacaktır.
+
+``Box<T>`` türünden bir değer yalnızca bir göstericinin uzunluğu kadar yer kaplamaktadır. Yani ``Box<T>`` türünü
+kullanmanın doğrudan referans ya da gösterici kullanmaktan yer bakımından bir farkı yoktur. Örneğin:
+
+.. code-block:: rust
+
+    let b = Box::<i32>::new(100);
+
+    println!("{:?}", std::mem::size_of_val(&b));        // 8
+
+64 bit sistemlerde adres bilgisinin 8 byte olduğunu anımsayınız.
+
+Box ve Deref
+------------
+
+``Box<T>`` türü ``Deref`` trait'ini desteklediği için doğrudan ``*`` operatörüyle kullanılabilmektedir. (Anımsanacağı
+gibi ``Deref`` trait'ini destekleyen bir yapı ya da ``enum`` değerine ``*`` operatörü uygulandığında önce ilgili türün
+``deref`` metodu çağrılıyordu. Bu metot da bir referansa geri dönüyordu. ``*`` operatörü geri döndürülen referansa
+uygulanıyordu.) Bu durumda biz ``Box<T>`` türünden bir değişkeni bir referans gibi kullanabiliriz. Örneğin:
+
+.. code-block:: rust
+
+    let b = Box::<i64>::new(100);
+    let val: i64;
+
+    val = *b;                   // b adeta bir &i64 türünden bir referans gibi davranıyor
+    println!("{}", val);
+
+Buradaki ``*b`` ifadesinin ``*b.deref()`` ile eşdeğer olduğunu anımsayınız. İşte ``Box`` yapısının ``deref`` metodu
+adresini tuttuğu heap'teki nesnenin referansına geri dönmektedir. Böylece biz ``Box`` türünden bir değişkenin ``&``
+operatörü ile adresini aldığımızda aslında heap'te tahsis edilmiş olan nesnenin referansını elde etmiş oluruz.
+
+Eğer yapılan tahsisat bir yapı ya da ``enum`` türündense ``Box`` içerisindeki adresi tutulan nesnenin alanlarına
+doğrudan nokta ile erişebilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    let pt: Box<Point>;
+
+    pt = Box::new(Point {x: 10, y: 20});
+    println!("{}, {}", pt.x, pt.y);
+
+Tıpkı referanslarda olduğu gibi bizim ``(*pt).x`` ve ``(*pt).y`` gibi açıkça dereference işlemini yapmamıza gerek
+yoktur. Bu tür erişimlerde otomatik ``Deref`` işleminin yapıldığını anımsayınız. *The Rust Reference* 8.2.11'de *Field
+Access Expressions* başlığı altında bu durum şöyle açıklanmıştı:
+
+    *if the type of the container operand implements Deref or DerefMut depending on whether the operand is mutable, it
+    is automatically dereferenced as many times as necessary to make the field access possible. This process is also
+    called autoderef for short.*
+
+*The Rust Reference* dokümanlarındaki bu açıklamaya göre yukarıdaki ``pt.x`` ifadesi için derleyici önce ``Box`` türünde
+``x`` isimli bir alan var mı diye bakacak, eğer bulamazsa bu kez ``*pt`` işlemini yaparak ``Point`` türünde ``x``'i
+arayacaktır. Dolayısıyla burada ``Point`` türünün ``x`` alanına erişilecektir.
+
+Sonuç olarak ``Box`` türünden bir değişken tamamen bir referans gibi davranmaktadır.
+
+Her ne kadar biz ``Box`` *türünden değişkenler üzerinde* ``*`` *gibi operatörler uygulandığında* ``deref`` *metodu
+çağrılıyor diyorsak da* ``Box`` aslında built-in bir yapıdır. Dolayısıyla gerçekte bu ``deref`` çağrıları hiç
+yapılmamaktadır. Yani aslında ``Box`` türünden bir değişkeni kullanmakla bir referansı kullanmak arasında yer ve zaman
+bakımından bir maliyet farkı yoktur.
+
+``Box<T>`` türünde ``T`` bir yapı ya da ``enum`` türündense nokta operatörü ile doğrudan ``T`` türünün metotları
+çağrılabilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    struct Point {
+        x: i32,
+        y: i32
+    }
+
+    impl Point {
+        fn disp(&self) {
+            println!("{}, {}", self.x, self.y);
+        }
+    }
+    //...
+
+    let b: Box<Point> = Box::new(Point {x: 10, y: 20});
+
+    b.disp();       // burada (*b).disp() işlemine gerek yok
+
+Burada ``b`` üzerinde otomatik olarak ``Deref`` dönüştürmesi yapılıp ``deref`` metodu çağrılacak ve elde edilen
+``Point`` değeri ile ``disp`` metodu çağrılacaktır. Anımsanacağı gibi *The Rust Reference* dokümanlarında *8.2.10 Method
+Call Expression* başlığında bu metot çağrısındaki dönüştürme için şunlar söylenmişti:
+
+    *The first step is to build a list of candidate receiver types. Obtain these by repeatedly dereferencing the
+    receiver expression’s type, adding each type encountered to the list, then finally attempting an unsized coercion at
+    the end, and adding the result type if that is successful.*
+
+    *The first step is to build a list of candidate receiver types. Obtain these by repeatedly dereferencing the
+    receiver expression’s type, adding each type encountered to the list, then finally attempting an unsized coercion at
+    the end, and adding the result type if that is successful.*
+
+    *Then, for each candidate T, add &T and &mut T to the list immediately after T. For instance, if the receiver has
+    type Box<[i32;2]>, then the candidate types will be Box<[i32;2]>, &Box<[i32;2]>, &mut Box<[i32;2]>, [i32; 2] (by
+    dereferencing), &[i32; 2], &mut [i32; 2], [i32] (by unsized coercion), &[i32], and finally &mut [i32].*
+
+Box ile Dizi Tahsisatı
+----------------------
+
+``Box`` türünü kullanarak heap'te bir dizi de tahsis edebiliriz. Örneğin:
+
+.. code-block:: rust
+
+    let b: Box<[i32; 5]>;
+
+Burada ``b`` değişkeni ``Box<[i32; 5]>`` türündendir. Biz şimdi ``Box::new`` ilişkili fonksiyonuna bir dizi verirsek
+heap'te dizi tahsis edilecek ve verdiğimiz dizi heap'te tahsis edilen diziye atanacaktır. Örneğin:
+
+.. code-block:: rust
+
+    b = Box::new([10, 20, 30, 40, 50]);
+
+Anımsanacağı gibi Rust'ta ``x[i]`` ifadesi tamamen ``*std::ops::Index::index(&x, i)`` ya da
+``*std::ops::Index::index_mut(&x, i)`` ifadesiyle eşdeğerdir. Bu durumda yukarıdaki ``Box`` değişkenini biz ``b[i]``
+gibi bir ifadede kullanırsak bu ifade ``*std::ops::Index::index(&b, i)`` ile eşdeğer olacaktır. ``&b`` ifadesinde de
+``Deref`` dönüştürmesi uygulanacağından ``b[i]`` ifadesi de ``b`` değişkeninde adresi tutulan dizinin ``i``'inci
+elemanına erişme anlamına gelecektir. Özetle biz böylesi bir durumda ``Box`` değişkenini tamamen bir dizi gibi
+kullanabiliriz:
+
+.. code-block:: rust
+
+    let b: Box<[i32; 5]>;
+
+    b = Box::new([10, 20, 30, 40, 50]);
+
+    for i in 0..b.len() {
+        print!("{} ", b[i]);
+    }
+    println!();
+
+Tabii dizi türleri için heap'te tahsisat yapılırken dizi uzunluğunun sabit ifadesi biçiminde belirtilmesi zorunludur. Bu
+durumu C'deki ``malloc`` fonksiyonun işlevi ile ya da C++'ta ``new`` operatörünün işlevi ile karıştırmayınız. Örneğin:
+
+.. code-block:: rust
+
+    let size = 5;
+    let b: Box<[i32; size]>;        // error!
+
+Burada dizi uzunluğu sabit ifadesiyle belirtilmemiştir.
+
+Box ve Çokbiçimlilik
+--------------------
+
+``Box`` türü ile bir trait türünden tahsisatlar da yapılabilmektedir. Ancak söz konusu trait'in ``dyn`` uyumlu olması ve
+trait isminde önce ``dyn`` anahtar sözcüğünün kullanılması zorunludur. Böylece heap tabanlı çokbiçimli davranışlar
+oluşturulabilmektedir. Örneğin aşağıdaki gibi bir trait ve onu destekleyen yapılar bulunuyor olsun:
+
+.. code-block:: rust
+
+    trait Go {
+        fn go(&self);
+    }
+
+    struct Car {
+        //...
+    }
+
+    struct Truck {
+        //...
+    }
+
+    struct Motorcycle {
+        //...
+    }
+
+    impl Go for Car {
+        fn go(&self) {
+            println!("Car is going...");
+        }
+    }
+
+    impl Go for Truck {
+        fn go(&self) {
+            println!("Truck is going...");
+        }
+    }
+
+    impl Go for Motorcycle {
+        fn go(&self) {
+            println!("Motorcycle is going...");
+        }
+    }
+
+Biz ``Box<dyn Go>`` türünden bir değişken bildirebiliriz:
+
+.. code-block:: rust
+
+    let mut g: Box<dyn Go>;
+
+Burada ``g`` değişkeni aslında ``Go`` trait'ini destekleyen heap'te tahsis edilmiş olan nesnelerin adreslerini
+tutabilmektedir. Biz bu ``g`` değişkeni ile trait metodunu çağırırsak dinamik türe ilişkin yani ilgili trait
+referansının gösterdiği türe ilişkin yapının ilgili metodu çağrılacaktır. Örneğin:
+
+.. code-block:: rust
+
+    g = Box::new(Car {});
+    g.go();         // Car yapısının go metodu çağrılır
+
+    g = Box::new(Truck {});
+    g.go();         // Truck yapısının go metodu çağrılır
+
+    g = Box::new(Motorcycle {});
+    g.go();         // Motorcycle yapısının go metodu çağrılır
+
+Görüldüğü gibi çokbiçimli etki heap'te tahsis edilmiş olan nesnelerle de oluşturabilmektedir.
+
+Box Değişkeninin drop Edilmesi
+------------------------------
+
+``Box`` türünden bir değişkenin faaliyet alanı bittiğinde drop edildiğini dolayısıyla heap'teki nesnenin de free hale
+getirildiğini belirtmiştik. İşte ``Box<T>`` türünden eğer ``T`` ``Drop`` trait'ini destekliyorsa ``Box`` değişkeni drop
+edilirken heap'te tutulan ``T`` türünden nesne için de ``drop`` metodu çağrılacaktır. Örneğin:
+
+.. code-block:: rust
+
+    struct Sample {
+        val: i32
+    }
+
+    impl Drop for Sample {
+        fn drop(&mut self) {
+            println!("Sample is dropping...");
+        }
+    }
+
+    fn main() {
+        println!("one");
+        {
+            let b = Box::new(Sample { val: 10 });
+
+            println!("two");
+        }
+        println!("two");
+    }
+
+Burada ``Box`` değişkeni iç blok bittiğinde drop edilecektir. Bu değişkenin adresini tuttuğu heap'teki ``Sample``
+nesnesi üzerinde de ``drop`` metodu çağrılacaktır. Programı çalıştırdığımızda ekranda şunları göreceğiz:
+
+.. code-block:: text
+
+    one
+    two
+    Sample is dropping...
+    two
+
+Peki elimizde bir değişkeni varsa biz o değişken faaliyet alanını bitirmeden heap'teki alanı nasıl free hale
+getirebiliriz. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let b = Box::new(Sample { val: 10 });
+
+        // Bu noktada heap'ten temizlemek isteyebiliriz
+
+        println!("program continues...");
+    }
+
+Biz burada heap'te yaratılmış olan ``Sample`` türünden nesneyi belli bir noktada yok etmek isteyebiliriz. Bunun için
+``Box`` yapısında bir metot yoktur. Ancak Rust Standart Kütüphanesinde bu işlemin yapılmasına yol açan aşağıdaki gibi
+tanımlanmış ``std::mem`` modülünde ``drop`` isimli bir fonksiyon bulunmaktadır. Bu fonksiyon şöyle yazılmıştır:
+
+.. code-block:: rust
+
+    fn drop<T>(_: T) {
+    }
+
+Görüldüğü gibi ``drop`` fonksiyonu hiçbir şey yapmamaktadır. ``Box`` nesnesinin sahipliği fonksiyonun parametre
+değişkenine aktarılacağına göre fonksiyon bittiğinde de zaten drop işlemi yapılacaktır. ``drop`` fonksiyonu standart
+prelude içerisinde ``use`` edildiği için doğrudan kullanılabilmektedir.
+
+Box Değişkeninin Adresinin Referansa Atanması
+---------------------------------------------
+
+``Box<T>`` türünden bir değişkene ya da değer ``&`` operatörü uygulayıp bu ifadeyi ``T`` türünden bir referansa atamak
+istediğimizde ``Box<T>`` türü ``Deref<Target = T>`` trait'ini desteklediği için yapının ``deref`` metodu çağrılacaktır.
+Bu ``deref`` metodu da heap'te tutulan nesnenin adresini bize vermektedir. Dolayısıyla biz istediğimiz zaman heap'teki
+nesnenin adresini bir referans olarak elde edebiliriz. Örneğin:
+
+.. code-block:: rust
+
+    let b = Box::new(Sample { val: 10 });
+    let r: &Sample;
+
+    r = &b;
+    println!("{}", r.val);
+
+Burada biz ``&b`` ifadesi ile ``Box`` değişkeninin adresini elde etmek istediğimizde aslında heap'teki ``Sample``
+nesnesinin adresini elde etmiş olduk. Eğer referansın ``mut`` olmasını istiyorsak ``Box`` değişkenin de ``mut`` olması
+ve adresin ``&mut`` operatörüyle elde edilmesi gerekmektedir. Örneğin:
+
+.. code-block:: rust
+
+    let mut b = Box::new(Sample { val: 10 });
+    let r: &mut Sample;
+
+    r = &mut b;
+    println!("{}", r.val);      // 10
+    r.val = 20;
+    println!("{}", b.val);      // 20
+
+Burada görüldüğü gibi ``&mut b`` ifadesi ile ``Box`` değişkenin adresi alınarak ``mut`` bir referansa yerleştirilmiştir.
+Sonra da bu referans yoluyla heap'teki ``Sample`` nesnesinin ``val`` alanı değiştirilmiştir. Biz ``mut`` referans
+atamaları konusunu ele almıştık. Anımsanacağı gibi bir referans onun son kullanıldığı noktada bu bağlamda faaliyet
+alanını bitiriyordu. Dolayısıyla yukarıdaki kod parçasında bir sorun oluşmayacaktır. Ancak anımsanacağı gibi bu kod
+parçası aşağıdaki gibi olsaydı sorun ortaya çıkardı:
+
+.. code-block:: rust
+
+    let mut b = Box::new(Sample { val: 10 });
+    let r: &mut Sample;
+
+    r = &mut b;
+    println!("{}", r.val);
+    r.val = 20;
+    println!("{}", b.val);
+    r.val = 30;                 // error!
+
+``mut`` bir referansın faaliyet alanı boyunca o referansın gösterdiği yere ancak bu referans erişilebilir.
+
+Box ve Ham Göstericiler
+-----------------------
+
+``Box<T>`` türünden bir değişkenin adresi ``T`` türünden bir göstericiye de atanabilir. Ancak bunun için önce ``*``
+operatörü ile heap'teki nesneye erişilip sonra onun adresi alınmalıdır. Örneğin:
+
+.. code-block:: rust
+
+    let b = Box::new(Sample { val: 10 });
+    let ps: *const Sample;
+    ps = &*b;
+
+Burada ``ps = &*b;`` ifadesine dikkat ediniz. Bu ifadede önce ``*b`` işlemi yapılıp heap'teki ``Sample`` nesnesine
+erişilmiş, ondan sonra onun adresi alınarak göstericiye yerleştirilmiştir. Burada bir noktaya dikkat ediniz. Bu işlemi
+biz ``ps = &b;`` biçiminde yapamayız. Çünkü burada ``Deref`` dönüştürmesinin devreye girmesi için atanacak hedef türün
+``Sample`` türünden referans olması gerekir. Halbuki atanacak hedef tür referans değil bir göstericidir. Bu nedenle bu
+işlemi yapabilmek için önce ``*b`` ifadesiyle ``Sample`` nesnesine erişilip sonra onun adresi elde edilmelidir. ``Box``
+değişkenin gösterdiği heap'teki nesnenin ``mut`` olarak da adresi alınabilir. Örneğin:
+
+.. code-block:: rust
+
+    let mut b = Box::new(Sample { val: 10 });
+    let ps: *const Sample;
+    let r: &mut Sample;
+
+    r = &mut *b;
+
+Heap'teki nesnenin adresi elde edildikten sonra nesne yine faaliyet alanı bittiğinde drop edilecektir. Bu tür durumlarda
+tanımsız davranışlar oluşabilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let ps: *const Sample;
+        {
+            let b = Box::new(Sample { val: 10 });
+
+            ps = &*b;
+            unsafe {
+                println!("{}", (*ps).val);
+            }
+        }
+        unsafe {
+            println!("{}", (*ps).val);      // dikkat tanımsız davranış!
+        }
+    }
+
+Burada iç blok bittiğinde heap'teki nesne drop edilecek dolayısıyla free hale getirilecektir. Artık nesneye blok
+dışından erişmek tanımsız davranışa yol açacaktır.
+
+Aslında ``&*b`` işlemini yapan ``Box`` yapısına ``as_ptr`` ve ``as_mut_ptr`` isimli ilişkili fonksiyonlar da
+eklenmiştir. Ancak bu fonksiyonlar henüz kararlı sürümde bulunmamaktadır. Bu ilişkili fonksiyonların parametrik yapıları
+şöyledir:
+
+.. code-block:: rust
+
+    pub fn as_ptr(b: &Box<T, A>) -> *const T
+    pub fn as_mut_ptr(b: &mut Box<T, A>) -> *mut T
+
+Görüldüğü gibi fonksiyonlar ``Box<T>`` türünden referans alıp ``mut`` olmayan ve ``mut`` olan göstericiye geri
+dönmektedir.
+
+Hem heap'teki nesnenin sahipliği devredilip hem de onun göstericiye atanması isteniyorsa bunun için ``Box`` yapısının
+``into_raw`` isimli ilişkili fonksiyonu kullanılmaktadır. Bu fonksiyonun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub fn into_raw(b: Box<T>) -> *mut T
+
+Burada ``into_raw`` ilişkili fonksiyonunun parametresinin referans olmadığına ve geri dönüş değerinin ``mut`` bir
+gösterici olduğuna dikkat ediniz. Fonksiyon yapı değerinin sahipliğini almaktadır, ancak tabii onu drop etmemektedir.
+Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let ps: *mut Sample;
+        {
+            let b = Box::new(Sample { val: 10 });
+
+            ps = Box::into_raw(b);
+            unsafe {
+                println!("{}", (*ps).val);
+            }
+        }
+        unsafe {
+            println!("{}", (*ps).val);      // artık tanımsız davranış değil
+        }
+    }
+
+Burada ``Box`` değişkenin içerisindeki nesne adresi ``Box::into_raw`` fonksiyonuyla elde edilmiştir. Bu fonksiyon
+sahipliği devralmakla birlikte drop işlemini yapmamaktadır. Dolayısıyla iç bloktan çıkıldığında hala heap'teki nesne
+yaşıyor durumda olacaktır. Tabii yukarıdaki örnekte artık nesnenin sahipliği tutulmadığı için onun drop edilmesi manuel
+olarak sağlanmalıdır. Peki artık elimizde heap'taki nesneyi gösteren bir gösterici varsa biz bu nesneyi nasıl drop
+edeceğiz? Bu nesnenin drop edilmesi aşağıdaki gibi sağlanamamaktadır:
+
+.. code-block:: rust
+
+    drop(*ps);      // error!
+
+Ancak ``*ps`` ifadesinden sahipliği alarak yeniden orijinal türden bir değerin elde edilmesi gerekmektedir.
+
+===========================================
+Box::from_raw ve Tek Bağlı Liste Uygulaması
+===========================================
+
+Box::from_raw İlişkili Fonksiyonu
+=================================
+
+``into_raw`` ilişkili fonksiyonun ters işlemi ``from_raw`` fonksiyonuyla yapılmaktadır. Fonksiyonun parametrik yapısı
+şöyledir:
+
+.. code-block:: rust
+
+    pub unsafe fn from_raw(raw: *mut T) -> Box<T>
+
+Fonksiyon ``*mut T`` türünden bir adresi parametre olarak alıp bundan yeniden ``Box<T>`` nesnesi oluşturmaktadır. Bu
+ilişkili fonksiyon tipik olarak ``into_raw`` ilişkili fonksiyonuyla elde edilen göstericiden yeniden ``Box`` nesnesi
+elde etmek için kullanılmaktadır. Böylece biz bu yolla drop işlemini istediğimiz noktada gerçekleştirebiliriz. Yukarıda
+verdiğimiz örneğe dikkat ediniz:
+
+.. code-block:: rust
+
+    fn main() {
+        let ps: *mut Sample;
+        {
+            let b = Box::new(Sample { val: 10 });
+
+            ps = Box::into_raw(b);
+            unsafe {
+                println!("{}", (*ps).val);
+            }
+        }
+        unsafe {
+            println!("{}", (*ps).val);      // artık tanımsız davranış değil
+        }
+
+        // göstericinin gösterdiği yer free hale getirilmemiştir
+    }
+
+Burada ``b`` değişkeninin heap'te gösterdiği nesneyi gösteren bir gösterici elde edilmiştir. Ancak göstericinin
+gösterdiği yerdeki ``Sample`` nesnesi free hale getirilmemiştir. Yukarıda ``drop(*ps)`` çağrısının da yapılamayacağını
+görmüştük. İşte bu işlem tipik olarak ``from_raw`` ilişkili fonksiyonu yoluyla yapılmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let ps: *mut Sample;
+        {
+            let b = Box::new(Sample { val: 10 });
+
+            ps = Box::into_raw(b);
+            unsafe {
+                println!("{}", (*ps).val);
+            }
+        }
+        unsafe {
+            println!("{}", (*ps).val);      // artık tanımsız davranış değil
+        }
+        //...
+
+        unsafe {
+            let b = Box::from_raw(ps);
+            drop(b);
+        }
+    }
+
+Aslında ``unsafe`` blok da bir faaliyet alanı belirttiğine göre değişkenin faaliyet alanı bittiğinde drop işlemi
+yapılacağına göre hiç ``drop`` çağrısına bile gerek yoktur:
+
+.. code-block:: rust
+
+    unsafe {
+        let _ = Box::from_raw(ps);
+        //...
+    }
+
+Benzer biçimde yukarıdaki işlem tek hamlede ``drop`` çağrılarak şöyle de yapılabilirdi:
+
+.. code-block:: rust
+
+    unsafe {
+        drop(Box::from_raw(ps));
+    }
+
+``Box`` yapısının aslında burada açıkladığımızdan çok daha fazla metotları ve ilişkili fonksiyonları vardır. Ancak çok
+kullanılanlar bunlardır.
+
+Box<T> Yapısı ile İlgili Anahtar Noktalar
+=========================================
+
+``Box<T>`` yapısı ile ilgili anahtar noktalar şunlardır:
+
+* ``Box<T>`` yapısının amacı akışın belirli noktasında heap'te ``T`` türünden nesne tahsis etmektir.
+
+* ``Box<T>`` türünden heap'te tahsisat yapmak için ``Box::new`` ilişkili fonksiyonu kullanılmaktadır.
+
+* ``Box<T>`` türünden bir değişken ya da değer ``T`` türünden bir referans gibi kullanılabilmektedir. Örneğin ``b``
+  değişkeni ``Box<i32>`` türündense heap tahsis edilmiş olan nesneye ``*b`` ifadesiyle erişilebilir. ``b`` değişkeni
+  ``mut`` ise ``*b`` de ``mut`` durumdadır.
+
+* ``Box<T>`` türünden değişken ya da değerin ``&`` operatör ile adresi alınarak ``T`` türünden bir referansa
+  yerleştirilebilir. Örneğin:
+
+.. code-block:: rust
+
+    let b: Box<i32> = Box::new(100);
+    let r: &i32;
+    let mr: &mut i32;
+
+    r = &b;             // geçerli
+    mr = &mut b;        // geçerli
+
+* ``Box`` türünden bir değişkenin heap'te gösterdiği ``T`` türünden nesnenin adresini bir göstericiye atamak için
+  ``&*b`` ifadesi ya da ``&mut *b`` kullanılmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    let b: Box<i32> = Box::new(100);
+    let pi: *const i32;
+
+    pi = &*b;       // geçerli
+
+Ancak bu biçimde adres elde edildiğinde ``b`` değişkeni de faaliyet alanını bitirdiğinde drop edilecektir. Heap'teki
+nesne drop edildikten sonra göstericinin gösterdiği yere erişmek tanımsız davranışa yol açacaktır.
+
+* Elimizde ``Box<T>`` türünden bir değişken varsa o değişkenin sahipliğini bırakarak heap'teki nesnenin adresi elde
+  edilecekse bu işlem ``into_raw`` ilişkili fonksiyonuyla yapılmalıdır. Örneğin:
+
+.. code-block:: rust
+
+    let b: Box<i32> = Box::new(100);
+    let pi: *mut i32;
+
+    pi = Box::into_raw(b);
+
+Burada artık ``b`` değişkeni drop edilmeyecektir. Dolayısıyla ``b`` değişkeni faaliyet alanını bitirse bile onun heap'te
+gösterdiği nesne free hale getirilmeyecektir.
+
+* ``into_raw`` ilişkili fonksiyonuyla sahipliği bırakılmış ancak drop edilmemiş heap'teki nesnenin geri bırakılması için
+  yeniden ondan ``Box<T>`` değerinin oluşturulması ve onun ``drop`` fonksiyonuna verilmesi gerekmektedir. Bu işlem de
+  ``from_raw`` ilişkili fonksiyonuyla yapılmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    let b: Box<i32> = Box::new(100);
+    let pi: *mut i32;
+
+    pi = Box::into_raw(b);
+    //...
+    unsafe {
+        let _ = Box::from_raw(pi);
+    }
+
+Box ile Tek Bağlı Liste Örneği
+==============================
+
+Şimdi de ``Box`` uygulaması olarak başa ekleme yapılabilen *tek bağlı liste (single linked list)* örneği verelim. Bağlı
+listemizin düğümünü aşağıdaki gibi bir yapıyla temsil edebiliriz:
+
+.. code-block:: rust
+
+    struct Node<T>  {
+        val: T,
+        next: Option<Box<Node<T>>>
+    }
+
+Burada ``next`` alanının türü size biraz karışık gelebilir. ``Box<T>`` türünden bir değerin aslında heap'ta ``T``
+türünden bir nesneyi tuttuğunu anımsayınız. Buradaki ``Node`` yapısı generic olduğuna göre ``Box`` içerisinde tutulan
+tür de ``Box<Node<T>>`` biçiminde olacaktır. Öte yandan bağlı listenin son düğümü artık başka bir ``Box<Node<T>>``
+türünü göstermeyeceği için bunu ``Option<T>`` ``enum`` tür ile temsil edilmesi uygundur. O halde ``next`` alanı ya
+``None`` değerini içermektedir (bağlı listenin son elemanı böyle olabilir) ya da ``Box<Node<T>>`` değerini içermektedir.
+Bağlı listenin kendisini temsil eden ``LList`` yapısını da şöyle tanımlayabiliriz:
+
+.. code-block:: rust
+
+    struct LList<T> {
+        head: Option<Box<Node<T>>>,
+        count: usize
+    }
+
+Eğer ``LList`` yapısının ``head`` alanı ``None`` ise henüz bağlı listede hiç eleman yoktur. Yapının ``count`` alanı ise
+o anda bağlı listedeki eleman sayısını tutmaktadır.
+
+push_front Metodu
+-----------------
+
+İlk yapılacak şüphesiz içi boş bir bağlı liste oluşturmaktır. Bu işlemi geleneksel olarak ``new`` ilişkili fonksiyonuna
+yaptırabiliriz. Bizim ``push_front`` içerisinde yeni bir ``Node`` değeri yaratıp, ``LList`` yapısının ``head`` alanının
+orayı bu yarattığımız bu düğümü göstermesini, yarattığımız bu düğümün de ``LList`` yapının ``head`` alanının gösterdiği
+düğümü göstermesini sağlamamız gerekir. Ancak bu işlem şöyle yapılamaz:
+
+.. code-block:: rust
+
+    fn push_front(&mut self, val: T) {
+        let new_node = Box::new(Node { val, next: self.head });       // error! kısmi sahiplik devredilmez
+        self.head = Some(new_node);
+        self.count += 1;
+    }
+
+Buradaki sorun yeni yaratılan düğümün ``next`` alanına ``self.head`` alanın atanmasıdır. Rust'ta bir yapının ``Copy``
+türünden olmayan belli bir alanının sahipliği devredilememektedir. ``Box::new(Node {val, next: self.head})`` işleminde
+``self`` ile belirtilen değişkenin ``head`` alanın sahipliği devredilmek istenmiştir. Bir yapı değişkenin bütünsel
+olarak sahipliği devredilebilir ancak ``Copy`` türünden olmayan alanlarının sahipliği devredilemez. İşte bu tür
+durumlarda sahiplik devredilmeden bir değişkenin içerisindeki değerin alınması gerekmektedir. ``Option`` ``enum``
+türünün ``take`` isimli metodu bunu yapabilmektedir. Biz ``take`` metodunu görmüştük. Bu metot ``Option`` değişkenin
+içerisindeki değeri alıp ona ``None`` varyantını yerleştiriyordu. Ancak bu işlemi yaparken değişkenin sahipliğine
+dokunmuyordu. O halde yukarıdaki ``push_front`` metodu şöyle düzeltilebilir:
+
+.. code-block:: rust
+
+    fn push_front(&mut self, val: T) {
+        let new_node = Box::new(Node { val, next: self.head.take() });        // geçerli
+        self.head = Some(new_node);
+        self.count += 1;
+    }
+
+Biz burada ``self.head.take()`` işlemi ile ``self`` içerisindeki ``head`` alanın değerini elde ettik ve ``head`` alanına
+``None`` varyantını yerleştirdik. Bu ``take`` işlemi sahipliğe dokunmadan bu işlemi yaptı. Sonraki satırdaki ``self.head
+= Some(new_node)`` ataması ``self.head`` alanın drop edilmesine yol açacaktır. Ancak bunun bir sakıncası yoktur. Çünkü
+bu ``head`` alanında artık ``None`` varyantı vardır.
+
+disp Metodu
+-----------
+
+Şimdi de dolaşım işlemini yapan ``disp`` isimli bir metot yazalım. Bu metodu yazarken biz dolaşımı sahipliği alarak
+yapmamalıyız. Referanslarla ödünç alarak yapmalıyız. Metot şöyle yazılabilir:
+
+.. code-block:: rust
+
+    fn disp(&self) {
+        let mut opt = &self.head;
+
+        while let Some(boxed_node) = opt {
+            print!("{:?} ", boxed_node.val);
+            opt = &boxed_node.next;
+        }
+    }
+
+Burada ``opt`` değişkeni ``Option<Box<Node<T>>>`` türünden bir referanstır. Yani biz burada ``opt`` değişkeninin
+içerisine ``LList`` yapısının ``head`` alanın adresini atamış olduk. Artık bizim düğümler üzerinde yürümemiz gerekir.
+Bağlı listedeki son düğümün ``next`` elemanının ``None`` varyantı içerdiğine dikkat ediniz. O halde bizim ``None``
+görmeyene kadar, başka bir deyişle ``Some`` kalıbı sağlandığı sürece döngüyü devam ettirmemiz gerekir. Bunun için
+``while let`` deyimini kullandık:
+
+.. code-block:: rust
+
+    while let Some(boxed_node) = opt {
+        //...
+        opt = &boxed_node.next;
+    }
+
+Bu döngü ``node_opt`` ``None`` olmayana kadar devam etmesini ve ``Option`` alanın ``Some`` değerinin elde edilmesini
+sağlamaktadır. Tabii biz bir sonraki düğüme geçmek için ``node_opt = box_node.next`` işlemini yaptık.
+
+pop_front Metodu
+----------------
+
+Şimdi de bağlı listenin başındaki düğümü silelim:
+
+.. code-block:: rust
+
+    fn pop_front(&mut self) -> Option<T> {
+        let opt = self.head.take();
+        if let Some(boxed_node) = opt {
+            self.head = boxed_node.next;
+            self.count -= 1;
+            Some(boxed_node.val)
+        }
+        else {
+            None
+        }
+    }
+
+Burada önce ``self.head.take`` ile ``LList`` yapısının ``head`` alanı elde edilmiştir. ``head`` alanının ``Option``
+türünden olduğunu anımsayınız. ``take`` metodu ``head`` alanının sahipliğini devretmeden içindeki değeri almakta ve
+oraya ``None`` varyantını yerleştirmektedir:
+
+.. code-block:: rust
+
+    let opt = self.head.take();
+
+Dolayısıyla bu işlemden sonra ``head`` alanın içerisinde ``None`` değeri bulunacak ve ``head`` alanı ``opt`` olarak elde
+edilecektir. Bundan sonra metotta ``opt`` içerisinde ``Some`` varyantının bulunup bulunmadığına bakılmıştır:
+
+.. code-block:: rust
+
+    if let Some(boxed_node) = opt {
+        //...
+    }
+
+Eğer ``opt`` içerisinde ``Some`` varyantı varsa onun değeri ``boxed_value`` değişkenine aktarılmıştır. Burada
+``boxed_value`` ``Node`` yapısı türündendir. Sonra bağlı listenin başındaki bu düğümden sonra gelen düğüm ``head``
+alanına atanmıştır:
+
+.. code-block:: rust
+
+    self.head = boxed_node.next;
+
+``pop_front`` metodu bağlı listeden atılan ilk düğümdeki değerle, bağlı listede hiç eleman yoksa ``None`` değeri ile
+geri dönmektedir.
+
+Buradaki bağlı liste tek bağlı listedir ve bağlı listenin ancak başına eleman eklenebilmektedir. Bağlı listenin sonuna
+eleman eklenebilmesi için son düğümün de bir biçimde tutulması gerekir. Son düğümün ``Box`` biçimde tutulması yerine düz
+bir gösterici ile tutulması işlemler bakımından kolaylık sağlamaktadır. Yukarıdaki tek bağlı liste yapısını şöyle test
+edebiliriz:
+
+.. code-block:: rust
+
+    fn main() {
+        let mut ll = LList::<i32>::new();
+
+        ll.push_front(10);
+        ll.push_front(20);
+        ll.push_front(30);
+        ll.push_front(40);
+        ll.push_front(50);
+
+        ll.disp();
+        println!("------------------");
+        if let Some(val) = ll.pop_front() {
+            println!("Deleted value: {}", val);
+        }
+        ll.disp();
+        println!("------------------");
+        if let Some(val) = ll.pop_front() {
+            println!("Deleted Value: {}", val);
+        }
+    }
+
+.. code-block:: rust
+
+    use std::fmt::Debug;
+
+    fn main() {
+        let mut ll = LList::<i32>::new();
+
+        ll.push_front(10);
+        ll.push_front(20);
+        ll.push_front(30);
+        ll.push_front(40);
+        ll.push_front(50);
+
+        ll.disp();
+        println!("------------------");
+        if let Some(val) = ll.pop_front() {
+            println!("Deleted value: {}", val);
+        }
+        ll.disp();
+        println!("------------------");
+        if let Some(val) = ll.pop_front() {
+            println!("Deleted Value: {}", val);
+        }
+    }
+
+    struct Node<T>  {
+        val: T,
+        next: Option<Box<Node<T>>>
+    }
+
+    struct LList<T> {
+        head: Option<Box<Node<T>>>,
+        count: usize
+    }
+
+    impl<T> LList<T>
+    where T: Debug {
+        fn new() -> LList<T> {
+            LList {
+                head: None,
+                count: 0
+            }
+        }
+
+        fn push_front(&mut self, val: T) {
+            let new_node = Box::new(Node {val, next: self.head.take()});
+            self.head = Some(new_node);
+            self.count += 1;
+        }
+
+        fn pop_front(&mut self) -> Option<T> {
+            let opt = self.head.take();
+            if let Some(boxed_node) = opt {
+                self.head = boxed_node.next;
+                self.count -= 1;
+                Some(boxed_node.val)
+            }
+            else {
+                None
+            }
+        }
+
+        fn disp(&self) {
+            let mut opt = &self.head;
+
+            while let Some(boxed_node) = opt {
+                print!("{:?} ", boxed_node.val);
+                opt = &boxed_node.next;
+            }
+        }
+    }
+
+===============
+std::mem Modülü
+===============
+
+Şimdi de Rust'ın standart kütüphanesindeki ``mem`` modülü üzerinde duralım. ``mem`` modülünde genellikle göstericilerin
+işin içine karıştığı aşağı seviyeli fonksiyonlar ve yapılar bulunmaktadır. Bu bölümde ``mem`` modülündeki önemli olanlar
+üzerinde duracağız.
+
+size_of Fonksiyonu
+==================
+
+``mem`` modülündeki ``size_of`` fonksiyonu (C'de ``sizeof`` bir operatördür) bir türün bellekte kapladığı byte
+uzunluğunu vermektedir. Fonksiyonun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub const fn size_of<T>() -> usize
+
+Burada ``size_of`` fonksiyonunun generic olduğuna ve parametresinin bulunmadığına dikkat ediniz. Fonksiyon ``usize``
+türünden değerle geri dönmektedir. Fonksiyonun parametresi olmadığı için ve geri dönüş değeri de generic parametre
+türünden olmadığı için generic tür otomatik tespit edilemeyeceğinden programcının byte uzunluğunu elde etmek istediği
+türü açısal parantezler içerisinde açıkça belirtmesi gerekmektedir. Örneğin:
+
+.. code-block:: rust
+
+    struct Sample {
+        a: i16,
+        b: i32,
+        c: i64
+    }
+    //...
+
+    let size = std::mem::size_of::<Sample>();
+    println!("{}", size);           // 16
+
+Burada ``Sample`` yapısının bellekte kapladığı alan elde edilmiştir. Hizalama nedeniyle bu yapı türünden değişkenler
+bellekte 16 byte yer kaplayacaktır. Bu tür durumlarda hizalama göz önüne alınarak yapının ``a`` alanı ``i32``
+alınabilir:
+
+.. code-block:: rust
+
+    struct Sample {
+        a: i32,
+        b: i32,
+        c: i64
+    }
+
+Örneğin:
+
+.. code-block:: rust
+
+    let size = std::mem::size_of::<String>();
+    println!("{}", size);       // 24
+
+Burada ``String`` türünden bir değişkenin 64 bit sistemlerde bellekte 24 byte yer kapladığı görülecektir. Çünkü bir
+``String`` değişkeni içerisinde *bir adres, string'in uzunluğu ve kapasitesi* tutulmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    let size = std::mem::size_of::<[i32; 10]>();
+    println!("{}", size);           // 40
+
+Her biri ``i32`` elemanlardan oluşan 10 byte'lık bir ``i32`` türünden dizi bellekte toplam 40 byte yer kaplamaktadır.
+Örneğin:
+
+.. code-block:: rust
+
+    let size = std::mem::size_of::<&i32>();
+    println!("{}", size);       // 8
+
+Referanslar aslında birer gösterici olduğuna göre bir referans için 64 bit sistemlerde bellekte 8 byte yer ayrılacaktır.
+
+size_of_val Fonksiyonu
+======================
+
+``size_of`` fonksiyonu bir türün uzunluğunu elde etmektedir. Bir ifadenin türünün uzunluğunu elde etmek için
+``size_of_val`` fonksiyonu kullanılmaktadır. (C'deki ``sizeof`` operatörünün hem türle hem de ifadeyle kullanıldığını
+anımsayınız.) Fonksiyonun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub const fn size_of_val<T>(val: &T) -> usize
+    where
+        T: ?Sized,
+
+Görüldüğü gibi fonksiyon ifadenin kendisini değil adresini almaktadır. Dolayısıyla bir ödünç alma söz konusudur,
+sahiplik devri yapılmamaktadır. Örneğin:
+
+.. code-block:: rust
+
+    let x = 10i64;
+    let size = size_of_val(&x);
+    println!("{}", size);       // 8
+
+Örneğin:
+
+.. code-block:: rust
+
+    let a: [i32; 10] = [0; 10];
+    let result = size_of_val(&a);
+    println!("{}", result);     // 40
+
+Her ne kadar Rust'ın gramerinde ``size_of`` bir fonksiyon gibi ele alınmış olsa da aslında tıpkı C'de olduğu gibi
+tamamen derleme zamanında adeta bir operatör gibi işleme sokulmaktadır. Yani ``size_of`` ve ``size_of_val`` birer
+fonksiyon olsa da operatör gibi ele alınmaktadır. Bu fonksiyonların tanımlamalarındaki ``const`` anahtar sözcüğüne
+dikkat ediniz:
+
+.. code-block:: rust
+
+    pub const fn size_of<T>() -> usize
+    pub const unsafe fn size_of_val<T>(ptr: *const T) -> usize
+    where
+        T: ?Sized,
+
+``const`` fonksiyonlar tıpkı C++'taki ``const`` ve ``const_eval`` fonksiyonlar gibi derleme aşamasında
+çağrılabilmektedir.
+
+drop ve forget Fonksiyonları
+============================
+
+``mem`` modülündeki ``drop`` fonksiyonunu daha önce görmüştük. Bu aslında sahipliği alıp ilgili değerin drop edilmesini
+sağlayan içi boş bir fonksiyondu:
+
+.. code-block:: rust
+
+    pub fn drop<T>(_x: T) {}
+
+``mem`` modülündeki ``forget`` fonksiyonu da sahipliği almaktadır ancak bu fonksiyon sahipliğini aldığı değişken ya da
+değeri drop etmemektedir. Tabii bu durum bellek sızıntılarına yol açabilir. Ancak bazen değişkenler Rust dışındaki başka
+kütüphanelere gönderiliyor olabilir. Bu durumda boşaltım o kütüphane tarafından yapılıyor olabilir. Fonksiyonun
+parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub const fn forget<T>(t: T)
+
+Aşağıdaki örnekte ``drop`` metodu çağrılmayacaktır.
+
+.. code-block:: rust
+
+    fn main() {
+        let s = Sample { val: 10 };
+        std::mem::forget(s);
+        //...
+    }
+
+    struct Sample {
+        val: i32
+    }
+
+    impl Drop for Sample {
+        fn drop(&mut self) {
+            println!("Dropping: {}", self.val);
+        }
+    }
+
+take Fonksiyonu
+===============
+
+``mem`` modülündeki ``take`` fonksiyonu bir değişkenin içerisindeki değeri onun sahipliğini almadan elde ederek aynı
+türden başka bir değer olarak vermektedir. Ancak aynı zamanda değerini elde ettiği değişkenin içerisine o türün default
+değerini de yerleştirmektedir. Fonksiyonun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub fn take<T>(dest: &mut T) -> T
+    where
+        T: Default
+
+Gördüğünüz gibi ``take`` generic bir fonksiyondur. Değişkenin adresini ``mut`` biçimde alarak o türden bir değere geri
+dönmektedir. ``T`` türünün ``Default`` trait'ini desteklemesi gerektiğine dikkat ediniz. Çünkü ``take`` adresini aldığı
+değişkenin içerisine o türün default değerini de yerleştirmektedir. Nümerik türler için ``default`` ilişkili fonksiyonun
+0 değerine geri döndüğünü, ``bool`` türü için ``false`` değerine geri döndüğünü, ``Option`` türü için de ``None``
+değerine geri döndüğünü anımsayınız. Örneğin:
+
+.. code-block:: rust
+
+    #[derive(Default)]
+    struct Sample {
+        val: i32
+    }
+
+    impl Drop for Sample {
+        fn drop(&mut self) {
+            println!("Dropping: {}", self.val);
+        }
+    }
+
+Bir değişkenin ``take`` fonksiyonunda kullanılabilmesi için o değişkenin türünün ``Default`` trait'ini destekliyor
+olması gerekmektedir. Kullanıma dikkat ediniz:
+
+.. code-block:: rust
+
+    fn main() {
+        let mut s = Sample { val: 10 } ;
+        let k: Sample;
+
+        k = std::mem::take(&mut s);
+        println!("{}", k.val);          // 10
+        println!("{}", s.val);          // 0
+    }
+
+Burada ``s`` değişkeninin içerisindeki değer ``s``'nin sahipliği devredilmeden yeni bir ``Sample`` değeri olarak elde
+edilmektedir. Dolayısıyla artık ``s``'nin içerisinde default değer bulunacaktır. Burada dikkat edilmesi gereken nokta
+blok bittiğinde hem ``k`` için hem de ``s`` için drop işleminin yapılacağıdır. Çünkü ``take`` fonksiyonu ``s``'nin
+içerisindeki değeri almakla birlikte onun sahipliğini almamaktadır, yalnızca onun içerisindeki değeri çalmaktadır.
+Yukarıdaki kodu çalıştırdığınızda ekranda (``stdout`` dosyasında) şunları göreceksiniz:
+
+.. code-block:: text
+
+    10
+    0
+    Dropping: 10
+    Dropping: 0
+
+.. code-block:: rust
+
+    fn main() {
+        let mut s = Sample { val: 10 };
+        let k: Sample;
+
+        k = std::mem::take(&mut s);
+        println!("{}", k.val);          // 10
+        println!("{}", s.val);          // 0
+    }
+
+    #[derive(Default)]
+    struct Sample {
+        val: i32
+    }
+
+    impl Drop for Sample {
+        fn drop(&mut self) {
+            println!("Dropping: {}", self.val);
+        }
+    }
+
+Option<T> Türünün take Metodu
+-----------------------------
+
+Aslında daha önce görmüş olduğumuz ``Option<T>`` türünün ``take`` metodu da ``std::mem::take`` fonksiyonunu
+çağırmaktadır:
+
+.. code-block:: rust
+
+    impl<T> Option<T> {
+        fn take(&mut self) -> MyOption<T> {
+            std::mem::take(self)
+        }
+        //...
+    }
+
+Burada ``take`` metodunun parametresinin ``&mut T`` türünden olduğuna dikkat ediniz. O halde doğrudan bu ``self``
+parametresi ``std::mem::take`` fonksiyonuna argüman olarak geçirilmiştir. Aşağıdaki örnekte bu gerçekleştirimin nasıl
+yapıldığına yönelik bir ipucu verilmektedir.
+
+.. code-block:: rust
+
+    fn main() {
+        let mut opt1: MyOption<i32> = MyOption::Some(123);
+        let opt2: MyOption<i32>;
+
+        opt2 = opt1.take();
+
+        match opt1 {
+            MyOption::Some(val) => println!("{}", val),
+            MyOption::None => println!("None")
+        }
+
+        match opt2 {
+            MyOption::Some(val) => println!("{}", val),
+            MyOption::None => println!("None")
+        }
+    }
+
+    enum MyOption<T> {
+        Some(T),
+        None
+    }
+
+    impl<T> Default for MyOption<T> {
+        fn default() -> Self {
+            MyOption::None
+        }
+        //...
+    }
+
+    impl<T> MyOption<T> {
+        fn take(&mut self) -> MyOption<T> {
+            std::mem::take(self)
+        }
+    }
+
+    impl<T> Drop for MyOption<T> {
+        fn drop(&mut self) {
+            println!("droping...");
+        }
+    }
+
+take Fonksiyonunun Yazımı
+-------------------------
+
+Peki ``take`` fonksiyonun kendisi nasıl yazılmıştır? Anımsanacağı gibi ``std::ptr`` modülünün ``read`` fonksiyonu ya da
+gösterici türünün ``read`` metodu değişkenin içerisindeki değeri okuyup sahipliği almadan yeni bir değer olarak
+veriyordu. ``std::ptr`` modülünün ``write`` fonksiyonu ya da gösterici türünün ``write`` metodu da hedefi drop etmeden
+onun içerisine yeni değer yerleştiriyordu. ``ptr`` modülündeki ``read`` ve ``write`` fonksiyonlarının parametrik
+yapıları şöyleydi:
+
+.. code-block:: rust
+
+    pub const unsafe fn read<T>(src: *const T) -> T
+    pub const unsafe fn write<T>(dst: *mut T, src: T)
+
+Örneğin:
+
+.. code-block:: rust
+
+    struct Sample {
+        val: i32
+    }
+
+    impl Drop for Sample {
+        fn drop(&mut self) {
+            println!("dropping...")
+        }
+    }
+
+    fn main() {
+        let s = Sample { val: 10 };
+        let k: Sample;
+
+        unsafe {
+            k = std::ptr::read(&s);
+        }
+        println!("{}", s.val);
+        println!("{}", s.val);
+    }
+
+Bu örnekte sahiplik devredilmeden ``read`` fonksiyonun ``Sample`` içerisindeki byte'ları alarak yeni bir ``Sample``
+değeri oluşturduğunu ve o değerle geri döndüğünü görüyoruz. Ekranda (``stdout`` dosyasında) şunlar görülecektir:
+
+.. code-block:: text
+
+    10
+    10
+    dropping...
+    dropping...
+
+Anımsayacağınız gibi ``ptr`` modülünün ``write`` fonksiyonu da hedefi drop etmeden ona yeni bir değer yerleştirmektedir.
+Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let s = Sample { val: 10 };
+        let mut k = Sample { val: 20 };
+
+        unsafe {
+            std::ptr::write(&mut k, s);
+        }
+    }
+
+Bu örnekte eğer ``k = s`` yapılsaydı ``k``'daki değer önce drop edilip ``s``'teki değer ``k``'ya taşınacaktı. Halbuki
+``write`` fonksiyonu ``k``'yı drop etmeden onu ezerek ``s``'deki değeri taşımaktadır. Dolayısıyla bu örnekte ekranda tek
+bir ``dropping...`` yazısı görülecektir.
+
+İşte ``std::mem::take`` fonksiyonu aslında ``std::ptr::read`` ve ``std::ptr::write`` fonksiyonu kullanılarak
+yazılmıştır. Örneğin ``take`` fonksiyonunu biz de şöyle yazabiliriz:
+
+.. code-block:: rust
+
+    fn mytake<T>(dest: &mut T) -> T
+    where
+        T: Default {
+        unsafe {
+            let result = std::ptr::read(dest);
+            std::ptr::write(dest, T::default());
+            result
+        }
+    }
+
+.. code-block:: rust
+
+    fn main() {
+        let mut s = Sample { val: 10 };
+        let k: Sample;
+
+        k = mytake(&mut s);
+        println!("{}", k.val);      // 10
+        println!("{}", s.val);      // 0
+    }
+
+    fn mytake<T>(dest: &mut T) -> T
+    where
+        T: Default {
+        unsafe {
+            let result = std::ptr::read(dest);
+            std::ptr::write(dest, T::default());
+            result
+        }
+    }
+
+    #[derive(Default)]
+    struct Sample {
+        val: i32
+    }
+
+    impl Drop for Sample {
+        fn drop(&mut self) {
+            println!("dropping: {}", self.val);
+        }
+    }
+
+replace Fonksiyonu
+==================
+
+Aslında ``std::mem`` modülünde ``replace`` isimli daha genel bir fonksiyon bulunmaktadır. ``replace`` fonksiyonunun
+``take`` fonksiyonundan tek farkı değişkeni okuduktan sonra ona default değer yerleştirmek yerine parametresiyle aldığı
+değeri yerleştirmesidir. Fonksiyonun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub const fn replace<T>(dest: &mut T, src: T) -> T
+
+Fonksiyonun birinci parametresi değerin okunduğu ve yerleştirileceği değişkenin adresini almaktadır. İkinci parametresi
+ise değer okunduktan sonra yerleştirilecek değeri belirtmektedir. İkinci parametrenin referans olmadığına dikkat ediniz.
+Yani ikinci parametre sahipliği almaktadır. Örneğin:
+
+.. code-block:: rust
+
+    let mut s = Sample { val: 10 };
+    let k: Sample;
+
+    k = std::mem::replace(&mut s, Sample { val: 20 });
+    println!("{}", k.val);      // 10
+    println!("{}", s.val);      // 20
+
+Burada ``s`` değişken drop edilmeden içindeki değer okunmuş ve yeni bir ``Sample`` değeri olarak ``k`` değişkenine
+yerleştirilmiştir. Ancak ``s`` değişkenine default değer değil ``Sample { val: 20 }`` değeri yerleştirilmiştir. Tabii
+``take`` fonksiyonu aslında daha genel olan ``replace`` fonksiyonunu çağırarak da yazılabilir:
+
+.. code-block:: rust
+
+    fn mytake<T>(dest: &mut T) -> T
+    where
+        T: Default {
+        std::mem::replace(dest, T::default())
+    }
+
+Tabii ``replace`` fonksiyonu da ``std::ptr::read`` ve ``std::ptr::write`` fonksiyonları kullanılarak benzer biçimde
+yazılabilir:
+
+.. code-block:: rust
+
+    fn myreplace<T>(dest: &mut T, src: T) -> T
+    where
+        T: Default {
+        unsafe {
+            let result = std::ptr::read(dest);
+            std::ptr::write(dest, src);
+            result
+        }
+    }
+
+.. code-block:: rust
+
+    fn main() {
+        let mut s = Sample { val: 10 };
+        let k: Sample;
+
+        k = std::mem::replace(&mut s, Sample { val: 20 });
+        println!("{}", k.val);      // 10
+        println!("{}", s.val);      // 20
+    }
+
+    #[derive(Default)]
+    struct Sample {
+        val: i32
+    }
+
+    impl Drop for Sample {
+        fn drop(&mut self) {
+            println!("dropping: {}", self.val);
+        }
+    }
+
+swap Fonksiyonu
+===============
+
+``mem`` modülündeki ``swap`` fonksiyonu aynı türden iki ``mut`` değişkenin içerisindeki değerleri değiştirmektedir. Bu
+fonksiyon da değişkenleri drop etmez ve onların sahipliklerini almaz. Fonksiyonun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub const fn swap<T>(x: &mut T, y: &mut T)
+
+Örneğin:
+
+.. code-block:: rust
+
+    #[derive(Debug)]
+    struct Sample {
+        val: i32
+    }
+
+    impl Drop for Sample {
+        fn drop(&mut self) {
+            println!("dropping: {}", self.val);
+        }
+    }
+
+    fn main() {
+        let mut s = Sample { val: 10 };
+        let mut k = Sample { val: 20 };
+
+        std::mem::swap(&mut s, &mut k);
+        println!("s: {:?}", s);     // s: Sample { val: 20 }
+        println!("k: {:?}", k);     // k: Sample { val: 10 }
+    }
+
+Tabii ``swap`` fonksiyonu da ``std::ptr::read`` ve ``std::ptr::write`` fonksiyonları kullanılarak yazılabilir:
+
+.. code-block:: rust
+
+    fn myswap<T>(x: &mut T, y: &mut T) {
+        unsafe {
+            let tempx = std::ptr::read(x);
+            let tempy = std::ptr::read(y);
+
+            std::ptr::write(y, tempx);
+            std::ptr::write(x, tempy);
+        }
+    }
+
+.. code-block:: rust
+
+    fn main() {
+        let mut s = Sample { val: 10 };
+        let mut k = Sample { val: 20 };
+
+        myswap(&mut s, &mut k);
+        println!("s: {:?}", s);     // s: Sample { val: 20 }
+        println!("k: {:?}", k);     // k: Sample { val: 10 }
+    }
+
+    fn myswap<T>(x: &mut T, y: &mut T) {
+        unsafe {
+            let tempx = std::ptr::read(x);
+            let tempy = std::ptr::read(y);
+
+            std::ptr::write(y, tempx);
+            std::ptr::write(x, tempy);
+        }
+    }
+
+    #[derive(Debug)]
+    struct Sample {
+        val: i32
+    }
+
+    impl Drop for Sample {
+        fn drop(&mut self) {
+            println!("dropping: {}", self.val);
+        }
+    }
+
+========================
+transmute ve MaybeUninit
+========================
+
+transmute Fonksiyonu
+====================
+
+``mem`` modülündeki ``transmute`` fonksiyonu kaynak türdeki bir değeri byte'ları aynı olacak biçimde hedef türde bir
+değer haline getirmektedir. Fonksiyonun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub const unsafe fn transmute<Src, Dst>(src: Src) -> Dst
+
+Fonksiyonun iki generic parametreye sahip olduğuna ve ``unsafe`` olduğuna dikkat ediniz. Fonksiyon parametresiyle aldığı
+değerin byte'larını hedef türde bir değer haline getirip o değerle geri dönmektedir. Tabii böyle bir dönüştürme ancak
+özel durumlarda ve anlamlıysa uygulanmalıdır. Örneğin:
+
+.. code-block:: rust
+
+    let a: i32 = 100;
+    let b: f32;
+
+    b = unsafe {
+        std::mem::transmute(a)
+    };
+    println!("{}", b);      // dikkat anlamsız bir değer çıkacaktır!
+
+Burada ``i32`` türünün içerisindeki 100 değerini oluşturan byte'lar ``f32`` haline getirilmiştir. Tabii böyle bir işlem
+sonucunda anlamlı bir ``f32`` değeri elde edilmeyecektir. Çünkü tamsayı formatı ile gerçek sayı formatı tamamen
+farklıdır. Örneğin:
+
+.. code-block:: rust
+
+    let a: i32 = 0x12345678;
+    let bytes: [u8; 4];
+
+    bytes = unsafe {
+        std::mem::transmute(a)
+    };
+    for b in bytes {
+        print!("{:x} ", b);         // 78 56 34 12
+    }
+    println!();
+
+Burada 4 byte'tan oluşan ``i32`` türünden bir değişkenin içerisindeki byte'lar 4 elemanlı ``u8`` türünden bir dizi
+haline getirilmiştir. Little Endian makinelerde ekrana (``stdout`` dosyasına) ``78 56 34 12`` değerleri basılacaktır.
+
+``transmute`` fonksiyonundaki kaynak ve hedef türlerin uzunlukları farklıysa bu durum derleme aşamasında error
+oluşturmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    let a: i32 = 0x12345678;
+    let b: f64;
+
+    b = unsafe {
+        std::mem::transmute(a)      // error!
+    };
+
+Burada ``i32`` türü ``f64`` türüne ``transmute`` yapılmak istenmiştir. Bu işlem derleme aşamasında error ile
+sonuçlanacaktır.
+
+``transmute`` fonksiyonundaki parametrenin referans olmadığına dikkat ediniz. Dolayısıyla fonksiyon sahipliği
+almaktadır. Ancak bu fonksiyon parametresiyle aldığı değeri hedefe kopyaladığından dolayı artık parametresiyle aldığı bu
+değeri drop etmemektedir. Yani fonksiyon adeta kaynak türdeki değeri hedef türe taşımaktadır. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let s = Sample { a: 10, b: 20 };
+        let pt: Point;
+
+        pt = unsafe {
+            std::mem::transmute(s)
+        };
+
+        println!("{}, {}", pt.x, pt.y);
+    }
+
+    struct Sample {
+        a: i32,
+        b: i32
+    }
+
+    struct Point {
+        x: i32,
+        y: i32
+    }
+
+    impl Drop for Sample {
+        fn drop(&mut self) {
+            println!("Drop Sample: {}, {}", self.a, self.b);
+        }
+    }
+
+    impl Drop for Point {
+        fn drop(&mut self) {
+            println!("Drop Point: {}, {}", self.x, self.y);
+        }
+    }
+
+Burada aynı uzunluktaki ``Sample`` değişkenin içerisindeki değer ``pt`` değişkenine taşınmıştır. Çağrıma dikkat ediniz:
+
+.. code-block:: rust
+
+    pt = unsafe {
+        std::mem::transmute(s)
+    };
+
+Burada ``Sample`` türünden değişken adeta ``Point`` türünden değişkene taşınmış gibi olmaktadır. Örneğimizde artık ``s``
+drop edilmeyecektir, ancak ``pt`` drop edilecektir. Programın çıktısı şöyle olacaktır:
+
+.. code-block:: text
+
+    10, 20
+    Drop Point: 10, 20
+
+.. code-block:: rust
+
+    fn main() {
+        let s = Sample { a: 10, b: 20 };
+        let pt: Point;
+
+        pt = unsafe {
+            std::mem::transmute(s)
+        };
+
+        println!("{}, {}", pt.x, pt.y);
+    }
+
+    struct Sample {
+        a: i32,
+        b: i32
+    }
+
+    struct Point {
+        x: i32,
+        y: i32
+    }
+
+    impl Drop for Sample {
+        fn drop(&mut self) {
+            println!("Drop Sample: {}, {}", self.a, self.b);
+        }
+    }
+
+    impl Drop for Point {
+        fn drop(&mut self) {
+            println!("Drop Point: {}, {}", self.x, self.y);
+        }
+    }
+
+transmute Fonksiyonunun Yazımı
+------------------------------
+
+``transmute`` fonksiyonunu biz de aşağıdaki gibi yazabiliriz:
+
+.. code-block:: rust
+
+    pub unsafe fn mytransmute<T, U>(value: T) -> U {
+        assert!(std::mem::size_of::<T>() == std::mem::size_of::<U>());
+
+        let mut out = std::mem::MaybeUninit::<U>::uninit();
+        std::ptr::copy_nonoverlapping(
+            &value as *const T as *const u8,
+            out.as_mut_ptr() as *mut u8,
+            std::mem::size_of::<T>(),
+        );
+        std::mem::forget(value);
+        out.assume_init()
+    }
+
+Fonksiyonun başındaki ``assert!`` makrosu eğer iki türün uzunlukları eşit değilse programın sonlanmasına yol açmaktadır.
+Anımsayacağınız gibi kaynak ve hedef türün uzunlukları farklıysa ``transmute`` işlemi zaten derleme aşamasında error ile
+sonuçlanıyordu. Biz henüz ``MaybeUninit`` türünü görmedik. İzleyen paragraflarda bu türün üzerinde duracağız.
+``std::ptr`` modülündeki ``copy_nonoverlapping`` fonksiyonuna geçirilen argümanlara dikkat ediniz. Fonksiyonun birinci
+parametresi kaynak adresi, ikinci parametresi hedef adresi ve üçüncü parametresi de aktarılacak eleman sayısını
+(örneğimizde byte sayısını) belirtmektedir. Anımsayacağınız gibi ``transmute`` edilen değer (yani parametre değişkenine
+taşınan değer) ``transmute`` işleminden sonra drop edilmiyordu. ``forget`` fonksiyonu bunu sağlamak için çağrılmıştır.
+Fonksiyonun sonunda ``MaybeUninit`` türünün ``assume_init`` metodunun çağrıldığına ve fonksiyonun bunun geri dönüş
+değeri ile geri döndürüldüğüne dikkat ediniz.
+
+.. code-block:: rust
+
+    fn main() {
+        let s = Sample { a: 10, b: 20 };
+        let pt: Point;
+
+        pt = unsafe {
+            mytransmute(s)
+        };
+
+        println!("{}, {}", pt.x, pt.y);
+    }
+
+    struct Sample {
+        a: i32,
+        b: i32
+    }
+
+    struct Point {
+        x: i32,
+        y: i32
+    }
+
+    impl Drop for Sample {
+        fn drop(&mut self) {
+            println!("Drop Sample: {}, {}", self.a, self.b);
+        }
+    }
+
+    impl Drop for Point {
+        fn drop(&mut self) {
+            println!("Drop Point: {}, {}", self.x, self.y);
+        }
+    }
+
+    pub unsafe fn mytransmute<T, U>(value: T) -> U {
+        assert!(std::mem::size_of::<T>() == std::mem::size_of::<U>());
+
+        let mut out = std::mem::MaybeUninit::<U>::uninit();
+        std::ptr::copy_nonoverlapping(
+            &value as *const T as *const u8,
+            out.as_mut_ptr() as *mut u8,
+            std::mem::size_of::<T>(),
+        );
+        std::mem::forget(value);
+        out.assume_init()
+    }
+
+transmute_copy Fonksiyonu
+=========================
+
+``std::mem`` modülünde ``transmute`` fonksiyonunun yanı sıra ona çok benzeyen bir de ``transmute_copy`` isimli bir
+fonksiyon vardır. Fonksiyonun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub const unsafe fn transmute_copy<Src, Dst>(src: &Src) -> Dst
+
+Bu fonksiyonun ``transmute`` fonksiyonundan tek farkı parametresinin referans olmasıdır. Yani fonksiyon parametresine
+geçirilen argümanın sahipliğini almamaktadır. Fonksiyonun işlevi ``transmute`` ile aynıdır. Tabii fonksiyon
+parametresine geçirilen argümanın sahipliğini almadığına göre artık onun üzerinde ``forget`` fonksiyonunu da
+uygulamayacaktır. (Zaten isminin ``transmute_copy`` olduğuna dikkat ediniz.) Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let s = Sample { a: 10, b: 20 };
+        let pt: Point;
+
+        pt = unsafe {
+            std::mem::transmute_copy(&s)
+        };
+
+        println!("{}, {}", pt.x, pt.y);
+    }
+
+Burada ``transmute_copy`` fonksiyonuna ``s`` değişkeninin adresinin geçirildiğine dikkat ediniz. Tabii artık hem ``pt``
+için hem de ``s`` değişkeni için drop işlemi yapılacaktır. Bu program çalıştırıldığında aşağıdaki gibi bir çıktının
+görünmesi gerekir:
+
+.. code-block:: text
+
+    10, 20
+    Drop Point: 10, 20
+    Drop Sample: 10, 20
+
+.. code-block:: rust
+
+    fn main() {
+        let s = Sample { a: 10, b: 20 };
+        let pt: Point;
+
+        pt = unsafe {
+            std::mem::transmute_copy(&s)
+        };
+
+        println!("{}, {}", pt.x, pt.y);
+    }
+
+    struct Sample {
+        a: i32,
+        b: i32
+    }
+
+    struct Point {
+        x: i32,
+        y: i32
+    }
+
+    impl Drop for Sample {
+        fn drop(&mut self) {
+            println!("Drop Sample: {}, {}", self.a, self.b);
+        }
+    }
+
+    impl Drop for Point {
+        fn drop(&mut self) {
+            println!("Drop Point: {}, {}", self.x, self.y);
+        }
+    }
+
+MaybeUninit Türü
+================
+
+``std::mem`` modülündeki çok kullanılan önemli bir tür de ``MaybeUninit`` isimli türdür. Bu tür şöyle tanımlanmıştır:
+
+.. code-block:: rust
+
+    pub union MaybeUninit<T> {
+        /* private fields */
+    }
+
+Buradaki ``union`` anahtar sözcüğü üzerinde daha sonra duracağız. Türün bir generic parametreye sahip olduğuna dikkat
+ediniz.
+
+Normal olarak Rust'ta henüz değer atanmamış değişkenler atama ifadesi dışında kullanılamazlar. Örneğin onların
+adreslerini alamayız:
+
+.. code-block:: rust
+
+    let a: i32;
+    let r: &i32;
+    let pi32: *const i32;
+
+    r = &a;         // error!
+    pi32 = &a;      // error!
+
+O halde biz bir değişkenin adresini alıp gösterici yoluyla oraya bir değer yazmak istesek bile Rust'ta ona ilkdeğer
+vermek zorundayız. Bu durum değişkenlere bazen gereksiz ilkdeğer vermeyi zorunlu hale getirmektedir. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let mut a: i32;
+
+        foo(&mut a);                // error!
+        println!("{}", a);
+    }
+
+    fn foo(a: &mut i32) {
+        *a = 100;
+    }
+
+Burada aslında ``foo`` fonksiyonu ``a`` değişkenin içerisine değer yerleştirmektedir. Ancak henüz ilkdeğer atanmamış
+değişkenlerin adresi alınamadığı için ``foo`` çağrısında error oluşacaktır. Bu durumda biz değişkene aslında ezilecek
+olan gereksiz bir ilkdeğer vermek zorunda kalırız:
+
+.. code-block:: rust
+
+    let mut a: i32 = 0;
+
+    foo(&mut a);       // geçerli
+
+Yukarıdaki örnekte ``i32`` küçük bir tamsayı türüdür. Ancak bu durum dizilerde daha dramatik hale gelmektedir. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let mut a: [i32; 100] = [0; 100];
+
+        fill_array(&mut a);
+
+        println!("{:?}", a);
+    }
+
+    fn fill_array(a: &mut [i32; 100]) {
+        for i in 0..a.len() {
+            a[i] = i as i32;
+        }
+    }
+
+Burada görüldüğü gibi biz mecburen adresini almadan önce 100 elemanlı dizinin her elemanına değer atamak zorunda kaldık.
+Bu gereksiz atama işlemi bir zaman kaybına yol açacaktır.
+
+Aynı sorun aşağıdaki gibi bir durumda da ortaya çıkacaktır:
+
+.. code-block:: rust
+
+    let mut a: [i32; 100];
+
+    for i in 0..100 {
+        a[i] = i as i32;
+    }
+
+Biz dizinin tüm elemanlarına değer vermeden bir dizinin herhangi bir elemanına atama amaçlı bile erişemeyiz.
+
+İşte ``MaybeUninit`` türü yukarıdaki sorunu çözmek için bulundurulmuştur. Biz ``MaybeUninit<T>`` türünden bir değişkeni
+yarattığımızda aslında ``T`` türünden içerisine ilkdeğer verilmemiş bir değişken yaratmış gibi oluruz.
+
+İlkdeğer Verme Yöntemleri
+-------------------------
+
+``MaybeUninit`` türünden bir değişkene ilkdeğeri birkaç biçimde verilebilmektedir. ``MaybeUninit`` türünün ``uninit``
+ilişkili fonksiyonu aslında ``T`` türünden değişkene değer atamadan ``MaybeUninit<T>`` değişkenine değer vermeyi
+sağlamaktadır. Örneğin:
+
+.. code-block:: rust
+
+    use std::mem::MaybeUninit;
+
+    let a: MaybeUninit<i32> = MaybeUninit::uninit();
+
+Burada biz ``a`` değişkenine ilkdeğer vermiş gibi olduk. Ancak ``a`` değişkenin tuttuğu ``i32`` türünden değişkene değer
+vermedik. Biçimsel (formal) olarak buradaki örnekte ``MaybeUninit::uninit()`` ile ``i32`` türünden ilkdeğer verilmemiş
+bir değer yaratılmış bu değer ``a``'ya atanmıştır. Tabii daha önceden de belirttiğimiz gibi derleyiciler bu durumda kodu
+optimize ederek böyle bir aslında hiç yapmamaktadır.
+
+``uninit`` ilişkili fonksiyonu ile ilkdeğer verme aşağıdaki gibi yapılmazdı:
+
+.. code-block:: rust
+
+    let a = MaybeUninit::uninit();      // error!
+
+Burada generic ``T`` parametresinin türü tespit edilememektedir. Ancak aşağıdaki ilkdeğer verme geçerlidir:
+
+.. code-block:: rust
+
+    let a = MaybeUninit::<i32>::uninit();           // geçerli
+
+Örneğin:
+
+.. code-block:: rust
+
+    let a: MaybeUninit<[i32; 100]> = MaybeUninit::uninit();
+
+Burada biz ``a`` değişkenine ilkdeğer vermiş olduk, ancak ``a`` değişkeninin tuttuğu ``[i32; 100]`` dizisine ilkdeğer
+vermedik.
+
+``MaybeUninit<T>`` türünden değişkene en çok ``uninit`` ilişkili fonksiyonuyla ilkdeğer verilmektedir. Ancak ilkdeğer
+verme için iki yöntem daha vardır. Türün ``zeroed`` isimli ilişkili fonksiyonu içi sıfırlarla dolu ``MaybeUninit``
+değişkeni oluşturmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    let a: MaybeUninit<[i32; 100]> = MaybeUninit::zeroed();
+
+Tabii böyle bir ilkdeğer verme genellikle ``MaybeUninit`` kullanımı ile çelişmektedir. Çünkü burada dizinin her
+elemanına gerçekten 0 değeri yerleştirilecektir. Benzer biçimde değişkenin içerisine ``new`` ilişkili fonksiyonuyla
+belirli değerler yerleştirilerek de ``MaybeUninit`` değişkeni yaratılabilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    let a: MaybeUninit<i32> = MaybeUninit::new(100);
+
+Tabii bu da birkaç istisnai durum dışında ``MaybeUninit`` kullanımı ile çelişmektedir. Yukarıda da belirttiğimiz gibi
+genellikle ``MaybeUninit`` türünden değişkene ilkdeğer vermek için türün ``uninit`` ilişkili fonksiyonu
+kullanılmaktadır.
+
+MaybeUninit Türünün Bellekteki Uzunluğu
+---------------------------------------
+
+``MaybeUninit<T>`` türünden bir değişken ``T`` türü kadar yer kaplamaktadır. Yani bu tür ``T`` türünden değer dışında ek
+bir alana sahip değildir. Örneğin:
+
+.. code-block:: rust
+
+    let a: MaybeUninit<i32> = MaybeUninit::uninit();
+
+    println!("{}", std::mem::size_of_val(&a));      // 4
+
+MaybeUninit ve drop
+-------------------
+
+``MaybeUninit<T>`` türündeki ``T`` türü ``Copy`` türünden olmasa bile tutulan ``T`` değeri drop edilmemektedir. Örneğin:
+
+.. code-block:: rust
+
+    struct Sample {
+        val: i32
+    }
+
+    impl Drop for Sample {
+        fn drop(&mut self) {
+            println!("dropping: {}", self.val);
+        }
+    }
+
+    fn main() {
+        let s: MaybeUninit<Sample> = MaybeUninit::new(Sample { val: 10 });
+
+        // drop çağrılmayacak!
+    }
+
+Burada ``MaybeUninit`` değişkeni tarafından tutulan ``Sample`` değeri için ``drop`` metodu çağrılmayacaktır. Bu çağrımın
+yapılmasını programcı kendisi manuel bir biçimde sağlamalıdır.
+
+write Metodu
+------------
+
+``MaybeUninit<T>`` türünden bir değişkenin içerisine ``T`` türünden değer yazmak için türün ``write`` metodu
+kullanılmaktadır. Metodun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub const fn write(&mut self, val: T) -> &mut T
+
+Metot parametresiyle belirtilen ``val`` değerini değişkenin içerisindeki ``T`` değerine yerleştirip bu ``T`` türünden
+değerin ``mut`` referansıyla geri dönmektedir. Metodun ``unsafe`` olmadığına dikkat ediniz. Örneğin:
+
+.. code-block:: rust
+
+    let mut a: MaybeUninit<i32> = MaybeUninit::uninit();
+    let r: &mut i32;
+
+    r = a.write(100);
+    println!("{}", *r);         // 100
+
+Burada ``a`` değişkenin içerisindeki ``i32`` türünden alana 100 değeri yerleştirilmiştir. ``write`` metodu aynı zamanda
+tutulan değişkenin ``T`` türünden ``mut`` referansını da vermektedir.
+
+``write`` metodu eğer değişkende daha önce bir değer varsa ve ``T`` ``Copy`` türünden değilse o değeri ezmeden önce drop
+etmez. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let mut s: MaybeUninit<Sample> = MaybeUninit::new(Sample { val: 10 });
+
+        s.write(Sample { val: 20 });
+    }
+
+Burada ``Sample`` yapısı için ``drop`` metodu ``write`` işleminde de blok sonunda da çağrılmayacaktır.
+
+as_ptr ve as_mut_ptr Metotları
+------------------------------
+
+``MaybeUninit`` türünden değişkenler genellikle ``mut`` yapılır. Çünkü onların içerisine daha sonra bir şeyler
+yazılacaktır. ``MaybeUninit`` türünün ``as_ptr`` ve ``as_mut_ptr`` metotları değişkenin tuttuğu ``T`` türünden değerin
+sırasıyla ``const`` olan ve ``mut`` olan adreslerini vermektedir. Metotların parametrik yapıları şöyledir:
+
+.. code-block:: rust
+
+    pub const fn as_ptr(&self) -> *const T
+    pub const fn as_mut_ptr(&mut self) -> *mut T
+
+Bu sayede biz gösterici yoluyla da ``MaybeUninit`` türünden değişkenin içerisindeki değeri alıp değiştirebiliriz.
+Örneğin:
+
+.. code-block:: rust
+
+    let mut a: MaybeUninit<i32> = MaybeUninit::uninit();
+    let pi32: *mut i32;
+
+    pi32 = a.as_mut_ptr();
+    unsafe {
+        *pi32 = 10;
+    }
+
+Artık biz ilkdeğer verilmemiş bir değişkenin adresini fonksiyona gönderip onun fonksiyon tarafından set edilmesini
+sağlayabiliriz:
+
+.. code-block:: rust
+
+    fn main() {
+        let mut a: MaybeUninit<i32> = MaybeUninit::uninit();
+        let pi32: *mut i32;
+
+        pi32 = a.as_mut_ptr();
+        foo(pi32);
+
+        unsafe {
+            println!("{}", *pi32);      // 10
+        }
+    }
+
+    fn foo(a: *mut i32) {
+        unsafe {
+            *a = 10;
+        }
+    }
+
+Yukarıdaki örneği bir yapı üzerinde de verebiliriz:
+
+.. code-block:: rust
+
+    use std::mem::MaybeUninit;
+
+    fn main() {
+        let mut s: MaybeUninit<Sample> = MaybeUninit::uninit();
+        let ps: *mut Sample;
+
+        ps = s.as_mut_ptr();
+        foo(ps);
+
+        unsafe {
+            println!("{}", (*ps).val);
+        }
+    }
+
+    fn foo(s: *mut Sample) {
+        unsafe {
+            (*s).val = 100;
+        }
+    }
+
+    struct Sample {
+        val: i32
+    }
+
+    impl Drop for Sample {
+        fn drop(&mut self) {
+            println!("dropping: {}", self.val);
+        }
+    }
+
+Burada herhangi bir ``drop`` çağrısı yapılmayacaktır.
+
+Biz ``MaybeUninit`` değişkenin adresini de fonksiyona aktarıp fonksiyon içerisinde de işlemleri yapabilirdik. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let mut s: MaybeUninit<Sample> = MaybeUninit::uninit();
+
+        foo(&mut s);
+        //...
+    }
+
+    fn foo(s: &mut MaybeUninit<Sample>) {
+        s.write(Sample { val: 10 });
+    }
+
+Burada ``write`` metoduna ``Sample`` türünden değerin geçirilmesi gerektiğine dikkat ediniz.
+
+assume_init Metodu
+------------------
+
+``MaybeUninit<T>`` türünün en önemli metotlarından biri ``assume_init`` denilen metottur. Bu metot doğrudan bize
+değişken içerisinde tutulan ``T`` değerini vermektedir. Ancak aynı zamanda değişkeni de tüketmektedir. Yani bu metodu
+çağırdıktan sonra biz artık ``MaybeUninit`` değişkenini kullanamayız. ``assume_init`` metodunun parametrik yapısı
+şöyledir:
+
+.. code-block:: rust
+
+    pub const unsafe fn assume_init(self) -> T
+
+Metodun ``self`` parametresinin referans olmadığına ve metodun da ``unsafe`` olduğuna dikkat ediniz. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let mut us: MaybeUninit<Sample> = MaybeUninit::uninit();
+
+        us.write(Sample { val: 10 });
+
+        let s = unsafe {
+            us.assume_init()
+        };
+
+        println!("{}", s.val);      // 10
+    }
+
+Bu örnekte ``us`` isimli ``MaybeUninit`` türünden değişken tüketilerek onun içerisinde değer elde edilmiştir. Biz
+yukarıda ``MaybeUninit`` türünden değişkenlerin içinin drop edilmediğini belirtmiştik. Ancak onun içerisindeki değeri
+``assume_init`` ile aldığımızda artık elde ettiğimiz değer için drop işlemi yapılacaktır. Örneğimizde ``s`` değişkeni
+blok bittiğinde drop edilecektir.
+
+===================================================
+MaybeUninit Türünün Metotları ve Vec Yapısına Giriş
+===================================================
+
+MaybeUninit Türünün assume_init Metotları
+=========================================
+
+``assume_init`` metodu ``MaybeUninit`` değişkeni içerisindeki değeri tüketerek almaktadır. Yani bu işlemden sonra
+``MaybeUninit`` değişkeni artık kullanılamaz. Eğer ``MaybeUninit`` değişkenini tüketmeden onun içerisindeki ``T``
+değerini elde etmek istiyorsanız ``assume_init_mut`` metodunu kullanabilirsiniz. Metodun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub const unsafe fn assume_init_mut(&mut self) -> &mut T
+
+Metodun parametresinin ``self`` değil ``&mut self`` olduğuna dikkat ediniz. Metot değişkenin tuttuğu ``T`` türünden
+değerin ``mut`` adresiyle geri dönmektedir. Bu işlemden sonra biz yine ``MaybeUninit`` değişkenini ve onun tuttuğu ``T``
+türünden değeri kullanabiliriz. Metodun ``unsafe`` olduğuna dikkat ediniz. Örneğin:
+
+.. code-block:: rust
+
+    let mut ua = MaybeUninit::<i32>::uninit();
+    let r: &mut i32;
+
+    r = unsafe {
+        ua.assume_init_mut()
+    };
+
+    *r = 10;
+    println!("{}", *r);
+
+Burada ``assume_init_mut`` metodu ile değişkenin tuttuğu ``T`` türünden değerin ``mut`` adresi elde edilmiş, sonra da bu
+``T`` değeri referans yoluyla değiştirilmiştir. Tabii biz ``assume_init_mut`` ile verilen adresi ``mut`` bir referansa
+atadıktan sonra artık bu referansın faaliyet alanı boyunca bu ``a`` değişkeninin içerisindeki ``T`` değerini
+kullanamayız. Örneğin:
+
+.. code-block:: rust
+
+    let mut ua = MaybeUninit::<i32>::uninit();
+    let r: &mut i32;
+
+    r = unsafe {
+        ua.assume_init_mut()
+    };
+
+    let b = unsafe {
+        ua.assume_init()     // error!
+    };
+
+    *r = 10;
+    println!("{}", *r);
+
+assume_init_ref Metodu
+----------------------
+
+Türün ``assume_init_ref`` metodunun ``assume_init_mut`` metodundan tek farkı değişkenin içerisindeki ``T`` değerinin
+referansını ``mut`` olmayan bir referans olarak vermektedir. Metodun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub const unsafe fn assume_init_ref(&self) -> &T
+
+Metodun ``unsafe`` olduğuna ve geri dönüş değerinin ``mut`` olmayan bir referans olduğuna dikkat ediniz. Örneğin:
+
+.. code-block:: rust
+
+    let mut us = MaybeUninit::<Sample>::uninit();
+    us.write(Sample { val: 10 });
+
+    let r = unsafe {
+        us.assume_init_ref()
+    };
+    println!("{}", r.val);
+
+assume_init_read Metodu
+-----------------------
+
+``MaybeUninit`` türünün ``assume_init_read`` isimli metodu değişkeni tüketmeden onun içerisindeki değeri elde
+etmektedir. Metodun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub const unsafe fn assume_init_read(&self) -> T
+
+Metodun parametresinin ``&self`` türünden olduğuna dikkat ediniz. Metot ``MaybeUninit`` değişkeni içerisinde tutulan
+değerle geri dönmektedir, ancak değişkeni tüketmemektedir. Bu nedenle biz örneğin birden fazla kez bu metodu kullanarak
+değer elde edebiliriz. Tabii elde ettiğimiz değerlerin hepsi drop edilecektir.
+
+.. code-block:: rust
+
+    let mut us = MaybeUninit::<Sample>::uninit();
+    us.write(Sample { val: 10 });
+
+    let a = unsafe {
+        us.assume_init_read()
+    };
+    println!("{}", a.val);      // 10
+
+    let b = unsafe {
+        us.assume_init_read()
+    };
+    println!("{}", b.val);      // 10
+
+Bu örnekte ``Sample`` türünden iki ayrı ``a`` ve ``b`` değişkeni elde edilmiştir. Faaliyet alanı bittiğinde bu ``a`` ve
+``b`` değişkenleri drop edilecektir.
+
+assume_init_drop Metodu
+-----------------------
+
+``MaybeUninit`` türünün ``assume_init_drop`` metodunun geri dönüş değeri yoktur (Yani ``()`` türündendir). Bu metot
+değişkenin içerisinde tutulan ``T`` değerini o anda drop etmektedir. Ancak değişkenin kendisini tüketmemektedir. Metodun
+parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub unsafe fn assume_init_drop(&mut self)
+
+Metodun ``unsafe`` olduğuna ve geri dönüş değerinin olmadığına dikkat ediniz. Örneğin:
+
+.. code-block:: rust
+
+    let mut us = MaybeUninit::<Sample>::uninit();
+    us.write(Sample { val: 10 });
+
+    unsafe {
+        us.assume_init_drop();
+    }
+    us.write(Sample { val: 20 });     // geçerli
+
+Burada biz ``assume_init_drop`` metodu ile ``us`` değişkenin tuttuğu ``Sample`` değerini drop ettik. Ancak ``us``
+değişkeninin kendisini tüketmedik. Bu nedenle ``us`` değişkeni kullanabiliriz. Yani onun içerisine yeni bir değer
+yazabiliriz. ``assume_init_drop`` ile drop edilen ``T`` değerini ``unsafe`` bağlamda yeniden kullanmaya çalışırsanız bu
+durum tanımsız davranış oluşturacaktır. Çünkü drop edilmiş olan değer kaynaklarını boşaltmış olabilir.
+
+MaybeUninit ile Büyük Diziler
+=============================
+
+Anımsayacağınız gibi dizilere ilkdeğer vermeden dizinin herhangi bir elemanına değer atayamıyorduk. Örneğin:
+
+.. code-block:: rust
+
+    let mut a: [i32; 1_000_000];
+
+    a[0] = 10;       // error!
+
+Bu tür durumlarda dizilerin tüm elemanlarına pratik bir biçimde ilkdeğer verebiliyorduk. Örneğin:
+
+.. code-block:: rust
+
+    let mut a: [i32; 1_000_000] = [0; 1_000_000];
+
+    a[0] = 10;        // geçerli
+
+Dizi küçükse ona ilkdeğer vermek önemli bir zaman kaybına yol açmaz. Ancak dizi büyükse dizi elemanlarına yukarıdaki
+gibi ilkdeğer verilmesi bir zaman kaybına yol açacaktır. Ayrıca eğer dizi elemanlarına sonra değerler aktarılıyorsa
+ilkdeğer vermek gereksiz hale de gelmektedir. Örneğin:
+
+.. code-block:: rust
+
+    let mut a: [i32; 1_000_000] = [0; 1_000_000];
+
+    for i in 0..a.len() {
+        a[i] = i as i32;
+    }
+
+İşte bu durumda büyük diziler için ``MaybeUninit`` türünün kullanılması gerekebilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    let mut a: [MaybeUninit<i32>; 100_000] = [MaybeUninit::uninit(); 100_000];
+
+Burada dizinin kendisinin değil elemanlarının ``MaybeUninit`` olduğuna dikkat ediniz. Aslında burada verilen ilkdeğer
+gerçek anlamda bir ilkdeğer değildir. Çünkü ``MaybeUninit::uninit()`` metodu aslında *ilkdeğer verme* anlamına
+gelmektedir. Dolayısıyla derleyici yukarıdaki ilkdeğer verme işleminde ne kod olarak ne zaman olarak bir yük
+oluşturmayacaktır. Yukarıdaki bildirim adeta C'deki aşağıdaki bildirimle eşdeğer hale gelmektedir:
+
+.. code-block:: c
+
+    int a[100000];
+
+Artık yukarıdaki Rust dizisinin elemanlarına ilkdeğerlerini verebiliriz:
+
+.. code-block:: rust
+
+    for i in 0..a.len() {
+        a[i].write(i as i32);
+    }
+
+Şimdi dizinin ilk 10 elemanın içerisindeki değerleri yazdıralım:
+
+.. code-block:: rust
+
+    for i in 0..10 {
+        let ri = unsafe {
+            a[i].assume_init_mut()
+        };
+        print!("{} ", *ri)
+    }
+    println!();
+
+Tabii ``Copy`` türleri için ``assume_init`` ya da ``assume_init_read`` metotlarını da kullanabilirdik:
+
+.. code-block:: rust
+
+    for i in 0..10 {
+        unsafe {
+            print!("{} ", a[i].assume_init());
+        };
+    }
+    println!();
+
+Yerel dizilerin stack'te yaratıldığını ve stack miktarının da işletim sistemlerinde göreli olarak düşük olduğunu
+anımsayınız. Bu nedenle çok büyük dizileri zaten stack'te yaratamayabilirsiniz. Büyük dizilerin heap'te yaratılması
+doğru tekniktir. Bu tür durumlarda Rust'ta doğrudan dizi kullanmak yerine izleyen paragraflarda ele alacağımız ``Vec``
+yapısını kullanmak daha uygundur. ``Vec`` yapısı Rust'ta dinamik büyütülen dizileri temsil etmektedir. Bu yapı C++'ın
+``vector`` sınıfına benzetilebilir. Tabii ``Vec`` yerine biraz zahmetli de olsa ``Box`` kullanabiliriz. Örneğin:
+
+.. code-block:: rust
+
+    let a: Box<[MaybeUninit<i32>; 1_000_000]>;
+
+    a = Box::new([MaybeUninit::uninit(); 1_000_000]);
+
+Burada büyük diziyi her elemanı ``MaybeUninit<i32>`` olacak biçimde heap'te yaratmış olduk. Tabii bu yaratımı daha
+pratik bir biçimde eşdeğer olarak şöyle de yapabilirdik:
+
+.. code-block:: rust
+
+    let a = Box::new([MaybeUninit::<i32>::uninit(); 1_000_000]);
+
+MaybeUninit Türünün Özeti
+=========================
+
+``MaybeUninit`` konusunu kapatmadan önce türün ilişkili fonksiyonları ve metotları üzerinde bir özet yapmak istiyoruz:
+
+* Türün ``uninit`` ilişkili fonksiyonu değişkeni içerisindeki ``T`` değerine ilkdeğer verilmemiş olarak yaratmaktadır.
+
+* Türün ``new`` ilişkili fonksiyonu değişkeni içerisindeki ``T`` değerine ilkdeğer vererek yaratmaktadır.
+
+* Türün ``zeroed`` ilişkili fonksiyonu değişkeni içerisindeki ``T`` değeri sıfırlanmış olarak yaratmaktadır. (Amaç
+  bakımından bu metot uç durumlarda kullanılabilir.)
+
+* Türün ``write`` metodu değişkenin içerisine ``T`` değerini yazmak için kullanılmaktadır.
+
+* Türün ``as_ptr`` ve ``as_mut_ptr`` metotları değişkenin içerisindeki ``T`` değerinin adresini bir gösterici olarak
+  vermektedir.
+
+* ``assume_init`` metodu değişkenin tuttuğu ``T`` değerini vermektedir. Ancak bu metot değişkeni tüketmektedir.
+
+* ``assume_init_read`` değişkenin tuttuğu ``T`` değerini vermektedir. Ancak bu metot değişkeni tüketmemektedir.
+
+* ``assume_init_mut`` değişkenin tuttuğu ``T`` değerinin ``mut`` referansını vermektedir. Bu metot değişkeni
+  tüketmemektedir.
+
+* ``assume_init_ref`` değişkenin tuttuğu ``T`` değerinin ``mut`` olmayan referansını vermektedir. Bu metot değişkeni
+  tüketmemektedir.
+
+* ``assume_init_drop`` değişkenin tuttuğu ``T`` değerini drop etmek için kullanılmaktadır. Bu metot değişkeni
+  tüketmemektedir.
+
+Vec Yapısı
+==========
+
+Bu bölümde Rust'taki ``Vec`` yapısını ele alacağız.
+
+Dinamik Diziler
+---------------
+
+Uzunluğu baştan bilinmeyen programın çalışma zamanı sırasında değişebilen dizilere veri yapıları dünyasında *dinamik
+dizi (dynamic array)* denilmektedir. C'nin standart kütüphanesinde dinamik diziler için hazır fonksiyonlar yoktur. C'de
+dinamik diziler ``malloc`` ve ``realloc`` fonksiyonlarıyla manuel bir biçimde yaratılmaktadır. C++'ta dinamik diziler
+için ``vector`` isimli sınıf şablonu bulundurulmuştur. Java ve C#'ta da dinamik diziler ``ArrayList`` isimli sınıfla
+temsil edilmiştir.
+
+Dinamik dizilere neden gereksinim duyulmaktadır? İşte pek çok uygulamada dizinin uzunluğu baştan bilinmemektedir.
+Dizinin uzunluğu programın çalışma zamanı sırasında birtakım koşullara göre değişebilmektedir. Örneğin bir dizin
+ağacındaki bütün dosyaların bilgilerini bir dizide saklayacak olalım. Baştan dizin ağacında kaç tane dosya olduğunu
+bilemeyiz. Önce bunun sayısını hesaplayıp sonra onların bilgilerini ele geçirmek de işlemleri çok yavaşlatacaktır. Ya da
+örneğin TCP/IP'de bir porttan gelen bilgileri bir dizide saklamak isteyebiliriz. Port'tan ne kadar bilgi geleceğini
+baştan bilemeyiz. Ya da örneğin bir metin dosyasındaki *ankara* yazılarının dosyanın hangi offset'lerinde bulunduğunu
+bir dizide saklamak isteyebiliriz. Dosyada kaç tane *ankara* yazısının bulunduğunu baştan bilemeyiz. Bu tür örneklerdeki
+ortak nokta şudur: Bir dizi yaratılacaktır, ancak dizinin uzunluğu baştan belli değildir. O halde dizi gerektikçe
+büyütülecektir.
+
+Dinamik dizilerde başlangıçta dizi küçük bir uzunlukla heap'te yaratılır. Bu dizi dolduğunda dizi büyütülür. Ancak
+büyütme işleminin birer birer her yeni eleman geldiğinde yapılması iyi bir teknik değildir. Çünkü bellek tahsisatları
+göreli olarak yavaş işlemlerdendir. Her eleman geldiğinde dinamik dizinin uzunluğunu bir artırmak toplam tahsisat
+süresini uzatacaktır. Bu durumda aklınıza diziyi birer birer değil N'er N'er büyütmek gelebilir. Örneğin dizi baştan 4
+uzunlukta açılabilir. Dolunca 4 elemanlık daha büyütülebilir. Böyle hep 4 eleman 4 eleman büyütme yapılabilir. Ancak bu
+yöntem de genellikle tercih edilmemektedir. Bu yöntemde de yine yeniden tahsisat işlemleri zaman alıcı olmaktadır. En
+çok tercih edilen yöntem diziyi *öncekenin belirli bir katı kadar (tipik olarak iki katı kadar)* büyütmektir. Örneğin
+dizi başlangıçta heap'te 4 eleman uzunlukta yaratılabilir. Dolunca 8, o da dolunca 16, o da dolunca 32 biçiminde hep
+öncekinin iki katı kadar büyütme yapılabilir. Bu biçimdeki büyütme geometrik ya da üstel bir artışa yol açmaktadır.
+Dolayısıyla dizinin büyütülmesi logaritmik karmaşıklığa düşürülmektedir. İşte programlama dillerinin standart
+kütüphanelerinde bulunan dinamik dizilere ilişkin veri yapılarında genellikle büyütme öncekinin iki katı olacak biçimde
+yapılmaktadır.
+
+Vec Yapısının Tanımı
+====================
+
+Rust'ta dinamik diziler ``std::vec`` modülünde bulunan ``Vec`` isimli yapıyla temsil edilmiştir. ``Vec`` ismi standart
+prelude içerisinde ``use`` edildiği için biz bu ismi doğrudan kullanabiliriz. ``Vec`` yapısının alanları Rust'ın
+standart kütüphanesinde açıkça belirtilmemiş olsa da yapının standart kütüphanenin kaynak kodlarında aşağıdaki gibi
+tanımlandığı görülmektedir:
+
+.. code-block:: rust
+
+    pub struct Vec<T, A: Allocator = Global> {
+        buf: RawVec<T, A>,
+        len: usize,
+    }
+
+Yapının iki generic parametresinin olduğunu görüyorsunuz. ``T`` generic parametresi dinamik dizinin türünü
+belirtmektedir. ``A`` generic parametresi ise tahsisatlar için kullanılacak tahsisat yapısını belirtmektedir. Bu generic
+parametrenin ``Allocator`` isimli bir trait'i desteklemek zorunda olduğuna dikkat ediniz. Tahsisat metotları bu
+``Allocator`` trait'inde belirtilmiştir. Bu generic parametreye default olarak ``Global`` isimli bir ``Allocator``
+türünün iliştirildiğini görüyorsunuz. Yani biz ``Allocator`` belirtmezsek ``Global`` isimli yapıdaki tahsisat
+metotlarıyla tahsisat yapılacaktır. ``Allocator`` trait'i ``std::alloc`` modülünde şöyle tanımlanmıştır:
+
+.. code-block:: rust
+
+    pub unsafe trait Allocator {
+        // Required methods
+        fn allocate(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError>;
+        unsafe fn deallocate(&self, ptr: NonNull<u8>, layout: Layout);
+
+        // Provided methods
+        fn allocate_zeroed(
+            &self,
+            layout: Layout,
+        ) -> Result<NonNull<[u8]>, AllocError> { ... }
+        unsafe fn grow(
+            &self,
+            ptr: NonNull<u8>,
+            old_layout: Layout,
+            new_layout: Layout,
+        ) -> Result<NonNull<[u8]>, AllocError> { ... }
+        unsafe fn grow_zeroed(
+            &self,
+            ptr: NonNull<u8>,
+            old_layout: Layout,
+            new_layout: Layout,
+        ) -> Result<NonNull<[u8]>, AllocError> { ... }
+        unsafe fn shrink(
+            &self,
+            ptr: NonNull<u8>,
+            old_layout: Layout,
+            new_layout: Layout,
+        ) -> Result<NonNull<[u8]>, AllocError> { ... }
+        fn by_ref(&self) -> &Self
+        where Self: Sized { ... }
+    }
+
+Görüldüğü gibi yapının zorunlu (required) iki metodu vardır: ``allocate`` ve ``deallocate``. Diğer metotlar bu metotlar
+kullanılarak yazılmış olan metotlardır. ``Global`` isimli ``Allocator`` yapısı da ``std::alloc`` modülünde
+tanımlanmıştır. Aslında buradaki aynı mantık C++'ın ``vector`` sınıfında da vardır. C++'ın ``vector`` sınıfı da isteğe
+bağlı olarak bir allocator almaktadır. Programcılar seyrek olarak kendi tahsisat fonksiyonlarıyla tahsisatın yapılmasını
+isterler.
+
+RawVec Yapısı
+-------------
+
+Orijinal gerçekleştirimdeki yapının ``buf`` alanının ``RawVec`` isimli başka bir generic yapı türünden olduğuna dikkat
+ediniz. Buradaki ``RawVec`` yapısı dışarıya açılmış olan standart bir yapı değildir. Gerçekleştirimi kolaylaştırmak için
+kullanılmıştır. Bu nedenle *The Rust Standard Library* dokümanlarında bu ``RawVec`` hakkında herhangi bir bilgi yoktur.
+Ancak Rust'ın kaynak kodlarına bakıldığında bu ``RawVec`` yapısının aşağıdaki gibi tanımlandığı görülmektedir:
+
+.. code-block:: rust
+
+    pub(crate) struct RawVec<T, A: Allocator = Global> {
+        ptr: Unique<T>,
+        cap: usize,
+        alloc: A,
+    }
+
+Görüldüğü gibi yapı dinamik dizinin başlangıç adresini, kapasitesini ve ``Allocator`` nesnesini tutmaktadır. (``Unique``
+akıllı gösterici yapısını henüz görmedik.) ``Global`` isimli allocator yapısının aslında hiçbir alanı yoktur. Yani bu
+yapı yer kaplamamaktadır. Rust yer kaplamayan yapılar için bellekte aslında hiç yer ayırmamaktadır. O halde biz
+yukarıdaki tanımlamayı basitleştirirsek ``Vec`` yapısının alanlarının şunlardan oluştuğunu varsayabiliriz:
+
+.. image:: _static/vec-yapisi-alanlari.png
+    :alt: Vec yapısının ptr, cap ve len alanları ve heap'teki elemanlar
+    :align: center
+
+O halde ``Vec`` türünden bir yapı değişkeni 64 bit sistemlerde bellekte 3 * 8 = 24 byte kaplayacaktır. (``Allocator``
+alanının yapıda yer kaplamadığını belirtmiştik). Örneğin:
+
+.. code-block:: rust
+
+    println!("{}", std::mem::size_of::<Vec<i32>>());        // 24
+
+Tabii bir ``Vec`` değişkeninin kapladığı alanın dinamik dizinin türüyle bir ilgisi yoktur. Çünkü dizi yapının içerisinde
+değil heap'te tahsis edilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    println!("{}", std::mem::size_of::<Vec<f64>>());        // 24
+
+Her ne kadar Rust Standart Kütüphanesinin dokümanlarında ``Vec`` yapısının elemanları hakkında açıklama yapılmamış olsa
+da biz burada bu elemanların anlamlarını da açıklamak istiyoruz. Yapının ``ptr`` elemanı heap'te tahsis edilen dinamik
+dizinin başlangıç adresini tutmaktadır. ``cap`` elemanı (capacity sözcüğünden geliyor) o anda tahsis edilmiş eleman
+sayısını tutmaktadır. ``len`` ise dizide dolu olan elemanların sayısını tutmaktadır. Örneğin ``Vec`` türünden bir
+değişkenin o andaki ``cap`` değeri 6 olduğu halde ``len`` değeri 3 olabilir. ``len`` değeri ``cap`` değerine eriştiğinde
+yeniden tahsisat yapılıp ``cap`` büyütülmektedir. Tabii bu sıkıcı işlemlerle programcı uğraşmaz, bu işlemler yapının
+metotları tarafından arka planda yapılmaktadır. ``Vec`` türünden değişkenin alanlarının anlamını aşağıdaki şekille
+betimleyebiliriz:
+
+.. image:: _static/vec-bellek-yerlesimi.png
+    :alt: Stack'teki Vec değişkeni (ptr, cap: 6, len: 3) ve heap'teki 6 elemanlık dizi
+    :align: center
+
+Burada görüldüğü gibi ``ptr`` alanı dinamik dizinin heap'teki adresini, ``cap`` alanı tahsis edilmiş olan alanın
+uzunluğunu ve ``len`` alanı ise dinamik dizide var olan eleman sayısını tutmaktadır.
+
+Vec Nesnesinin Yaratılması
+==========================
+
+``Vec`` türünden bir nesne çeşitli biçimlerde yaratılabilmektedir.
+
+Vec::new İlişkili Fonksiyonu
+----------------------------
+
+Yapının ``new`` ilişkili fonksiyonu ile içi boş bir ``Vec`` değeri yaratılabilmektedir. ``new`` ilişkili fonksiyonunun
+parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub const fn new() -> Vec<T>
+
+Örneğin:
+
+.. code-block:: rust
+
+    let v: Vec<i32> = Vec::new();
+
+Yaratımı şöyle de yapabilirdik:
+
+.. code-block:: rust
+
+    let v = Vec::<i32>::new();
+
+Ancak aşağıdaki gibi bir bağlama error oluşturacaktır. Örneğin:
+
+.. code-block:: rust
+
+    let v = Vec::new();     // error! T türü çıkarsanamıyor
+
+Rust'ın tür belirleme mekanizması esnek olduğu için yukarıdaki gibi bildirim aslında daha sonra ``push`` yapıldığında
+geçerli hale gelebilmektedir. Anımsayacağınız gibi Rust derleyicisi tür tespitini değişkenin kullanıldığı noktaya
+erteleyebilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    let v = Vec::new();
+
+    v.push(10);     // bu noktada artık derleyici T türünün i32 olduğunu anlamaktadır.
+
+Bir ``Vec`` değeri ``new`` ile yaratıldığında ``len`` ve ``capacity`` değerleri 0 olmaktadır. Yani heap'te henüz
+herhangi bir tahsisat yapılmamaktadır.
+
+vec! Makrosu
+------------
+
+``vec!`` isimli makro bir sentaksını kullanarak o dizinin elemanlarından ``Vec`` oluşturmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    let v: Vec<i32>;
+
+    v = vec![10, 20, 30, 40, 50];
+
+Burada yaratılan ``Vec`` değerinin içerisinde köşeli parantez içerisinde belirtilen elemanlar bulunacaktır. ``vec!``
+makro isminden sonra normal parantezlerin kullanılmadığına dikkat ediniz. Örneğin:
+
+.. code-block:: rust
+
+    let v = vec![0; 10];
+
+Burada oluşturulan vektöre 10 tane 0 değeri yerleştirilmiştir. ``vec!`` makrosu ``std`` modülü içerisindedir. Standart
+prelude içerisinde belirtildiği için doğrudan kullanılabilmektedir. Yani herhangi bir ``use`` işleminin yapılmasına
+gerek yoktur. Tabii biz istersek yine de tam niteliklendirme yapabiliriz:
+
+.. code-block:: rust
+
+    let v = std::vec![10, 20, 30, 40, 50];
+
+``vec!`` makrosuyla oluşturulan vektörün ``capacity`` değerinin ne olacağı dokümanlarda belirtilmemiş olsa da mevcut
+gerçekleştirimde ``len`` ve ``capacity`` değerleri makroda belirtilen eleman sayısı kadardır.
+
+Vec::with_capacity İlişkili Fonksiyonu
+--------------------------------------
+
+Bir vektör belli bir kapasite ile de yaratılabilmektedir. Bunun için ``with_capacity`` ilişkili fonksiyonu
+kullanılmaktadır. Fonksiyonun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub fn with_capacity(capacity: usize) -> Vec<T>
+
+Bazen vektöre yerleştireceğimiz eleman sayısı hakkında bir öngörümüz olabilir. Bu durumda kapasitenin gittikçe
+artırılması yerine ona başlangıçta belli bir değer vermek işlemleri hızlandırabilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    let v: Vec<i32> = Vec::with_capacity(100);
+
+Burada ``v`` vektörünün uzunluğu 0 ancak kapasite değeri en az 100'dür.
+
+Rust standartlarında ``with_capacity`` ilişkili fonksiyonu ile vektör yaratıldığında vektörün kapasitesinin fonksiyonun
+ikinci parametresinde belirtilen miktardan daha büyük olabileceği belirtilmiştir.
+
+From ve Into ile Yaratma
+------------------------
+
+Vektör türünden değer oluşturmanın diğer bir yolu da ``Vec`` yapısının ``From`` trait'inden gelen ``from`` metotlarını
+kullanmaktır. ``Vec`` yapısı çeşitli türler için ``From`` trait'ini desteklemektedir. Bunların listesini aşağıda
+veriyoruz:
+
+.. code-block:: rust
+
+    fn from(s: [T; N]) -> Vec<T>
+    fn from(s: &[T; N]) -> Vec<T>
+    fn from(s: &[T]) -> Vec<T>
+    fn from(s: &mut [T]) -> Vec<T>
+    fn from(s: &mut [T; N]) -> Vec<T>
+    impl From<&str> for Vec<u8>
+    fn from(s: Box<[T], A>) -> Vec<T, A>
+
+Buradan şu sonuçları çıkartabiliriz:
+
+* Bir vektör aynı türden bir dizi ile oluşturulabilir. Bu durumda dizinin sahipliği devredilir.
+* Bir vektör aynı türden bir dizinin referansı ile oluşturulabilir. Bu durumda dizinin sahipliği devredilmez.
+* Bir vektör aynı türden bir dizi diliminin referansı ile oluşturulabilir.
+* Bir vektör string dilim referansı ile oluşturulabilir. Bu durumda vektörün ``T`` türünün ``u8`` olması gerekir.
+* Bir vektör heap'te tahsis edilmiş olan bir dilim ile oluşturulabilir.
+
+Örneğin:
+
+.. code-block:: rust
+
+    let a: [i32; 5] = [10, 20, 30, 40, 50];
+    let v = Vec::from(a);
+
+Burada bir diziden vektör elde edilmiştir. Buradaki dizi ``i32`` türünden olduğu için ``Copy`` türünden değildir.
+Dolayısıyla biz ``from`` işleminden sonra da bu diziyi kullanabiliriz. Ancak dizi örneğin ``Sample`` yapısı türünden
+olsaydı artık ``from`` işleminden sonra diziyi kullanamazdık. Tabii her zaman sahiplik devri olmadan diziden vektör
+yapılmasını istiyorsak dizi değişkenin adresini ``from`` ilişkili fonksiyonuna geçirmeliyiz. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let s: [Sample; 3] = [Sample::new(10), Sample::new(20), Sample::new(30)];
+        let v = Vec::from(&s);
+        //...
+    }
+
+Örneğin:
+
+.. code-block:: rust
+
+    let a: [i32; 10] = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+    let v = Vec::from(&a[2..5]);
+
+Burada dizinin 2'den 5'inci indeksine kadarki elemanları bir dilim referansı olarak elde edilmiş ve ``from`` fonksiyonu
+tarafından vektöre dönüştürülmüştür. Örneğin:
+
+.. code-block:: rust
+
+    let s: &str = "This is a test";
+    let v = Vec::from(s);
+
+Burada bir string dilimi verilerek oradaki UTF-8 değerlerinden bir vektör oluşturulmuştur. Örneğimizdeki ``v`` değişkeni
+``Vec<u8>`` türündendir.
+
+Her ``from`` metodu için ilişkili türün içerisinde bir ``into`` metodunun *kaplayıcı destekleme (blanket
+implementation)* yoluyla oluşturulduğunu anımsayınız. Biz yukarıdaki türlerden değerleri de ``into`` metodu yoluyla
+``Vec`` türüne dönüştürebiliriz. Örneğin:
+
+.. code-block:: rust
+
+    let a: [i32; 5] = [10, 20, 30, 40, 50];
+    let v: Vec<i32>;
+
+    v = a.into();
+
+``[i32; 5]`` türü ``Vec<i32>`` türünün ``from`` ilişkili fonksiyonu ile ``Vec<i32>`` türüne dönüştürülebiliyorsa aynı
+işlem ``[i32; 5]`` türünün ``into`` metoduyla da yapılabilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    let s = "This is a test";
+    let v: Vec<u8> = s.into();
+
+collect Metodu ile Yaratma
+--------------------------
+
+Dolaşılabilir (iterable) türlerin ``collect`` isimli metotları ile bu dolaşılabilir türlerin içerisindeki değerlerden
+``Vec`` oluşturulabilmektedir. Dolaşılabilir türlerin oluşturulması konusu ayrı bir başlıkta ele alınacaktır. Örneğin
+daha önce görmüş olduğumuz ``Range`` yapısı dolaşılabilir bir türdür. Onun ``collect`` metodu ile biz ``Range``
+içerisindeki değerlerden ``Vec`` yapabiliriz:
+
+.. code-block:: rust
+
+    let v: Vec<i32> = (0..10).collect();
+
+Burada ``v`` vektörü 0'dan 10'a kadar (10 dahil değil) değerlerden oluşturulmuştur. Örneğin:
+
+len, capacity ve is_empty Metotları
+===================================
+
+Bir vektörün içerisindeki eleman sayısı ``len`` metoduyla, kapasitesi ise ``capacity`` metoduyla elde edilebilmektedir.
+Bu metotların parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub const fn len(&self) -> usize
+    pub const fn capacity(&self) -> usize
+
+Örneğin:
+
+.. code-block:: rust
+
+    let v = vec![10, 20, 30, 40, 50];
+
+    println!("len: {}, capacity: {}", v.len(), v.capacity());      //  len: 5, capacity: 5
+
+Vektörün boş olup olmadığı ``is_empty`` metodu ile test edilebilir. ``is_empty`` metodunun geri dönüş değeri şöyledir:
+
+.. code-block:: rust
+
+    pub const fn is_empty(&self) -> bool
+
+``is_empty()`` ile ``len() == 0`` aynı anlamdadır.
+
+push Metodu
+===========
+
+Artık vektör üzerinde işlemler yapan ``Vec`` sınıfının metotlarını inceleyebiliriz. Vektörün sonuna eleman eklemek için
+``push`` metodu kullanılmaktadır. Metodun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub fn push(&mut self, value: T)
+
+Tabii gördüğünüz gibi vektöre eleman ekleyebilmek için vektörün ``mut`` olması gerekmektedir. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let mut v: Vec<i32> = Vec::new();
+
+        println!("len: {}, capacity: {}", v.len(), v.capacity());      //  len: 0, capacity: 0
+        v.push(10);
+        println!("len: {}, capacity: {}", v.len(), v.capacity());      //  len: 1, capacity: 4
+        v.push(20);
+        println!("len: {}, capacity: {}", v.len(), v.capacity());      //  len: 2, capacity: 4
+        v.push(30);
+        println!("len: {}, capacity: {}", v.len(), v.capacity());      //  len: 3, capacity: 4
+        v.push(40);
+        println!("len: {}, capacity: {}", v.len(), v.capacity());      //  len: 4, capacity: 4
+        v.push(50);
+        println!("len: {}, capacity: {}", v.len(), v.capacity());      //  len: 5, capacity: 8
+    }
+
+Burada görüldüğü gibi ``Vec`` gerçekleştiriminde vektöre ilk kez eleman eklendiğinde kapasite 4 ile başlatılmıştır. Bu
+kapasite dolunca artık büyütme eskisinin iki katı kadar yapılmıştır. Rust Standart Kütüphanesinin dokümanlarında
+büyütmenin öncekinin iki katı biçiminde yapılacağı yönünde kesin bir yargıda bulunulmamıştır. Ancak *genellikle iki katı
+biçiminde yapılır gibi* bir ipucu verilmiştir. ``push`` metodunun ikinci parametresinin (``value`` parametresinin)
+referans olmadığına dikkat ediniz. Yani metot ilgili değerin sahipliğini almaktadır.
+
+``push`` işlemi yeniden tahsisat yapılmıyorsa O(1) karmaşıklıkta yeniden tahsisat yapılıyorsa O(N) karmaşıklıkta
+yapılmaktadır. Bu biçimdeki karmaşıklığa (yani O(1) karmaşıklıkla ama logaritmik olarak O(N) karmaşıklıkla yapılan
+işlemlerin karmaşıklığına) İngilizce *amortized constant time* denilmektedir.
+
+.. code-block:: rust
+
+    fn main() {
+        let mut v: Vec<i32> = Vec::new();
+
+        println!("len: {}, capacity: {}", v.len(), v.capacity());      //  len: 0, capacity: 0
+        v.push(10);
+        println!("len: {}, capacity: {}", v.len(), v.capacity());      //  len: 1, capacity: 4
+        v.push(20);
+        println!("len: {}, capacity: {}", v.len(), v.capacity());      //  len: 2, capacity: 4
+        v.push(30);
+        println!("len: {}, capacity: {}", v.len(), v.capacity());      //  len: 3, capacity: 4
+        v.push(40);
+        println!("len: {}, capacity: {}", v.len(), v.capacity());      //  len: 4, capacity: 4
+        v.push(50);
+        println!("len: {}, capacity: {}", v.len(), v.capacity());      //  len: 5, capacity: 8
+    }
+
+Vec ve Sahiplik
+===============
+
+``Vec`` bir yapı olduğu için ``Copy`` türüne ilişkin değildir. Dolayısıyla biz bir ``Vec`` değerini aynı türden bir
+değişkene atadığımızda sahipliği taşımış oluruz. Tabii ``Vec`` türünden değişken ya da değer faaliyet alanı bittiğinde
+drop edilmektedir. Eğer ``Vec<T>`` değişkenindeki ``T`` türü ``Copy`` türünden değilse vektördeki her eleman için
+``drop`` metodu çağrılacaktır. ``drop`` metotları yine dizilerde olduğu gibi baştan itibaren düz sırada çağrılmaktadır.
+Bu durumu aşağıdaki örnekle analiz edebilirsiniz:
+
+.. code-block:: rust
+
+    fn main() {
+        let mut v: Vec<Sample> = Vec::new();
+
+        v.push(Sample::new(10));
+        v.push(Sample::new(20));
+        v.push(Sample::new(30));
+        v.push(Sample::new(40));
+        v.push(Sample::new(50));
+    }
+
+    struct Sample {
+        val: i32,
+    }
+
+    impl Sample {
+        fn new(val: i32) -> Self {
+            Sample { val }
+        }
+    }
+
+    impl Drop for Sample {
+        fn drop(&mut self) {
+            println!("Dropping: {}", self.val);
+        }
+    }
+
+Burada ``main`` fonksiyonun ana bloğu bittiğinde ``v`` değişkeni drop edilecektir. ``v`` değişkeni drop edilirken de
+onun tuttuğu elemanlar da düz sırada drop edilecektir. Ekranda (``stdout`` dosyasında) şunları göreceksiniz:
+
+.. code-block:: text
+
+    Dropping: 10
+    Dropping: 20
+    Dropping: 30
+    Dropping: 40
+    Dropping: 50
+
+Normal yapılarda olduğu gibi bir vektörü sahipliğini devretmeden fonksiyonlara referans yoluyla (yani ödünç alma
+yoluyla) geçirebiliriz. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let mut v: Vec<Sample> = Vec::new();
+
+        v.push(Sample::new(10));
+        v.push(Sample::new(20));
+        v.push(Sample::new(30));
+        v.push(Sample::new(40));
+        v.push(Sample::new(50));
+
+        disp(&v);
+    }
+
+    fn disp(vr: &Vec<Sample>) {
+        for i in 0..vr.len() {
+            print!("{} ", vr[i].val);
+        }
+        println!();
+    }
+
+    struct Sample {
+        val: i32,
+    }
+
+    impl Sample {
+        fn new(val: i32) -> Self {
+            Sample { val }
+        }
+    }
+
+    impl Drop for Sample {
+        fn drop(&mut self) {
+            println!("Dropping: {}", self.val);
+        }
+    }
+
+.. code-block:: rust
+
+    fn main() {
+        let mut v: Vec<Sample> = Vec::new();
+
+        v.push(Sample::new(10));
+        v.push(Sample::new(20));
+        v.push(Sample::new(30));
+        v.push(Sample::new(40));
+        v.push(Sample::new(50));
+    }
+
+    struct Sample {
+        val: i32,
+    }
+
+    impl Sample {
+        fn new(val: i32) -> Self {
+            Sample { val }
+        }
+    }
+
+    impl Drop for Sample {
+        fn drop(&mut self) {
+            println!("Dropping: {}", self.val);
+        }
+    }
+
+pop Metodu
+==========
+
+``Vec`` yapısının ``pop`` metodu vektörün sonundaki elemanı vektörden alıp (yani çıkarıp) onu geri dönüş değeri
+biçiminde vermektedir. Metodun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub fn pop(&mut self) -> Option<T>
+
+Metodun ``Option<T>`` türü ile geri döndüğüne dikkat ediniz. Eğer vektörde hiç eleman yoksa metot ``Option<T>::None``
+değeri ile geri dönmektedir. ``pop`` işlemi O(1) karmaşıklıkta gerçekleştirilmektedir. ``push`` ve ``pop`` metotlarıyla
+bir stack sistemi oluşturabiliriz. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let mut v: Vec<i32> = Vec::new();
+        let mut val: i32;
+
+        v.push(10);
+        v.push(20);
+        v.push(30);
+        v.push(40);
+        v.push(50);
+
+        while !v.is_empty() {
+            val = v.pop().unwrap();
+            print!("{} ", val);
+        }
+        println!();
+    }
+
+Burada ``pop`` metodundan elde edilen ``Option`` değeri ``unwrap`` işlemine sokularak değer elde edilmiştir. Biz döngüde
+vektör boş olana kadar işlem yaptığımıza göre ``unwrap`` asla başarısız olmayacaktır.
+
+``pop`` metodunun elemanı taşıyarak verdiğine dikkat ediniz. Yani elde ettiğimiz eleman ``Copy`` türünden değilse onu
+atadığımız değişken faaliyet alanını kaybettiğinde drop edilecektir.
+
+``pop`` kapasite düşümü yapmamaktadır.
+
+.. code-block:: rust
+
+    fn main() {
+        let mut v: Vec<i32> = Vec::new();
+
+        println!("len: {}, capacity: {}", v.len(), v.capacity());      //  len: 0, capacity: 0
+        v.push(10);
+        println!("len: {}, capacity: {}", v.len(), v.capacity());      //  len: 1, capacity: 4
+        v.push(20);
+        println!("len: {}, capacity: {}", v.len(), v.capacity());      //  len: 2, capacity: 4
+        v.push(30);
+        println!("len: {}, capacity: {}", v.len(), v.capacity());      //  len: 3, capacity: 4
+        v.push(40);
+        println!("len: {}, capacity: {}", v.len(), v.capacity());      //  len: 4, capacity: 4
+        v.push(50);
+        println!("len: {}, capacity: {}", v.len(), v.capacity());      //  len: 5, capacity: 8
+    }
+
+insert Metodu
+=============
+
+``insert`` metodu araya eleman eklemek için kullanılmaktadır. Tabii sıranın bozulmaması için diğer elemanlar
+kaydırılmaktadır. Dolayısıyla ``insert`` işlemi O(N) karmaşıklıkta yapılmaktadır. Metodun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub fn insert(&mut self, index: usize, element: T)
+
+Metodun ``index`` parametresi ``insert`` pozisyonunu, ``element`` parametresi ise ``insert`` edilecek değeri
+belirtmektedir. Metodun ``element`` parametresinin referans olmadığına, ``insert`` edilecek değerin sahipliğini aldığına
+dikkat ediniz. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let mut v: Vec<i32> = vec![10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+
+        v.insert(5, 1000);
+
+        for i in 0..v.len() {
+            print!("{} ", v[i]);
+        }
+        println!();
+    }
+
+Eğer ``insert`` metoduna geçirilen ``index`` geçerli bir ``index`` değilse panic oluşmaktadır. Ancak diğer pek çok
+programlama dilinde olduğu gibi ``insert`` sona eklemek amacıyla da kullanılabilmektedir. Yani eğer ``insert`` pozisyonu
+``len()`` ile aynıysa ``insert`` geçerlidir ve bu sona ekleme anlamına gelmektedir.
+
+remove Metodu
+=============
+
+Vektörün herhangi bir elemanını silmek için ``remove`` metodu kullanılmaktadır. Metodun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub fn remove(&mut self, index: usize) -> T
+
+Görüldüğü gibi eleman silinen eleman aynı zamanda geri dönüş değeri olarak da verilmektedir. Tabii bu eleman için
+``drop`` işlemi geri dönüş değeri üzerinden yapılacaktır. Eğer ``remove`` metoduna geçirilen ``index`` pozisyonu
+geçersizse panic oluşmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let mut v: Vec<Sample> = Vec::new();
+        let s: Sample;
+
+        v.push(Sample::new(10));
+        v.push(Sample::new(20));
+        v.push(Sample::new(30));
+        v.push(Sample::new(40));
+        v.push(Sample::new(50));
+
+        s = v.remove(3);
+        println!("Removed element: {}", s.val);
+    }
+
+    struct Sample {
+        val: i32,
+    }
+
+    impl Sample {
+        fn new(val: i32) -> Self {
+            Sample { val }
+        }
+    }
+
+    impl Drop for Sample {
+        fn drop(&mut self) {
+            println!("Dropping: {}", self.val);
+        }
+    }
+
+Burada vektörün 3'üncü indeksteki elemanı ``remove`` edilmiştir. Biz de kodumuzda bu elemanı alarak ``s`` değişkenine
+yerleştirdik. Yerel değişkenlerin ters sırada drop edildiğini anımsayınız. Bu durumda ekranda (``stdout`` dosyasında)
+şunları göreceksiniz:
+
+.. code-block:: text
+
+    Dropping: 40
+    Dropping: 10
+    Dropping: 20
+    Dropping: 30
+    Dropping: 50
+
+Tabii biz ``remove`` edilen elemanı kullanmak istemeyebiliriz. Örneğin:
+
+.. code-block:: rust
+
+    v.remove(3);
+
+Burada biz ``remove`` metodunun geri dönüş değerini bir değişkene atamamış olsak da yine bu geri dönüş değeri için çağrı
+bittikten hemen sonra drop işlemi yapılacaktır.
+
+``remove`` işlemi O(N) karmaşıklıkta yapılmaktadır. ``remove`` işleminde kapasite değişmemektedir.
+
+swap_remove Metodu
+==================
+
+``remove`` işleminin O(N) karmaşıklıkta yapıldığını belirtmiştik. Çünkü sırayı korumak için bir döngü gerekmektedir.
+Ancak sıranın korunması önemli değilse silinecek elemanla son eleman yer değiştirilip ``len`` değeri de bir
+eksiltilebilir. Böylece silme işlemi O(1) karmaşıklıkta yapılabilir. İşte bu işlemi yapan ``swap_remove`` isminde bir
+metot vardır. Metodun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub fn swap_remove(&mut self, index: usize) -> T
+
+Yine geçersiz indeks pozisyonu için panic oluşturulmaktadır. ``swap_remove`` önce ``swap`` yapıp sonra ``pop`` işlemi
+yapmaktadır. Yine silinen eleman geri dönüş değeri olarak verilmektedir.
+
+append Metodu
+=============
+
+``append`` metodu bir vektörün sonuna aynı türden başka bir vektörü eklemek için kullanılmaktadır. Metodun parametrik
+yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub fn append(&mut self, other: &mut Vec<T, A>)
+
+Metodun ikinci parametresinin aynı türden ``mut`` bir referans olduğuna dikkat ediniz. Metot ödünç aldığı vektörün içini
+boşaltmaktadır. (Tabii siz *madem metot diğer vektörün içini boşaltıyor peki o zaman neden sahipliğini almıyor* diye
+düşünebilirsiniz. Bunun nedeni aktarımın hızlı yapılmasını sağlamak içindir.) Yani başka bir deyişle bu metot ikinci
+parametresindeki tüm elemanları vektörün sonuna taşımaktadır. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let mut v: Vec<i32> = [10, 20, 30, 40, 50].to_vec();
+        let mut k = vec![60, 70, 80, 90, 100];
+
+        v.append(&mut k);
+
+        println!("{:?}", v);        // [10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
+        println!("{:?}", k);        // []
+    }
+
+Burada ``s`` vektörü ile ``k`` vektörünün her ikisinin de ``Vec<i32>`` türünden olduğuna dikkat ediniz. ``append``
+işleminden sonra ``k`` tamamen boşaltılmıştır. Dolayısıyla ``k``'nın içeriğini yazdırmak istediğimizde bir şey
+yazılmayacaktır.
+
+extend Metodu
+=============
+
+``Vec`` yapısının ``extend`` metodu aslında ``append`` metodundan daha genel bir kullanıma sahiptir. ``extend`` metodu
+``Extend`` trait'inden gelen bir metottur. ``Extend`` trait'i ``std::iter`` modülünde şöyle tanımlanmıştır:
+
+.. code-block:: rust
+
+    pub trait Extend<A> {
+        // Required method
+        fn extend<T>(&mut self, iter: T)
+            where T: IntoIterator<Item = A>;
+
+        // Provided methods
+        fn extend_one(&mut self, item: A) { ... }
+        fn extend_reserve(&mut self, additional: usize) { ... }
+    }
+
+Görüldüğü gibi ``Extend`` trait'inin zorunlu ``extend`` isimli tek bir metodu vardır. Bu metot ``IntoIterator``
+trait'ini destekleyen bir tür türünden olmak zorundadır. Başka bir deyişle ``extend`` metodu parametre olarak
+dolaşılabilir bir nesneyi almaktadır. ``extend`` metodu bu dolaşılabilir nesneyi dolaşıp onun içerisindekileri vektörün
+sonuna eklemektedir. Tabii dolaşılabilir nesneden elde edilen değerlerin vektörün türüyle aynı olması gerekir. Örneğin:
+
+.. code-block:: rust
+
+    let mut v: Vec<i32> = vec![10, 20, 30, 40, 50];
+    let a = [60, 70, 80, 90, 100];
+
+    v.extend(a);
+    v.extend(1..10);
+
+    println!("{:?}", v);        // [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+
+Burada ``extend`` metoduna ``i32`` veren dolaşılabilir nesneler parametre olarak geçirilmiştir. ``extend`` metoduna
+parametre olarak verilen dolaşılabilir nesnedeki değerler taşınmaktadır. Yukarıdaki örneğimizde dizi ve ``Range``
+içerisindeki değerler ``Copy`` türünden olduğu için bir taşıma yapılmamıştır. Dolayısıyla yukarıdaki örnekte ``extend``
+işleminden sonra biz diziyi kullanmaya devam edebiliriz. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let mut v: Vec<String> = vec![String::from("Ali"), String::from("Ali"), String::from("Selami")];
+        let names: [String; 2] = [String::from("Ayşe"), String::from("Fatma")];
+
+        v.extend(names);
+
+        println!("{:?}", v);                // ["Ali", "Ali", "Selami", "Ayşe", "Fatma"]
+        println!("{}", names[0]);           // error!
+    }
+
+Bu örnekte dizi elemanları ``Copy`` türünden olmadığı için ve ``extend`` onları taşıdığı için artık ``extend``
+sonrasında dizi kullanılamayacaktır.
+
+reserve ve reserve_exact Metotları
+==================================
+
+``Vec`` yapısının ``reserve`` metodu vektörün kapasitesini artırmak için kullanılmaktadır. Metodun parametrik yapısı
+şöyledir:
+
+.. code-block:: rust
+
+    pub fn reserve(&mut self, additional: usize)
+
+Metodun ikinci parametresi ``len()`` değerine ek yapılacak değeri belirtmektedir. Bazı programlama dillerinde
+``reserve`` ismindeki metotlar kapasitenin yeni değerini parametre olarak almaktadır. Halbuki Rust'ta bu parametre
+``len()`` değerine yapılacak eklemeyi (``capacity`` parametresi) belirtir. Eğer ``len() + additional`` değeri
+``capacity`` değerine eşit ya da ondan küçükse metot bir şey yapmaz. Ancak ``len() + additional`` değeri ``capacity``
+değerinden büyükse bu durumda ``capacity`` değeri en az ``len() + additional`` kadar olacak biçimde yeniden tahsisat
+yapılır. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let mut v: Vec<i32> = vec![10, 20, 30, 40, 50];
+
+        println!("len: {}, capacity: {}", v.len(), v.capacity());       // len: 5, capacity: 5
+        v.reserve(3);
+        println!("len: {}, capacity: {}", v.len(), v.capacity());       // len: 5, capacity: 10
+    }
+
+Burada biz ``reserve`` metoduyla ``capacity`` en az ``len() + 3`` olacak biçimde artırmak istedik. Ancak metot
+``capacity`` değerini 8 çıkarmadı 10'a çıkardı.
+
+``reserve`` ile aynı parametrik yapıya sahip olan ``reserve_exact`` isimli bir metot da vardır:
+
+.. code-block:: rust
+
+    pub fn reserve_exact(&mut self, additional: usize)
+
+Bu metodun ``reserve`` metodundan tek farkı çağrı sonucunda yeni kapasitenin tam olarak ``len() + additional`` değeri
+kadar olmasıdır. (``reserve`` metodunda daha büyük olabildiğine dikkat ediniz.) Bu metot da eğer o anki ``capacity``
+değeri ``len() + additional`` değerinden küçük ya da ona eşitse bir şey yapmamaktadır. Yani ``reserve`` ve
+``reserve_exact`` kapasite düşümü yapmamaktadır. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let mut v: Vec<i32> = vec![10, 20, 30, 40, 50];
+
+        println!("len: {}, capacity: {}", v.len(), v.capacity());       // len: 5, capacity: 5
+        v.reserve_exact(3);
+        println!("len: {}, capacity: {}", v.len(), v.capacity());       // len: 5, capacity: 8
+    }
+
+Burada vektörde 5 eleman vardı ve vektörün kapasitesi de 5'ti. Biz 3 eleman daha talep ettik. Yeni kapasite 8 oldu.
