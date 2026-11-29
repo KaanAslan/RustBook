@@ -8190,7 +8190,7 @@ sabitler tamsayı belirtiyorsa ``i32`` türünden, noktalı sayı belirtiyorsa `
 
 .. code-block:: rust
 
-    let t = (10, 20, 30.5),
+    let t = (10, 20, 30.5);
 
 Burada ``t`` demeti ``(i32, i32, f64)`` türündedir. Tabii eğer parantezler içerisindeki değerlerin türleri zaten
 biliniyorsa tür tespiti bu türler dikkate alınarak yapılmaktadır. Örneğin:
@@ -9213,9 +9213,9 @@ birlik söz konusu olsun:
 
 .. code-block:: c
 
-    union sample {
+    union Sample {
         int a;
-        sdhort b;
+        short b;
         double c;
     };
 
@@ -9286,7 +9286,7 @@ Bu durumda ``foo`` fonksiyonu da şöyle olacaktır:
 
     void foo(struct sample *ps)
     {
-        swich (ps->type) {
+        switch (ps->type) {
             case 0:             // a elemanına başvur
                 //...
                 break;
@@ -9440,7 +9440,7 @@ türlerine *otomatik dönüştürme (coercion)* yoktur. Örneğin:
     enum Fruit {
         Banana,
         Apple,
-        Ornage,
+        Orange,
         Cherry
     }
 
@@ -9483,14 +9483,14 @@ de tuttuğuna dikkat ediniz. Bir ``enum`` türünün farklı demetsel varyantlar
 
 .. code-block:: rust
 
-    enum IPAdress {
+    enum IPAddress {
         V4(u8, u8, u8, u8),
         V6(String)
     }
     //...
 
-    let ipv4 = IPAdress::V4(127, 0, 0, 1);
-    let ipv6 = IPAdress::V6(String::from("2001:db8:85a3::8a2e:370:7334"));
+    let ipv4 = IPAddress::V4(127, 0, 0, 1);
+    let ipv6 = IPAddress::V6(String::from("2001:db8:85a3::8a2e:370:7334"));
 
 Yapısal Varyantlar
 ------------------
@@ -11640,7 +11640,7 @@ Farklı Option Türlerinin Atanması
 .. code-block:: rust
 
     let x: Option<i32>;
-    let y: Option<i64> = Some(20);;
+    let y: Option<i64> = Some(20);
 
     x = y;      // error!
 
@@ -27817,7 +27817,7 @@ enum değişkenlerine aynı ``None`` değerin atanması kişilere tuhaf gelebilm
     let opt2: Option<i64>;
 
     opt1 = None;
-    opt2 = None;;
+    opt2 = None;
 
 Buradaki iki ``None`` değeri aynı ``None`` değeri değildir. Üstteki ``Option::<i32>::None`` alttaki ise
 ``Option::<i64>::None`` anlamına gelmektedir. Derleyici yukarıda da belirttiğimiz hedefin türüne bakarak bu tespiti
