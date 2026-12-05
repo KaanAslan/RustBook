@@ -47846,3 +47846,4173 @@ Biz bu işlemi daha basit bir biçimde örneğin şöyle yapabiliriz:
 
 Görüldüğü gibi makrolar yalnızca fonksiyon etkisi sağlamak için değil kod parçaları oluşturmak için de
 kullanılmaktadır.
+
+================
+Rust'ta Makrolar
+================
+
+Makrolara Giriş
+===============
+
+Rust'ta makrolar iki kısma ayrılmaktadır: Bildirimsel Makrolar (Declarative Macros) ve Prosedürel Makrolar
+(Procedural Macros). Makro denince akla *bildirimsel makrolar* gelmektedir. Bildirimsel makrolara İngilizce
+*Macros by Example* da denilmektedir. Makrolar *The Rust Reference* dokümanlarında *Macros* başlığıyla 3. Bölümde
+ele alınmaktadır. Biz önce bildirimsel makroları (macros by example) sonra prosedürel makroları ele alacağız.
+
+Bildirimsel Makro Tanımlama
+===========================
+
+Bildirimsel makro tanımlamanın genel biçimleri şöyledir:
+
+.. code-block:: text
+
+    macro_rules ! <macro_ismi> {
+        <makro_kuralları>
+    }
+
+    macro_rules ! <macro_ismi> (
+        <makro_kuralları>
+    );
+
+    macro_rules ! <macro_ismi> [
+        <makro_kuralları>
+    ];
+
+Görüldüğü gibi bildirimsel bir makro ``macro_rules!`` atomlarıyla başlatılmaktadır. ``macro_rules`` bir anahtar
+sözcüktür. Bu anahtar sözcüğü ``!`` atomu izlemek zorundadır. Bu iki atom bitişik ya da ayrı yazılabilir.
+``macro_rules!`` atomlarını bir makro ismi izlemek zorundadır. Makro ismi isimlendirme kuralına uygun herhangi bir
+isim olabilir. Makro isminden sonra bildirim parantezler içerisine alınmalıdır. Parantezler küme parantezi, normal
+parantez ya da köşeli parantez olabilir. Bunlar arasında bir farklılık yoktur. Ancak normal parantezler ve köşeli
+parantezlerden sonra ``;`` bulundurulmak zorundadır, fakat küme parantezlerinden sonra bu zorunluluk yoktur.
+Programcılar özel bir okunabilirlik gerekçesi olmadıktan sonra küme parantezlerini tercih etmektedir. Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        //...
+    }
+
+Genel biçimden de görüldüğü gibi makro parantezlerinin içi boş olamaz. En az bir makro kuralının belirtilmesi
+gerekir.
+
+Makro kurallarının genel biçimi şöyledir:
+
+.. code-block:: text
+
+    (matcher) => (transcriber);
+    (matcher) => [transcriber];
+    (matcher) => {transcriber};
+
+    [matcher] => (transcriber);
+    [matcher] => [transcriber];
+    [matcher] => {transcriber};
+
+    {matcher} => (transcriber);
+    {matcher} => [transcriber];
+    {matcher} => {transcriber};
+
+Son kuralın transcriber kısmından sonra ``;`` kullanılması isteğe bağlıdır. Ancak önceki kuralların transcriber
+kısmından sonra ``;`` zorunludur.
+
+Makro terminolojisindeki *matcher* için biz bundan sonra Türkçe *eşleştirici* sözcüğünü, *transcriber* sözcüğü için
+de *genişletici* sözcüğünü kullanacağız.
+
+Buradaki sentaks ``match`` deyimine oldukça benzemektedir. Sentaksta eşleştirici ve genişletici normal parantezlere,
+köşeli parantezlere ve küme parantezlerine alınabilmektedir. Bunların arasında farklılık yoktur. Programcılar
+eşleştiricileri genellikle normal paranteze, genişleticileri de küme parantezine almaktadır. Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        ($a: expr, $b: expr) => {
+            $a + $ b
+        };
+    }
+
+Burada bildirimsel makronun içerisinde bir tane makro kuralı vardır. Bu makro kuralının parçaları şöyledir:
+
+.. code-block:: text
+
+    eşleştirici (matcher)       -----> ($a: expr, $b: expr)
+    genişletici (transcriber)   -----> {
+                                            $a + $ b
+                                       }
+
+Genişleticiden sonra ``;`` atomunun geldiğine dikkat ediniz. Biz yukarıdaki makroyu şöyle de yazabilirdik:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        {$a: expr, $b: expr} => (
+            $a + $ b
+        );
+    }
+
+Görüldüğü gibi burada eşleştirici küme parantezine, genişletici ise normal parantezlere alınmıştır. İki makro
+arasında bir farklılık yoktur. Aynı makroyu şöyle yazabilirdik:
+
+.. code-block:: rust
+
+    macro_rules! foo [
+        ($a: expr, $b: expr) => [
+            $a + $ b
+        ];
+    ];
+
+Yukarıda da belirttiğimiz gibi makro isminden sonra normal parantezler ve köşeli parantezler kullanılırsa artık bu
+parantezlerden sonra ``;`` atomunun bulundurulması gerekir.
+
+Burada aklımızda kalacak en pratik kural makro yazarken normal parantezlerin, köşeli parantezlerin ve küme
+parantezlerinin arasında bir fark olmadığıdır. Ancak en çok kullanılan yazım biçimi makro isminden sonra küme
+parantezlerinin kullanılması, eşleştirici kısmının normal parantezler içerisine, genişletici kısmının da küme
+parantezleri içerisine alınmasıdır.
+
+Eşleştirici (matcher) içerisindeki kalıp parçalarına eşleş (macro match) denilmektedir. Bir eşleştiricide sıfır tane
+ya da daha fazla eşleş bulunabilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        ($a: expr, $b: expr) => (
+            $a + $ b
+        );
+    }
+
+Buradaki eşleştirici şu biçimdedir:
+
+.. code-block:: text
+
+    $a: expr, $b: expr
+
+Bu eşleştiricinin içerisinde üç eşleş bulunmaktadır:
+
+.. code-block:: text
+
+    $a: expr
+    ,
+    $b: expr
+
+Görüldüğü gibi ``,`` atomu da ayrı bir eşleş belirtmektedir.
+
+Bildirimsel Makro Grameri
+-------------------------
+
+*The Rust Reference* dokümanındaki bildirimsel makro grameri şöyle verilmiştir:
+
+.. code-block:: text
+
+    MacroRulesDefinition →
+        macro_rules ! IDENTIFIER MacroRulesDef
+
+    MacroRulesDef →
+        ( MacroRules ) ;
+        | [ MacroRules ] ;
+        | { MacroRules }
+
+    MacroRules →
+        MacroRule ( ; MacroRule )* ;?
+
+    MacroRule →
+        MacroMatcher => MacroTranscriber
+
+    MacroMatcher →
+        ( MacroMatch* )
+        | [ MacroMatch* ]
+        | { MacroMatch* }
+
+    MacroMatch →
+        Tokenexcept $ and delimiters
+        | MacroMatcher
+        | $ ( IDENTIFIER_OR_KEYWORDexcept crate | RAW_IDENTIFIER ) : MacroFragSpec
+        | $ ( MacroMatch+ ) MacroRepSep? MacroRepOp
+
+    MacroFragSpec →
+        block | expr | expr_2021 | ident | item | lifetime | literal
+        | meta | pat | pat_param | path | stmt | tt | ty | vis
+
+    MacroRepSep → Tokenexcept delimiters and MacroRepOp
+
+    MacroRepOp → * | + | ?
+
+    MacroTranscriber → DelimTokenTree
+
+Makro Parametreleri ve Sentaktik Öğeler
+=======================================
+
+Yukarıda da belirttiğimiz gibi eşleştirici bir kalıp belirtmektedir. Eşleşlerdeki ``$`` ile başlatılan isimler makro
+parametreleridir. Makro parametrelerine birer *sentaktik öğe (fragment specifier)* iliştirilebilmektedir. Bu
+sentaktik öğe uyuşumda etkili olmaktadır. Örneğin ``literal`` sentaktik öğesi *bir sabiti*, ``ident`` sentaktik
+öğesi *bir değişken ismini*, ``expr`` sentaktik öğesi ise *bir ifadeyi* belirtir. Aşağıdaki makroya dikkat ediniz:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        ($a: literal) => {
+            println!("literal");
+        };
+        ($a: ident) => {
+            println!("ident");
+        };
+        ($a: expr) => {
+            println!("expression")
+        };
+    }
+
+Buradaki makroda üç kural vardır. Bu üç kuraldaki eşleştiricide de birer tane eşleş bulunmaktadır. Eşleşler ``$a``
+ile temsil edilen bir makro parametresine sahiptir. Birinci kuraldaki eşleş *makro parametresinin bir sabit olması*
+durumunu, ikinci kuraldaki eşleş *makro parametresinin bir değişken olması* durumunu ve üçüncü kuraldaki eşleş de
+*makro parametresinin bir ifade olması* durumunu belirtmektedir. Makro çağrılırken makro argümanından hareketle
+yukarıdan aşağıya doğru ilk uyuşan kuralın genişleticisi (transcriber) koda yerleştirilmektedir. Eğer makro
+çağrıldığında hiçbir uyuşum sağlanamazsa error oluşmaktadır.
+
+Makroların Çağrılması
+=====================
+
+Bir makro, isminden sonra ``!`` atomu bulundurularak çağrılır. Çağrılma ifadesinde ``!`` atomundan sonra yine normal
+parantezler, köşeli parantezler ya da küme parantezleri bulundurulabilmektedir. Bunlar arasında bir fark yoktur.
+Makro parantezlerinin içerisine aslında bir grup atom yerleştirilebilmektedir. Bu atomlar bir atom ağacı haline
+getirilip makroya iletilmektedir. Bu atom ağacına *The Rust Reference* dokümanlarında *token tree* denilmektedir.
+Makro çağırma işleminin genel biçimi şöyledir:
+
+.. code-block:: text
+
+    makro_ismi!(atom_ağacı);
+    makro_ismi![atom_ağacı];
+    makro_ismi!{atom_ağacı}
+
+Makro çağırma sırasında küme parantezleri kullanıldığı zaman küme parantezlerinden sonra ``;`` atomunun
+bulundurulması gerekmez. Çağrı sırasında parantezlerin içi boş bırakılabilir. Yani parantezler içerisinde atom
+ağacının kullanılması zorunlu değildir.
+
+Biz daha önce ``println!`` makrosunu hep normal parantezlerle çağırdık. Aslında yukarıdaki genel biçimde de
+belirttiğimiz gibi çağrı sırasında köşeli parantezleri ve küme parantezlerini de kullanabilirdik. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        println!("this is a test");         // geçerli
+        println!{"this is a test"}          // geçerli
+        println!["this is a test"];         // geçerlli
+    }
+
+Burada küme parantezleriyle yapılan çağrımda çağrımın sonuna ``;`` getirilmesi zorunlu değildir. Ancak ``;``
+atomunun yerleştirilmesi bir soruna da yol açmayacaktır. Aşağıdaki makroya yeniden dikkat ediniz:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        ($a: literal) => {
+            println!("literal");
+        };
+        ($a: ident) => {
+            println!("ident");
+        };
+        ($a: expr) => {
+            println!("expr")
+        };
+    }
+
+Bu makro çağrılırken çağrım sırasındaki parantezlerin eşleştiricideki (matcher) ya da genişleticideki (transcriber)
+parantezlerle aynı cins parantezler olması zorunlu değildir. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let a = 100;
+
+        foo!{10}            // geçerlidir
+        foo!(10 + 20);      // geçerli
+        foo![a];            // geçerli
+    }
+
+Buradaki birinci çağrıma dikkat ediniz:
+
+.. code-block:: rust
+
+    foo!{10}
+
+Buradaki ``10`` hem bir sabit tanımına hem de ifade tanımına uymaktadır. Yukarıda da belirttiğimiz gibi makro
+kuralları yukarıdan aşağıya doğru gözden geçirilmektedir ve ilk uyuşan kurala ilişkin genişletici açılmaktadır.
+Dolayısıyla bu çağrıyla koda aşağıdaki açım yapılacaktır:
+
+.. code-block:: rust
+
+    println!("literal");
+
+Eğer biz makro kurallarını aşağıdaki gibi dizmiş olsaydık bu durumda ``foo!{10}`` çağrımında da ``expr`` kuralının
+açımı yapılacaktı:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        ($a: expr) => {
+            println!("expr");
+        };
+        ($a: literal) => {
+            println!("literal");
+        };
+        ($a: ident) => {
+            println!("ident");
+        };
+    }
+
+Burada ``foo!{10}`` çağrısı yukarıdan aşağıya doğru ilk kez birinci kuralla uyuştuğu için açım şöyle
+yapılacaktır:
+
+.. code-block:: rust
+
+    println!("expression");
+
+Yukarıda da belirttiğimiz gibi birden fazla makro kuralının uyuşması durumunda daha spesifik olanın öne alınması
+gerekir. Aksi takdirde genel olan özel olanı ezer. Benzer biçimde ``foo!(a)`` gibi bir çağrımda ``a`` hem bir ifade
+hem de bir değişken belirtmektedir. O halde değişken içeren kuralın da ``expr`` içeren kuraldan daha yukarıda olması
+anlamlıdır. Aksi takdirde tüm değişkenleri zaten ifade kuralı kapacaktır. Aşağıdaki programı çalıştırarak test
+ediniz.
+
+Makro Çağrımının Grameri
+------------------------
+
+Makro çağrımının grameri de *The Rust Reference* dokümanlarında şöyle verilmiştir:
+
+.. code-block:: text
+
+    MacroInvocation →
+        SimplePath ! DelimTokenTree
+
+    DelimTokenTree →
+        ( TokenTree* )
+        | [ TokenTree* ]
+        | { TokenTree* }
+
+    TokenTree →
+        Tokenexcept delimiters | DelimTokenTree
+
+    MacroInvocationSemi →
+        SimplePath ! ( TokenTree* ) ;
+        | SimplePath ! [ TokenTree* ] ;
+        | SimplePath ! { TokenTree* }
+
+Örnek Program
+-------------
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        ($a: ident) => {
+            println!("ident");
+        };
+        ($a: literal) => {
+            println!("literal");
+        };
+       ($a: expr) => {
+            println!("expr");
+        };
+
+    }
+
+    fn main() {
+        let a = 100;
+
+        foo!(10);               // literal
+        foo!(a);                // ident
+        foo!(10 + 20);          // expr
+    }
+
+Programcı Tarafından Belirlenen Eşleşler
+========================================
+
+Eşleşlerin ``$isim: sentaktik_öğe`` biçiminde olması gerekmemektedir. Eşleşlerde programcının kendisinin verdiği
+isimler de kullanılabilmektedir. Bu durumda çağrı sırasında bu isimlerin de uyuşması gerekir. Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        (add $a: expr, $b: expr) => {
+            $a + $b
+        };
+        (sub $a: expr, $b: expr) => {
+            $a - $b
+        };
+        (div $a: expr, $b: expr) => {
+            $a / $b
+        };
+        (mul $a: expr, $b: expr) => {
+            $a * $b
+        };
+    }
+
+Burada eşleştirici içerisinde ``add``, ``sub``, ``div`` ve ``mul`` gibi programcının kendisinin uydurduğu isimler
+eşleş olarak kullanılmıştır. İşte artık bu kuralların uyuşması için çağrı sırasında bu isimlerin uygun yerlerde
+bulundurulması gerekmektedir. Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        (add $a: expr, $b: expr) => {
+            $a + $b
+        };
+        (sub $a: expr, $b: expr) => {
+            $a - $b
+        };
+        (div $a: expr, $b: expr) => {
+            $a / $b
+        };
+        (mul $a: expr, $b: expr) => {
+            $a * $b
+        };
+    }
+
+    fn main() {
+        let mut result;
+
+        result = foo!(add 20, 10);          // 30
+        println!("{}", result);
+
+        result = foo!(sub 20, 10);
+        println!("{}", result);             // 10
+
+        result = foo!(mul 20, 10);
+        println!("{}", result);             // 200
+
+        let result = foo!(div 20, 10);
+        println!("{}", result);             // 2
+    }
+
+Atom Ağacı ve Kalıp Uyuşumu
+===========================
+
+Makro çağrılırken parantezler içerisindeki argümanlara *atom ağacı* (token tree) demiştik. Atom ağacı bir grup
+atomun oluşturduğu topluluktur. Eşleştiricideki kalıp uyuşum ile çağrım sırasındaki bu atom ağacı
+karşılaştırılmaktadır. Aslında eşleştiricideki virgül atomu bir eşleş belirtir ve kalıbın bir parçası durumundadır.
+Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        (x y z) => {
+            println!("x y z");
+        }
+    }
+
+Burada ``(x y z)`` çağrım sırasında aralarına virgül atomu getirilmeden kullanılmalıdır:
+
+.. code-block:: rust
+
+    foo!(x y z);        // geçerli
+
+Makroyu şöyle değiştirelim:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        (x, y z) => {
+            println!("x, y z");
+        }
+    }
+
+Artık bu makroyu çağırırken ``x``'ten sonra bir virgül atomunu da bulundurmamız gerekir:
+
+.. code-block:: rust
+
+    foo!(x, y z);       // geçerli
+
+Görüldüğü gibi burada virgül aslında kalıbın bir parçası durumundadır. Örneğin:
+
+expr Sentaktik Öğesi
+====================
+
+``expr`` sentaktik öğesi *herhangi bir ifade* ile uyuşum sağlamaktadır. Anımsanacağı gibi ifade (expression)
+*değişkenlerin, sabitlerin ve operatörlerin herhangi bir birleşminine* denilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        ($a: expr) => {
+            println!("{:?}", $a);
+        }
+    }
+
+Burada eşleştiricide bir ifade olması koşulu vardır. ``[10, 20, 30, 40, 50]`` gibi bir dizi yaratma işlemi de aslında
+ifade tanımına uymaktadır. O halde biz bu makroyu şu biçimlerde çağırabiliriz:
+
+.. code-block:: rust
+
+    let a = 10;
+
+    foo!([10, 20, 30, 40, 50]);
+    foo!(10 + 20);
+    foo!(a);
+    foo!(a + 1);
+    foo!(10);
+
+Burada ``foo!(a)`` çağrısındaki ``a`` hem ``ident`` sentaktik öğesiyle hem de ``expr`` sentaktik öğesi ile
+uyuşabilmektedir. Benzer biçimde ``foo!(10)`` çağrısındaki ``10`` da hem ``literal`` sentaktik öğesiyle hem de
+``expr`` sentaktik öğesiyle uyuşmaktadır. Rust'ta deyimlerin de aslında birer ifade belirttiğini anımsayınız. O halde
+yukarıdaki makroyu aşağıdaki gibi de çağırabiliriz:
+
+.. code-block:: rust
+
+    let a = 10;
+
+    let v = foo!(if a > 10 {100} else {200});
+
+Burada ``if a > 10 {100} else {200}`` atom ağacı aynı zamanda bir ifade de belirtmektedir.
+
+========================
+Rust'ta Makrolar (Devam)
+========================
+
+Kalıp Uyuşumu
+=============
+
+Rust'taki makrolar C'deki makrolardan farklı biçimde çalışmaktadır. Rust'taki makrolar kalıp uyuşumunu temel alır.
+Makro çağrımı sırasında parantezler içerisine yazılan atom ağacı eşleştirici ile karşılaştırılır ve uyuşuma
+bakılır. Yukarıda eşleştiricilerin eşleşlerden oluştuğunu ve aslında ``,`` atomunun da bir eşleş olduğunu
+belirtmiştik. Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        ($a: expr; $b: expr) => {
+            println!("matched");
+        };
+    }
+
+Buradaki eşleştiricide üç eşleş vardır:
+
+.. code-block:: text
+
+    $a: expr
+    ;
+    $b: expr
+
+Çağrımdaki atom ağacının bu eşleştirici ile uyuşması gerekir. Bu uyuşum için de ``;`` atomunun solunda ve sağında
+birer ifadenin bulunması gerekir. Örneğin:
+
+.. code-block:: rust
+
+    foo!(10 + 20; 30 + 40);
+
+Burada uyuşum sağlanacaktır. Tabii uyuşum sırasında atomların konumları dikkate alınmaktadır. Atomlar arasındaki
+boşluk karakterlerinin bir önemi yoktur. Örneğin aşağıdaki makro yazımı ve çağrımı geçerlidir:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        (
+            $a:
+            expr
+            ;
+            $b:
+            expr
+        ) => {
+            println!("matched");
+        };
+    }
+
+    fn main() {
+        foo!(10
+            + 20
+            ;
+            30
+            +
+            40);
+    }
+
+Makromuz şöyle olsun:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        ($a: expr;;; $b: expr) => {
+            println!("matched");
+        };
+    }
+
+Artık makroyu çağırırken iki ifade arasına üç ``;`` atomu yerleştirmek zorundayız:
+
+.. code-block:: rust
+
+    foo!(10 + 20;;; 30 + 40);
+
+Sentaktik öğe içeren eşleşlerin ``,`` atomu ile ayrılması en çok tercih edilen durumdur:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        ($a: expr, $b: expr) => {
+            println!("matched");
+        };
+    }
+
+Tabii çağrım ``,`` atomu ile yapılmak zorundadır. Bu durum fonksiyon çağrımı sentaksına benzemektedir:
+
+.. code-block:: rust
+
+    foo!(10 + 20, 30 + 40);
+
+Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! create_array {
+        ($value: expr; $size: expr) => {
+            [$value; $size]
+        }
+    }
+
+Buradaki makronun kuralı iki ifade ve bunların arasında bir tane ``;`` eşleşinden oluşmaktadır. Bu makronun
+çağrımının *dizi yaratım* sentaksına benzemesi için aradaki eşleş ``,`` yerine ``;`` biçiminde alınmıştır.
+Örneğin:
+
+.. code-block:: rust
+
+    let a = create_array!(100; 10);
+
+Burada yapılan açım sonucunda aşağıdaki eşdeğer kod elde edilecektir:
+
+.. code-block:: rust
+
+    let a = [100; 10];
+
+Tabii sentaksı biraz daha doğallaştırmak için makro çağrımında köşeli parantezleri de kullanabilirdik:
+
+.. code-block:: rust
+
+    let a = create_array![100; 10];
+
+Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! create_array {
+        ($name: ident, $value: expr; $size: expr) => {
+            let $name = [$value; $size];
+        };
+    }
+
+Burada makro bir dizi bildirimi açmaktadır. Makro kuralındaki eşleştiricinin eşleşlerine dikkat ediniz:
+
+.. code-block:: text
+
+    $name: ident
+    ,
+    $value: expr
+    ;
+    $size: expr
+
+Çağrım sırasındaki atom ağacının bu eşleştiricideki eşleşlerle eşleşmesi gerekmektedir. Örneğin:
+
+.. code-block:: rust
+
+    create_array![a, 100; 10];
+
+Burada eşleşme sağlanacaktır. Çünkü ``a`` ismi ``$name: ident`` eşleşiyle ve diğer atomlar da diğer eşleşlerle
+uyuşmaktadır. Yukarıdaki makro çağrımıyla aşağıdaki kod açılacaktır:
+
+.. code-block:: rust
+
+    let a = [100; 10];
+
+Tamamlayıcılar (Followup)
+=========================
+
+Makrolarda atomsal eşleşme yapıldığını gördük. Ancak atomsal eşleşmelerde bazı ayrıntılar da vardır. Eşleştirici
+içerisindeki eşleş eğer sentaktik öğe (fragment specifier) içeriyorsa bu eşleşten sonra başka bir eşleyişin
+gelebilmesi için bazı atomlar zorunlu tutulmuştur. Buna *The Rust Reference* dokümanlarında *tamamlayıcı (followup)*
+denilmektedir. Örneğin amacımız bir makroyu ``foo!(10 + 20 add 30 + 40)`` çağırdığımızda 30 ile 70'in toplanmasını
+sağlamak olsun. Diğer işlemleri de benzer biçimde yapacak olalım. Makroyu aşağıdaki gibi yazamayız:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        ($a: expr add $b: expr) => {
+            $a + $ b
+        };
+        ($a: expr sub $b: expr) => {
+            $a - $ b
+        };
+        ($a: expr mul $b: expr) => {
+            $a * $ b
+        };
+        ($a: expr div $b: expr) => {
+            $a / $ b
+        };
+    }
+
+Çünkü ``expr`` sentaktik öğesinin tamamlayıcısının ``;``, ``,`` gibi bir ayıraç olması gerekmektedir. Biz daha önce
+bu makroyu işlem belirten sözcüğü başa alarak ama eşleşlerin arasına ``,`` atomu getirerek oluşturmuştuk:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        (add $a: expr, $b: expr) => {
+            $a + $b
+        };
+        (sub $a: expr, $b: expr) => {
+            $a - $b
+        };
+        (div $a: expr, $b: expr) => {
+            $a / $b
+        };
+        (mul $a: expr, $b: expr) => {
+            $a * $b
+        };
+    }
+
+Burada ``expr`` sentaktik öğesine sahip eşleşten sonra artık ``,`` gibi bir ayıraç atom eşleşinin geldiğine dikkat
+ediniz. Peki neden yukarıdaki makro derleyici tarafından açılamamaktadır? Burada ``add``, ``sub``, ``mul``,
+``div`` gibi isimsel atomların ``expr`` sentaktik öğesinin bir parçası olabilmesi asıl sorunu oluşturmaktadır. Tabii
+biz eğer birinci ve üçüncü eşleşleri paranteze alırsak sorunu çözeriz:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        (($a: expr) add ($b: expr)) => {
+            $a + $ b
+        };
+        (($a: expr) sub ($b: expr)) => {
+            $a - $ b
+        };
+        (($a: expr) mul ($b: expr)) => {
+            $a * $ b
+        };
+        (($a: expr) div ($b: expr)) => {
+            $a / $ b
+        };
+    }
+
+Çünkü artık ``expr`` sentaktik öğesi parantezlerle ``add``, ``sub``, ``mul`` ve ``div`` eşleşlerinden ayrılmıştır.
+Ancak maalesef bu durumda bizim çağrı sırasında atomsal eşleşmeyi sağlayabilmemiz için ifadeleri parantezlere
+almamız gerekir. Örneğin:
+
+.. code-block:: rust
+
+    let result = foo!((10 + 20) add (30 + 40));
+
+Tamamlayıcıların neler olması gerektiği sentaktik öğeye göre değişmektedir. Örneğin ``literal`` sentaktik öğesi
+zaten tek bir sabiti belirttiği için tamamlayıcıya gereksinim duymamaktadır:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        ($a: literal add  $b: literal) => {
+            $a + $ b
+        };
+        ($a: literal sub  $b: literal) => {
+            $a - $ b
+        };
+        ($a: literal mul  $b: literal) => {
+            $a * $ b
+        };
+        ($a: literal div  $b: literal) => {
+            $a / $ b
+        };
+    }
+
+Bu makro geçerlidir. Çünkü ``literal`` sentaktik öğesi zaten tek bir sabit belirttiği için tamamlayıcıya gerek
+duymamaktadır. Tabii biz makroyu çağırırken yalnızca sabitleri kullanabiliriz:
+
+.. code-block:: rust
+
+    let result = foo!(10 add 20);
+
+Sentaktik Öğeler
+================
+
+Şimdi de eşleşlerdeki sentaktik öğeleri tek tek örneklerle açıklayalım.
+
+ident Sentaktik Öğesi
+---------------------
+
+``ident`` sentaktik öğesi bir değişken ismiyle eşleşmektedir. Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! create_struct {
+        ($name: ident) => {
+            struct $name {
+                a: i32,
+                b: i32
+            }
+        };
+    }
+
+Burada makro iki elemanlı bir yapı tanımlamaktadır. Örneğin:
+
+.. code-block:: rust
+
+    create_struct!(Sample);
+
+Bu çağrımla derleyici makroyu şöyle açacaktır:
+
+.. code-block:: rust
+
+    struct Sample {
+        a: i32,
+        b: i32
+    }
+
+``ident`` sentaktik öğesinde tamamlayıcı olarak herhangi bir atom kullanılabilir. Yani ``ident`` sentaktik
+öğesinden sonra hemen başka bir eşleş kullanılabilmektedir.
+
+literal Sentaktik Öğesi
+-----------------------
+
+``literal`` sentaktik öğesi tek bir sabit atom ile eşleşmektedir. ``literal`` sabit ifadeleriyle değil tek bir
+sabitle eşleşmektedir. Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! create_const {
+        ($name: ident, $val: literal) => {
+            const $name: i32 = $val;
+        };
+    }
+
+Bu makro ``i32`` türünden ``const`` bir değişken oluşturmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    create_const!(a, 10);
+
+Bu çağrım ile derleyici şu kodu açacaktır:
+
+.. code-block:: rust
+
+    const a: i32 = 10;
+
+``literal`` sentaktik öğesinde tamamlayıcı olarak herhangi bir atom kullanılabilir. Yani ``literal`` sentaktik
+öğesinden sonra hemen başka bir eşleş kullanılabilmektedir.
+
+===================================
+Rust'ta Makrolar (Sentaktik Öğeler)
+===================================
+
+expr Sentaktik Öğesi
+====================
+
+``expr`` sentaktik öğesi herhangi bir ifadeyle eşleşebilir. İfadenin *değişkenlerin, sabitlerin ve operatörlerin
+birleşimlerinden* oluştuğunu anımsayınız. Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        ($val: expr) => {
+            println!("matched");
+        };
+    }
+
+Burada aşağıdaki çağrılar eşleşme yapacaktır:
+
+.. code-block:: rust
+
+    let a = 100;
+
+    foo!(10);           // matched
+    foo!(10 + 20);      // matched
+    foo!(a);            // matched
+    foo!(a + 1);        // matched
+
+Deyimlerin de birer ifade olduğunu anımsayınız. O halde aşağıdaki çağrılar da eşleşme yapacaktır:
+
+.. code-block:: rust
+
+    foo!(if a > 10 {100} else {200});   // matched
+    foo!(
+        match a {
+            10 => 100,
+            100 => 1000,
+            _ => 0
+        }
+    );
+
+``expr`` sentaktik öğesinden sonra tamamlayıcı olarak şu eşleşlerden biri gelmek zorundadır:
+
+.. code-block:: text
+
+    =>
+    ,
+    ;
+
+ty Sentaktik Öğesi
+==================
+
+``ty`` sentaktik öğesi *tür (type)* anlamına gelmektedir. Yani eğer bir eşleşteki sentaktik öğe ``ty`` ise tipik
+olarak bu eşleş tür ifadesiyle uyuşum sağlamaktadır. Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        ($t: ty) => {
+            println!("matched");
+        };
+    }
+
+Biz burada makroyu şunlarla çağırabiliriz:
+
+.. code-block:: rust
+
+    foo!(i32);              // matched
+    foo!([i32; 5]);         // matched
+    foo!(Vec<i32>);         // matched
+    foo!([i32]);            // matched
+    foo!(*const i32);       // matched
+    foo!(fn (i32) ->i32);
+
+Görüldüğü gibi ``ty`` sentaktik öğesinde tür olarak kullanılabilen atom ağaçları uyuşum sağlamaktadır. Ancak tür
+bilgisinin yanı sıra ``ty`` sentaktik öğesiyle aşağıdaki atom ağaçları da uyuşum sağlamaktadır:
+
+Her ne kadar ``ty`` sentaktik öğesi aslında bir tür bilgisi ile eşleşiyorsa da Rust gramerinde ``TypePath`` ara
+sembolü ile uyuşan her atom dizilimini kabul etmektedir. ``TypePath`` grameri *normal bir değişken olarak da*
+açılabilmektedir. Bu nedenle her ne kadar anlamsız olsa da aşağıdaki çağrımlar da uyuşum sağlamaktadır:
+
+.. code-block:: rust
+
+    let a = 10;
+
+    foo!(a);        // uyuşum sağlar ama amaç dışı kullanım
+
+``ty`` sentaktik öğesi genişletici içerisinde bir tür olarak kullanılabilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! make_boxed {
+        ($t: ty) => {
+            Box<$t>
+        };
+    }
+
+Burada biz ``make_boxed`` makrosuna bir tür bilgisi veririz. O da bize onun ``Box`` haline ilişkin bir bilgisi
+verir. Örneğin:
+
+.. code-block:: rust
+
+    let b: make_boxed!(i32);
+
+Buradaki açım aşağıdakiyle eşdeğerdir:
+
+.. code-block:: rust
+
+    let b: Box<i32>;
+
+Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! create_boxed {
+        ($t: ty, $val: expr) => {
+            Box::<$t>::new($val)
+        };
+    }
+
+Buradaki makro ilgili türden ``Box`` edilmiş heap'te bir nesne yaratmaktadır. Şöyle kullanabiliriz:
+
+.. code-block:: rust
+
+    let a = create_boxed!(i32, 10);
+
+    println!("{}", *a);     // 10
+
+``ty`` sentaktik öğesine sahip eşleşten sonra tamamlayıcı olarak şu eşleşlerden biri gelmek zorundadır:
+
+.. code-block:: text
+
+    =>
+    ,
+    =
+    |
+    ;
+    :
+    >
+    >>
+    [
+    {
+
+block Sentaktik Öğesi
+=====================
+
+``block`` sentaktik öğesi blok (yani küme parantezleri içerisindeki atomlar) ile uyuşum sağlamaktadır. Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        ($b: block) => {
+            loop
+                $b
+        };
+    }
+
+Burada biz ``foo`` makrosuna bir blok veririz o da bu bloktan bir sonsuz döngü oluşturur. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let mut i = 0;
+
+        foo!({
+            println!("{}", i);
+            if i >= 10 {
+                break;
+            }
+            i += 1;
+        });
+    }
+
+Makronun açımı şöyle olacaktır:
+
+.. code-block:: rust
+
+    loop {
+        println!("{}", i);
+        if i >= 10 {
+            break;
+        }
+        i += 1;
+    }
+
+Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! create_func {
+        ($name: ident, $b: block) => {
+            fn $name()
+                $b
+        };
+    }
+
+Burada makro bizden bir isim ve bir blok istemektedir. Sonra da bir fonksiyon tanımlaması oluşturmaktadır.
+Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! create_func {
+        ($name: ident, $b: block) => {
+            fn $name()
+                $b
+        };
+    }
+
+    create_func!(bar, {println!("bar")});
+
+    fn main() {
+        create_func!(foo, {
+            println!("foo");
+        });
+
+        foo();
+        bar();
+    }
+
+``block`` sentaktik öğesine sahip eşleşten sonra herhangi bir eşleş gelebilir.
+
+stmt Sentaktik Öğesi
+====================
+
+``stmt`` sentaktik öğesine sahip bir eşleş bir deyimle uyuşum göstermektedir. Rust'ta her ne kadar temel deyimler de
+birer *ifade* belirtiyorsa da *deyim* grameri daha geniş oluşturulmuştur. Deyimlerin sentaktik açılımını
+anımsayınız:
+
+.. code-block:: text
+
+    Statement →
+      ;
+    | Item
+    | LetStatement
+    | ExpressionStatement
+    | OuterAttribute* MacroInvocationSemi
+
+``if`` gibi ``match`` gibi deyimler ``ExpressionStatement`` ara sembolünün altındadır:
+
+.. code-block:: text
+
+    ExpressionStatement →
+      ExpressionWithoutBlock ;
+    | ExpressionWithBlock ;?
+
+    ExpressionWithoutBlock →
+        OuterAttribute* ExpressionWithoutBlockNoAttrs
+
+    ExpressionWithoutBlockNoAttrs →
+        LiteralExpression
+    | PathExpression
+    | OperatorExpression
+    | GroupedExpression
+    | ArrayExpression
+    | AwaitExpression
+    | IndexExpression
+    | TupleExpression
+    | TupleIndexingExpression
+    | StructExpression
+    | CallExpression
+    | MethodCallExpression
+    | FieldExpression
+    | ClosureExpression
+    | AsyncBlockExpression
+    | ContinueExpression
+    | BreakExpression
+    | RangeExpression
+    | ReturnExpression
+    | UnderscoreExpression
+    | MacroInvocation
+
+    ExpressionWithBlock →
+        OuterAttribute* ExpressionWithBlockNoAttrs
+
+    ExpressionWithBlockNoAttrs →
+      BlockExpression
+        | ConstBlockExpression
+        | UnsafeBlockExpression
+        | LoopExpression
+        | IfExpression
+        | MatchExpression
+
+Görüldüğü gibi gramerde *deyim kavramı*, ifade kavramından daha geniş bir tanıma sahiptir. Yani bazı deyimler aynı
+zamanda ifadedir ancak bazıları aynı zamanda ifade değildir. Bu durumda bazı deyimler ``expr`` sentaktik öğesiyle de
+``stmt`` sentaktik öğesiyle de uyuşabildiği halde bazı deyimler yalnızca ``stmt`` sentaktik öğesiyle
+uyuşabilmektedir. Örneğin ``let`` deyimi bir ifade belirtmemektedir. Dolayısıyla ``let`` deyimi ``expr`` sentaktik
+öğesi ile uyuşmaz. Ancak gramere bakıldığında her ifadenin aynı zamanda bir deyim olduğu da görülmektedir. Özetle,
+her ifade bir deyimdir, ancak her deyim bir ifade değildir.
+
+Aşağıdaki makrolara dikkat ediniz:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        ($s: stmt) => {
+            println!("matched");
+        };
+    }
+
+    macro_rules! bar {
+        ($e: expr) => {
+            println!("matched");
+        };
+    }
+
+Biz burada ``foo`` makrosunu şöyle çağırabiliriz:
+
+.. code-block:: rust
+
+    foo!(let a = 10);       // matched
+
+Çünkü ``let`` bir deyim belirtmektedir. Ancak ``bar`` makrosunu aynı atom ağacıyla çağıramayız:
+
+.. code-block:: rust
+
+    bar!(let a = 10);       // error!
+
+Çünkü ``let`` deyimi bir ifade belirtmemektedir. Örneğin:
+
+.. code-block:: rust
+
+    let a = 10;
+
+    foo!(if a > 0 {100} else {200});        // matched
+    bar!(if a > 0 {100} else {200});        // matched
+
+``if`` hem bir deyim hem de bir ifadedir. Örneğin:
+
+.. code-block:: rust
+
+    foo!(10 + 20);        // matched
+    bar!(10 + 20);        // matched
+
+Gramerde her ifadenin aynı zamanda bir deyim belirttiğini de anımsayınız.
+
+Öğelerin (items) de birer deyim belirttiğini anımsayınız. Bu durumda aşağıdaki çağrı uyuşum sağlayacaktır:
+
+.. code-block:: rust
+
+    foo!(
+        fn bar() -> i32 {
+            println!("bar");
+            0
+        }
+    );          // matched
+
+Fonksiyon tanımlamaları da bir öğe belirttiği için yukarıdaki çağrım uyuşum sağlayacaktır.
+
+``stmt`` sentaktik öğesine sahip eşleşten sonra tamamlayıcı olarak şu eşleşlerden biri gelmek zorundadır:
+
+.. code-block:: text
+
+    =>
+    ,
+    ;
+
+item Sentaktik Öğesi
+====================
+
+``item`` sentaktik öğesi *öğe (item)* gramerine uygun atom ağacıyla uyuşum sağlamaktadır. *The Rust Reference*
+dokümanında ``Item`` grameri şöyle açılmıştır:
+
+.. code-block:: text
+
+    Item →
+        OuterAttribute* ( VisItem | MacroItem )
+
+    VisItem →
+        Visibility?
+        (
+            Module
+        | ExternCrate
+        | UseDeclaration
+        | Function
+        | TypeAlias
+        | Struct
+        | Enumeration
+        | Union
+        | ConstantItem
+        | StaticItem
+        | Trait
+        | Implementation
+        | ExternBlock
+        )
+
+    MacroItem →
+        MacroInvocationSemi
+        | MacroRulesDefinition
+
+Öğelerin de birer deyim belirttiğini anımsayınız. Yani öğeler hem ``item`` sentaktik öğesi ile hem de ``stmt``
+sentaktik öğesi ile uyuşum sağlamaktadır. Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        ($i: item) => {
+            $i
+        };
+    }
+
+    fn main() {
+        foo!(
+            fn bar() -> i32 {
+                println!("bar");
+                0
+            }
+        );        // matched
+
+        let result = bar();
+        println!("{}", result);
+    }
+
+Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        ($i: item) => {
+            pub $i
+        };
+    }
+
+    foo!(
+        struct Sample {
+            a: i32,
+            b: i32
+        }
+    );
+
+    fn main() {
+        let s = Sample {a: 10, b: 20};
+
+        println!("{}, {}", s.a, s.b);
+    }
+
+``item`` sentaktik öğesine sahip eşleşten sonra herhangi bir eşleş gelebilir.
+
+===========================================
+Rust'ta Makrolar (Sentaktik Öğeler - Devam)
+===========================================
+
+tt Sentaktik Öğesi
+==================
+
+``tt`` sentaktik öğesi *herhangi bir atom ağacı (yani atomsal dizilim)* ile uyuşum sağlamaktadır. Ancak ``tt``
+sentaktik öğesinde atom ağacının tek bir kökü olması gerekir. Örneğin:
+
+.. code-block:: rust
+
+    10 + 20
+
+Buradaki bir atom dizilimi vardır. Ancak ağacın tek bir kökü yoktur. Halbuki örneğin:
+
+.. code-block:: rust
+
+    (10 + 20)
+
+Artık burada ağacın tek bir kökü vardır. İşte ``tt`` sentaktik öğesi tek köklü atom dizilimi ile uyuşmaktadır.
+Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        ($t: tt) => {
+            println!("matched");
+        };
+    }
+
+    fn main() {
+        foo!((10 + 20));        // matched
+        foo!(10 + 20);          // error!
+    }
+
+``tt`` sentaktik öğesindeki atom diziliminin tek bir kökünün olmasının zorunlu olduğunu belirtmiştik. Peki tek kök
+demekle neyi kastediyoruz? Aşağıdaki ifadeye dikkat ediniz:
+
+.. code-block:: rust
+
+    10 + 20
+
+Burada aslında üç ayrı atom vardır. Siz bunu dışarıdaki üç ayrı kutuya benzetebilirsiniz. Halbuki örneğin:
+
+.. code-block:: rust
+
+    (10 + 20)
+
+Bunu daha büyük bir kutunun içerisindeki üç ayrı kutuya benzetebilirsiniz. Dışarıdan bakıldığında ilk ifadede üç
+kutu vardır, ancak ikinci ifadede tek kutu vardır. Örneğin:
+
+.. code-block:: rust
+
+    {
+        let x = 10;
+
+        x + 20
+    }
+
+Bu atom diziliminde de dışarıdan bakıldığında aslında tek bir kutu varmış gibidir. Diğer atomlar o kutunun
+içerisindedir. Birden fazla atomu bloklayarak tek köklü bir atom ağacı haline getirebildiğimizi görüyordunuz.
+Örneğin:
+
+.. code-block:: rust
+
+    fn test() {
+        //..
+    }
+
+Bu tek köklü bir atom ağacı değildir. Çünkü burada ``fn`` atomu ``test`` atomu ``()`` atomları ``{ }`` atomları
+dışarıda ayrı ayrı bulunmaktadır. Ancak bu fonksiyonu bloklayarak ağacın tek kök olmasını sağlayabiliriz:
+
+.. code-block:: rust
+
+    {
+        fn test() {
+            //..
+        }
+    }
+
+Tabii bu sentaksın geçerli olması için bu atom ağacının bir fonksiyon içerisinde bulunması gerekir.
+
+Özetle ``tt`` sentaktik öğesi ile eşleşim olması için atom grubunun şu biçimlerde olması gerekmektedir:
+
+1) Herhangi bir tek atom. Örneğin bir değişken, sabit, operatör, anahtar sözcük vs.
+2) Ayraçlarla sarılmış bir grup atom. Yani ``(...)``, ``[...]`` veya ``{...}`` ile sarmalanmış atomlar.
+
+``tt`` sentaktik öğesi için parantezlere alınmış anlamsız atom dizilimleri kullanılabilir. Bu durumda uyuşum
+sağlanır. Yani atom diziliminin geçerli olması gerekmemektedir. Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        ($t: tt) => {
+            println!("matched");
+        };
+    }
+
+    fn main() {
+        foo!((+*/-));           // matched
+    }
+
+Rust'ın makroları sentaks analizinden daha önce devreye sokulmaktadır. Tabii açım yapılan kodun makronun çağrıldığı
+yere göre geçerli olması gerekir. Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        ($t: tt) => {
+            $t
+        };
+    }
+
+    fn main() {
+        foo!((+*/-));
+    }
+
+Burada açım yapıldığında geçersiz bir kod oluşacaktır:
+
+.. code-block:: rust
+
+    fn main() {
+        (+*/-)
+    }
+
+``tt`` sentaktik öğesine sahip eşleşten sonra herhangi bir eşleş gelebilir.
+
+lifetime Sentaktik Öğesi
+========================
+
+``lifetime`` sentaktik öğesi ``'a`` gibi ``'static`` gibi ömür belirten ifadelerle eşleşmektedir. Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        ($name: ident, $l: lifetime) => {
+            fn $name() -> &$l str {
+                "ankara"
+            }
+        };
+    }
+
+Buradaki makro kuralına dikkat ediniz. Bu makro kuralı bir fonksiyon tanımı oluşturmaktadır. Fonksiyonun ismi
+makronun birinci parametresinden alınmıştır, geri dönüş değerindeki ömür ifadesi ise ikinci parametresinden
+alınmıştır. Makroyu şöyle kullanabiliriz:
+
+.. code-block:: rust
+
+    foo!(test, 'static);
+
+Burada makro aşağıdaki gibi bir fonksiyon açacaktır:
+
+.. code-block:: rust
+
+    fn test() -> &'static str {
+        "ankara"
+    }
+
+``test`` fonksiyonunu şöyle çağırabiliriz:
+
+.. code-block:: rust
+
+    fn main() {
+        let s = test();
+
+        println!("{}", s);
+    }
+
+``lifetime`` sentaktik öğesine sahip eşleşten sonra herhangi bir eşleş gelebilir.
+
+path Sentaktik Öğesi
+====================
+
+``path`` sentaktik öğesi *yol ifadeleriyle* uyuşum sağlamaktadır. Biz yol ifadelerini modüller kısmında
+açıklamıştık. Anımsanacağınız gibi yol ifadeleri *başka bir modüldeki bir öğeye referans eden ifadelere*
+denilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    use std::collections::HashMap;
+
+Buradaki ``std::collections::HashMap`` ifadesi bir yol ifadesidir. Tek bir ismin de bir yol ifadesi belirttiğini
+anımsayınız. Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        ($p: path) => {
+            println!("matched")
+        };
+    }
+
+    fn main() {
+        foo!(std::collections::HashMap);        // matched
+        foo!(xxx);                              // matched
+    }
+
+``path`` sentaktik öğesine sahip eşleşten sonra tamamlayıcı olarak aşağıdaki eşleşlerden birinin gelmesi gerekir:
+
+.. code-block:: text
+
+    =>
+    ,
+    =
+    |
+    ;
+    :
+    >
+    >>
+    [
+    {
+
+Bu tamamlayıcı eşleşler ``ty`` sentaktik öğesindekilerle aynıdır.
+
+pat ve pat_param Sentaktik Öğeleri
+==================================
+
+``pat`` ve ``pat_param`` sentaktik öğeleri ``match`` deyiminde gördüğümüz kalıp belirten ifadelerle uyuşum
+sağlamaktadır. ``pat`` ile ``pat_param`` arasındaki tek fark ``pat_param`` sentaktik öğesinin ``|`` ile veya
+kalıbını içermemesidir. Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        ($p: pat) => {
+            println!("matched")
+        };
+    }
+
+    fn main() {
+        foo!(10);               // matched
+        foo!(x);                // matched
+        foo!(10 | 20 | 30);     // matched
+        foo!(1..20);            // matched
+    }
+
+``pat`` sentaktik öğesine sahip eşleşten sonra tamamlayıcı olarak aşağıdaki eşleşlerden birinin gelmesi gerekir:
+
+.. code-block:: text
+
+    =>
+    ,
+    =
+    if
+    in
+
+``pat_param`` sentaktik öğesine sahip eşleşten sonra ise tamamlayıcı olarak aşağıdaki eşleşlerden birinin gelmesi
+gerekir:
+
+.. code-block:: text
+
+    =>
+    ,
+    =
+    |
+    if
+    in
+
+``pat_param`` sentaktik öğesi ``|`` ile veya kalıbına uyuşum sağlamadığı için tamamlayıcı kümesinde ``|`` atomunun
+da yer aldığına dikkat ediniz.
+
+vis Sentaktik Öğesi
+===================
+
+``vis`` sentaktik öğesi ``pub`` gibi ``pub(crate)`` gibi görünürlük belirten belirleyicilerle uyuşum sağlamaktadır.
+Görünürlük belirten belirleyicileri biz modüller konusunda ele almıştık. Bunların listesini anımsayınız.
+
+.. code-block:: text
+
+    pub
+    pub(crate)
+    pub(super)
+    pub(self)
+    pub(in <path>)
+
+Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        ($v: vis, $name: ident) => {
+            $v struct  $name {
+                $v a: i32,
+                $v b: i32
+            }
+        };
+    }
+
+    mod x {
+        foo!(pub, Sample);
+    }
+
+    fn main() {
+        let s = x::Sample {a: 10, b: 20};
+
+        println!("{}, {}", s.a, s.b);
+    }
+
+Buradaki ``foo`` makrosu belli bir görünürlüğe ve isme sahip iki alanlı bir yapı tanımlaması açmaktadır.
+
+``vis`` sentaktik öğesine sahip eşleşten sonra ise tamamlayıcı olarak aşağıdaki eşleşlerden birinin gelmesi
+gerekir:
+
+.. code-block:: text
+
+    ,
+    ;
+    Bir tür başlatabilen herhangi bir atom
+    değişken ismi
+    yol ifadesi
+
+meta Sentaktik Öğesi
+====================
+
+``meta`` sentaktik öğesi öznitelik olarak köşeli parantezlerin içerisine yerleştirilebilen atom dizilimleriyle
+uyuşmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        ($m: meta) => {
+            println!("matched")
+        }
+    }
+
+    fn main() {
+        foo!(derive(Clone, Copy));      // matched
+        foo!(derive(Debug));            // matched
+        foo!(repr(u8));                 // matched
+    }
+
+Burada ``foo`` makrosu çağrılırken ``#[...]`` içerisine yazılabilecek her şeyin uyuşum sağladığına dikkat ediniz.
+Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        ($t: item, $m: meta) => {
+            #[$m]
+            $t
+        }
+    }
+
+    foo!(
+        struct Sample {
+            a: i32,
+            b: i32,
+        }, derive(Clone, Copy)
+    );
+
+    fn main() {
+        let s = Sample {a: 10, b: 30};
+        let k = s;
+
+        println!("{}, {}", s.a, s.b);
+    }
+
+Burada makro bir yapının başına ``#[derive(Clone, Copy)]`` özniteliğini iliştirmektedir. ``meta`` sentaktik öğesine
+sahip eşleşten sonra herhangi bir eşleş gelebilir.
+
+Rust Makrolarının C Makrolarından Farkı
+=======================================
+
+Rust'taki makrolarda çağrılma ifadesindeki atomlar bir ağaç haline getirildikten sonra makro açımı yapılmaktadır.
+Oysa C ve C++'ta önişlemci (preprocessor) ilk aşamada devreye girmektedir. Aşağıdaki C makrosuna dikkat ediniz:
+
+.. code-block:: c
+
+    #define square(a)      ((a) * (a))
+
+Biz C'de bu tür makrolarda makro parametresini paranteze alıp makroyu da en dıştan paranteze alırız. Çünkü C'de
+makrolar birer fonksiyon gibi davranmalıdır. Aşağıdaki hatalı yazıma dikkat ediniz:
+
+.. code-block:: c
+
+    #define square(a)      a * a
+
+Bu makro aşağıdaki gibi çağrılırsa fonksiyon etkisi oluşturmaz:
+
+.. code-block:: c
+
+    result = square(1 + 2);
+
+Ancak Rust'ta makrolar yukarıda da belirttiğimiz gibi atomlara ayırma aşamasından sonra makro argümanları olan
+atomlar birer ağaç haline getirildikten sonra açılmaktadır. Dolayısıyla Rust makrolarında bizim C'deki gibi bir
+önlem almamız gerekmez.
+
+.. image:: _static/makro-derleme-asamalari.png
+   :alt: Derleme aşamaları ve makro genişlemesi
+   :align: center
+
+Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! square {
+        ($val: expr) => {
+            $val * $val
+        }
+    }
+
+    fn main() {
+        let result = square!(1 + 2);
+
+        println!("{}", result);         // 9
+    }
+
+Makrolarda Yineleme
+===================
+
+Şimdi de makrolarda *yineleme (repetition)* özelliği üzerinde duralım. ``vec`` makrosunu anımsayınız. Bu makro bir
+vektör yaratıp verdiğimiz değerleri o vektöre yerleştirip bize o vektörü veriyordu. Örneğin:
+
+.. code-block:: rust
+
+    let v = vec![10, 20, 30, 40, 50];
+
+    println!("{:?}", v);
+
+Peki biz bu ``vec`` makrosunu nasıl yazabiliriz. İçi dolu bir vektör oluşturabilmek için önce ``Vec::new`` ilişkili
+fonksiyonu ile vektörün yaratılması sonra da ``push`` metotlarıyla elemanların eklenmesi gerekir. Burada sorun
+makronun değişken sayıda argümanla çağrılabilirliğini sağlamaktadır. Eğer bunu yapamazsak biz yalnızca belli sayıda
+argüman alan makroları oluşturabiliriz. Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! myvec {
+        ($a: expr, $b: expr, $c: expr) => {
+            {
+                let mut v = Vec::new();
+
+                v.push($a);
+                v.push($b);
+                v.push($c);
+                v
+            }
+        };
+    }
+
+Burada makro üç parametreye sahiptir. Dolayısıyla biz ``myvec`` makromuzla üç değere sahip bir vektör
+oluşturabiliriz:
+
+.. code-block:: rust
+
+    fn main() {
+        let v = myvec![10, 20, 30];
+
+        println!("{:?}", v);        // [10, 20, 30]
+    }
+
+Makronun yazımına ayrıca dikkat ediniz. Kuralın genişleticisi içerisinde bir blok ifadesi kullanılmıştır. Çünkü bir
+bloğun sonucu bir değişkene atanabilmektedir. Eğer bu blok ifadesi olmasaydı atama işlemi error ile sonuçlanırdı.
+
+===========================
+Rust'ta Makrolar (Yineleme)
+===========================
+
+Makrolarda Yineleme (Repetition)
+================================
+
+Yukarıdaki makronun istenildiği kadar argümanla çağrılmasını sağlayabilmek için makroya *yineleme (repetition)*
+özelliğinin kazandırılması gerekir. Yineleme düzenli ifadelerde kullanılan ``*``, ``+`` ve ``?`` yineleme
+operatörleriyle oluşturulmaktadır. Yineleme işlemi eşleştirici ``$``'lı paranteze alınarak oluşturulmaktadır.
+Eşleştiriciden sonra fakat yineleme operatöründen önce bir ayrıcı atom bulunabilir. *The Rust Reference*
+dokümanlarında yinelemeli makronun grameri şöyle verilmektedir:
+
+.. code-block:: text
+
+    MacroRule →
+       MacroMatcher => MacroTranscriber
+
+    MacroMatcher →
+      ( MacroMatch* )
+    | [ MacroMatch* ]
+    | { MacroMatch* }
+
+    MacroMatch →
+      Tokenexcept $ and delimiters
+    | MacroMatcher
+    | $ ( IDENTIFIER_OR_KEYWORDexcept crate | RAW_IDENTIFIER ) : MacroFragSpec
+    | $ ( MacroMatch+ ) MacroRepSep? MacroRepOp
+
+(Yukarıdaki BNF gramerinde ``(IDENTIFIER_OR_KEYWORDexcept crate | RAW_IDENTIFIER )`` kısmındaki parantezler parantez
+atomlarını değil BNF'nin ``|`` operatörü için gereken gruplama parantezini belirtmektedir. Aslında BNF notasyonunda
+sentaktik gruplama için küme parantezleri ve köşeli parantezler de kullanılabilmektedir. Ancak *The Rust Reference*
+dokümanı normal parantezi tercih etmiştir. Fakat yukarıdan da göreceğiniz gibi bu yanlış anlaşılmaya açıktır.
+Orijinal dokümanlarda *son semboller (terminal symbols)* beyaz zemin içerisinde belirtilmiştir. Ancak text
+editörlerde bu olanak yoktur.)
+
+Anımsanacağı gibi ``MacroRule`` eşleştiriciden (``MacroMatcher``), ``=>`` atomundan ve genişleticiden
+(``MacroTranscriber``) oluşmaktadır. Eşleştirici normal parantezler, köşeli parantezler ya da küme parantezleri
+içerisinde sıfır tane ya da daha fazla eşleşten (``MacroMatch``) oluşmaktadır. İşte anımsanacağı gibi eşleşler eğer
+makro parametresi içeriyorsa ``$``'lı paranteze alınıyordu. Gramerdeki ``MacroRepSep`` isteğe bağlı olarak
+kullanılan ayırıcı atomu ve ``MacroRepOp`` ise ``*``, ``+`` ve ``?`` karakterlerinden yalnızca birini
+belirtmektedir. Ayırıcı atom için genellikle ``,`` kullanılmaktadır. Örneğin kural şöyle olsun:
+
+.. code-block:: rust
+
+    ($($val:expr),* ) => {
+        //...
+    }
+
+Yinelemeli Eşleştirici
+----------------------
+
+Buradaki en dıştaki parantezler eşleştiricinin parantezidir. Anımsayacağınız gibi buradaki parantezler normal
+parantezler olabileceği gibi köşeli parantezler ya da küme parantezleri de olabilmektedir. Gramerden görüldüğü gibi
+yineleme oluşturabilmek için bu en dıştaki parantezlerin içerisinde ``$``'lı bir normal parantezin bulunuyor olması
+gerekir. Yani yinelemeli eşleştirici tipik olarak şu biçimlerde oluşturulmaktadır:
+
+.. code-block:: text
+
+    ($(...),*)
+    [$(...),*]
+    {$(...),*}
+
+Buradaki ``,`` ve ``*`` yerine başka bir ayırıcı ve yineleme operatörü bulunabilir. İç parantezin içerisinde tipik
+olarak makro parametreleri bulunmaktadır. Bu durumda tipik bir yinelemeli eşleştirici şu sentaksa sahip olmaktadır:
+
+.. code-block:: rust
+
+    ($($val:expr),* ) => {
+        //...
+    }
+
+Peki yukarıdaki yinelemeli eşleştirici ne anlama gelmektedir? Burada aslında ``$val: expr`` eşleşi 0 kez ya da daha
+fazla yinelenebilmektedir. ``$val: expr`` eşleşinden sonra ``,`` ayırıcı atomu bulunabilir de bulunmayabilir de.
+Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! foo {
+        ($($val: expr),*)  => {
+            //...
+        };
+    }
+
+Burada biz ``foo`` makrosunu sıfır tane ifadeyle ya da daha fazla ifadeyle çağırabiliriz. İfadeler arasında ``,``
+atomunun bulunması gerekir. Örneğin:
+
+.. code-block:: rust
+
+    foo!();                         // geçerli
+    foo!(10);                       // geçerli
+    foo!(10, 20);                   // geçerli
+    foo!(10, 20);                   // geçerli
+
+Ancak argüman listesinin sonunda ayırıcı atom (örneğimizde ``,``) bulundurulamaz. Örneğin:
+
+.. code-block:: rust
+
+    foo!(10, 20, );                 // error!
+
+Genişleticide Yineleme
+----------------------
+
+Peki genişletici içerisinde eşleştiricideki yineleyen eşleşleri nasıl elde edebiliriz? İşte bunun için aşağıdaki
+sentaks kullanılmaktadır:
+
+.. code-block:: rust
+
+    $(
+        //...
+    )*
+
+Burada parantezlerin sonunda ``+`` yineleme operatörü de bulunabilmektedir:
+
+.. code-block:: rust
+
+    $(
+        //...
+    )+
+
+Bu sentaks *yinelenen her bir eşleş için parantez içerisindeki kodun yeniden açılacağını* belirtmektedir. Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! myvec {
+        ($($val: expr),*)  => {
+            {
+                let mut v = Vec::new();
+
+                $(
+                    v.push($val);
+                )*
+
+                v
+            }
+        };
+    }
+
+Burada makronun genişleticisindeki yinelenme sentaksına dikkat ediniz:
+
+.. code-block:: rust
+
+    $(
+        v.push($val);
+    )*
+
+Bu sentaks makroya argüman olarak girilen her ifade için vektöre ``push`` yapılacağını belirtmektedir. Örneğin:
+
+.. code-block:: rust
+
+    let v = myvec!(10, 20, 30, 40, 50);
+
+Burada aslında makro açımı sonrasında şöyle bir kod elde edilmektedir:
+
+.. code-block:: rust
+
+    let v = {
+        let mut v = Vec::new();
+
+        v.push(10);
+        v.push(20);
+        v.push(30);
+        v.push(40);
+        v.push(50);
+
+        v
+    };
+
+Ayıraç Atomlar
+--------------
+
+Eşleştiricideki ayıraç atom ``,`` olmak zorunda değildir. Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! calc_total {
+        ($($val: expr);*) => {
+            {
+                let mut total = 0;
+
+                $(
+                    total += $val;
+                )*
+
+                total
+            }
+        };
+    }
+
+Burada makro argümanlarının toplamı geri döndürülmüştür. Ancak ``,`` yerine ``;`` ayıraç olarak kullanılmıştır.
+Çağırma şöyle yapılabilir:
+
+.. code-block:: rust
+
+    fn main() {
+        let result = calc_total!(1; 2; 3; 4; 5);
+
+        println!("{}", result);     // 15
+    }
+
+Peki biz ayıraç olarak herhangi bir atom kullanabilir miyiz? Evet ancak *tamamlayıcı (followup)* kuralına uymak
+koşuluyla. Örneğin yukarıdaki makroda ``expr`` sentaktik öğeleri yan yana gelmektedir. O halde yukarıdaki örnekte
+ayıracın ``expr`` sentaktik öğesinden sonra kullanılabilecek tamamlayıcı olması gerekir. ``expr`` sentaktik
+öğesinden sonra kullanılabilecek tamamlayıcıların listesini anımsayınız:
+
+.. code-block:: text
+
+    =>
+    ,
+    ;
+
+Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! calc_total {
+        ($($val: expr)=>*) => {
+            {
+                let mut total = 0;
+
+                $(
+                    total += $val;
+                )*
+
+                total
+            }
+        };
+    }
+
+    fn main() {
+        let result = calc_total!(1 => 2 => 3 => 4 => 5);
+
+        println!("{}", result);     // 15
+    }
+
+==================================================
+Rust'ta Makrolar (Yineleme ve Prosedürel Makrolar)
+==================================================
+
+Sonda İsteğe Bağlı Virgül
+=========================
+
+``vec`` gibi bazı makrolar çağrılırken sonunda isteğe bağlı olarak virgül bulundurulabiliyordu. Örneğin:
+
+.. code-block:: rust
+
+    let v = vec![1, 2, 3, 4, 5, ];         // geçerli
+
+Bizim yazdığımız ``myvec`` şöyleydi:
+
+.. code-block:: rust
+
+    macro_rules! myvec {
+        ($($val: expr),*)  => {
+            {
+                let mut v = Vec::new();
+
+                $(
+                    v.push($val);
+                )*
+
+                v
+            }
+        };
+    }
+
+Buradaki yineleme *ifadeler arasında virgül olabilir* anlamına gelmektedir. Burada ``myvec`` çağrılırken sonuna
+ekstra bir virgül getirilemez:
+
+.. code-block:: rust
+
+    let v = myvec![1, 2, 3, 4, 5, ];       // error!
+
+İşte bunu sağlayabilmek için ayrıca isteğe bağlı ``$(,)?`` biçiminde bir virgül kalıbının da eklenmesi gerekir:
+
+.. code-block:: rust
+
+    macro_rules! myvec {
+        ($($val: expr),*, $(,)?)  => {
+            {
+                let mut v = Vec::new();
+
+                $(
+                    v.push($val);
+                )*
+
+                v
+            }
+        };
+    }
+
+Artık makromuzu sonunda virgül olacak biçimde çağırabiliriz:
+
+.. code-block:: rust
+
+    let v = myvec![1, 2, 3, 4, 5, ];       // geçerli
+
+hash_map Makrosu
+================
+
+Şimdi de ``hash_map`` makrosunu yazmaya çalışalım. Anımsayacağınız gibi ``hash_map`` makrosu henüz kararlı sürüme
+aktarılmamıştı. Makroyu şöyle yazabiliriz:
+
+.. code-block:: rust
+
+    use std::collections::HashMap;
+
+    macro_rules! my_hash_map {
+        ($($key: expr => $value: expr),*)  => {
+            {
+                let mut hm = HashMap::new();
+
+                $(
+                    hm.insert($key, $value);
+                )*
+
+                hm
+            }
+        };
+    }
+
+Burada kuraldaki eşleştiriciye dikkat ediniz:
+
+.. code-block:: rust
+
+    ($($key: expr => $value: expr),*)
+
+En dıştaki parantezler eşleştirici parantezleridir. Anımsayacağınız gibi bu parantezler aslında köşeli parantez
+biçiminde ya da küme parantezi biçiminde de olabilir. Yineleme için ``$()`` parantez kalıbının kullanıldığını
+anımsayınız. Burada yinelenen öğeler şunlardır:
+
+.. code-block:: rust
+
+    $($key: expr => $value: expr),*
+
+Anahtarla değeri ayırmak için ``=>`` eşleşi kullanılmıştır. Yine bunların arasına virgül atomu getirilebilmektedir.
+Örnek kullanım şöyle olabilir:
+
+.. code-block:: rust
+
+    fn main() {
+        let hm = my_hash_map! {
+            10 => String::from("Ali"),
+            20 => String::from("Veli"),
+            30 => String::from("Selami")
+        };
+
+        println!("{:?}", hm);
+    }
+
+Tabii burada biz makroyu küme parantezleriyle çağırmak zorunda değiliz. Normal parantezlerle de köşeli
+parantezlerle de çağırabiliriz. Çağrım sırasında hangi parantezlerin daha uygun olacağı makroya bağlı olarak
+değişebilmektedir. Birden fazla eşleş bulunduğu durumda küme parantezleri daha okunabilir bir durum
+oluşturabilmektedir.
+
+.. code-block:: rust
+
+    use std::collections::HashMap;
+
+    macro_rules! my_hash_map {
+        ($($key: expr => $value: expr),*)  => {
+            {
+                let mut hm = HashMap::new();
+
+                $(
+                    hm.insert($key, $value);
+                )*
+
+                hm
+            }
+        };
+    }
+
+    fn main() {
+        let hm = my_hash_map! {
+            10 => String::from("Ali"),
+            20 => String::from("Veli"),
+            30 => String::from("Selami")
+        };
+
+        println!("{:?}", hm);
+    }
+
+Özyinelemeli Makrolar
+=====================
+
+Bildirimsel makrolar özyinelemeli biçimde oluşturulabilmektedir. Bu sayede Rust'ta meta programlama
+yapılabilmektedir. Makrolardaki özyinelemenin algısal karmaşıklığı fazla olduğu için bir örnek vermekle
+yetineceğiz. Aşağıdaki ``find_min`` makrosuna dikkat ediniz:
+
+.. code-block:: rust
+
+    macro_rules! find_min {
+        ($x:expr) => {
+            $x
+        };
+        ($x:expr, $($rest:expr),+) => {
+            {
+                let rest_min = find_min!($($rest),+);
+                if $x < rest_min { $x } else { rest_min }
+            }
+        };
+    }
+
+Bu makroda iki kural vardır. Birinci kuraldaki eşleştiricinin tek bir eşleşi vardır. İkinci kuraldaki eşleştirici
+yineleme içermektedir. Yineleme operatörünün ``+`` olduğuna dikkat ediniz. Bu durumda ikinci kuralın eşleştiricisi
+en az aralarında virgül olan iki argümanla çağrıldığında uyuşum sağlanacaktır. Biz bu makroyu aşağıdaki gibi tek
+argümanla çağırmış olalım:
+
+.. code-block:: rust
+
+    result = find_min!(10);
+
+Burada birinci eşleştirici uyuşum sağlayacağı için 10 değeri elde edilecektir. Şimdi makroyu iki argümanla
+çağıralım:
+
+.. code-block:: rust
+
+    result = find_min!(10, 20);
+
+Burada ikinci eşleştirici uyuşum sağlayacaktır ve genişletici açılacaktır:
+
+.. code-block:: rust
+
+    {
+        let rest_min = find_min!($( $rest),+ );
+        if $x < rest_min { $x } else { rest_min }
+    }
+
+Burada yeniden ``find_min`` makrosunun çağrıldığını görüyorsunuz. Ancak artık ``find_min`` 20 ile çağrılmış gibi
+etki gösterecektir. Yani bu çağrıdan 20 elde edilecektir. İşte bu 20 değeri ilk argüman olan 10 ile
+karşılaştırılmış ve hangisi küçükse o değer elde edilmiştir. Dolayısıyla burada 10 değeri elde edilecektir. Şimdi
+makroyu üç argümanla çağıralım:
+
+.. code-block:: rust
+
+    result = find_min!(10, 20, 30);
+
+Burada yine ikinci eşleştirici uyuşum sağlayacaktır. Ancak genişleticideki çağrı bu kez ``find_min!(20, 30)``
+biçiminde olacaktır. Bu çağrı da ikinci eşleştirici ile uyuşacaktır. Yeniden aynı genişletici açılınca oradan 30
+elde edilecektir. 20 ile 30 değerlerinin küçüğü 20 olduğu için önce 20 elde edilecek sonra bu 20 değeri 10 ile
+karşılaştırılarak nihai olarak 10 değeri elde edilecektir. Yani buradaki açımlar şöyle yürütülmektedir:
+
+.. image:: _static/find-min-acilimi.png
+   :alt: find_min!(10, 20, 30) çağrısının iç içe açılımı
+   :align: center
+
+``find_min!(10, 20, 30)`` çağrısının kod açımını şöyle de ifade edebiliriz:
+
+.. code-block:: rust
+
+    {
+        let rest_min = {
+            let rest_min = {
+                30
+            };
+            if 20 < rest_min { 20 } else { rest_min }
+        };
+        if 10 < rest_min { 10 } else { rest_min }
+    }
+
+İç İçe Yineleme
+===============
+
+Yineleme iç içe de olabilir. Örneğin:
+
+.. code-block:: rust
+
+    macro_rules! nested_vec {
+        ($([$($elem:expr),*]),* $(,)?) => {
+            vec![
+                $(
+                    vec![$( $elem ),*]
+                ),*
+            ]
+        };
+    }
+
+Buradaki makronun eşleştiricisine dikkat ediniz:
+
+.. code-block:: rust
+
+    ($([$( $elem:expr ),* ]),* $(,)?)
+
+En dıştaki parantezler eşleştiricinin parantezleridir. Yinelenen eşleşlere dikkat ediniz:
+
+.. code-block:: rust
+
+    $([$( $elem:expr ),* ]),*
+
+Burada köşeli parantezler eşleş görevindedir ve köşeli parantez içerisinde yine yineleme kalıbı bulunmaktadır. Yani
+buradaki eşleştirici virgüllerle ayrılmış köşeli parantezlerden, köşeli parantezler de virgüllerle ayrılmış
+ifadelerden oluşmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    let mut nv = nested_vec![
+        [10, 20, 30, 50],
+        [40, 50],
+        [70, 80, 90, 100]
+    ];
+
+Buradaki ``nv`` değişkeninin ``Vec<Vec<i32>>`` türünden olduğuna dikkat ediniz. Biz dıştaki vektörü dolaşırsak
+vektörler elde ederiz. Örneğin:
+
+.. code-block:: rust
+
+    for v in nv {
+        for x in v {
+            print!("{} ", x);
+        }
+        println!();
+    }
+
+.. code-block:: rust
+
+    macro_rules! nested_vec {
+        ($([$($elem:expr),*]),* $(,)?) => {
+            vec![
+                $(
+                    vec![$( $elem ),*]
+                ),*
+            ]
+        };
+    }
+
+    fn main() {
+        let mut nv = nested_vec![
+            [10, 20, 30, 50],
+            [40, 50],
+            [70, 80, 90, 100]
+        ];
+
+        for v in nv {
+            for x in v {
+                print!("{} ", x);
+            }
+            println!();
+        }
+    }
+
+Makroların Dışa Aktarılması
+===========================
+
+Bildirimsel makrolar kütüphanelere yerleştirilip başka crate'lerden kullanılabilir. Eğer crate ismi ile
+niteliklendirme yapmadan makroların kullanılması isteniyorsa makro bildiriminin önüne ``#[macro_export]``
+özniteliğinin getirilmesi gerekir.
+
+.. code-block:: rust
+
+    #[macro_export]
+    macro_rules! foo {
+        ($a: expr) => {
+            println!("{:?}", $a);
+        }
+    }
+
+Prosedürel Makrolar
+===================
+
+Biz Rust'taki makroları iki gruba ayırmıştık: Bildirimsel makrolar (declarative macros) ve prosedürel makrolar
+(Procedural macros). Bildirimsel makrolara İngilizce *macro by example* da deniyordu. Bildirimsel makroları gördük.
+Şimdi de prosedürel makrolar üzerinde duracağız.
+
+Prosedürel Makro Türleri
+------------------------
+
+Prosedürel makrolar isminden de anlaşıldığı gibi bir fonksiyon biçiminde yazılmaktadır. Bildirimsel makrolara göre
+daha esnek kullanımlar sunmaktadır. Prosedürel makrolar da kendi aralarında üç gruba ayrılmaktadır:
+
+1) ``#[proc_macro]`` özniteliği ile oluşturulanlar.
+2) ``#[proc_macro_derive(isim)]`` özniteliği ile oluşturulanlar. Bunlara türetme makroları da denilmektedir.
+3) ``#[proc_macro_attribute]`` özniteliğiyle oluşturulanlar. Bunlara öznitelik makroları da denilmektedir.
+
+Birinci gruba İngilizce *function like macros*, ikinci gruba *derive macros* ve üçüncü gruba da *attribute macros*
+da denilmektedir. Bunlardan en fazla kullanılan prosedürel makrolar ``#[proc_macro]`` özniteliği ile oluşturulan
+makrolardır. Bunların kullanımları (ama semantikleri değil) birbirine oldukça benzerdir. Biz bu makroları
+sırasıyla göreceğiz.
+
+Prosedürel Makro Crate'inin Oluşturulması
+-----------------------------------------
+
+Prosedürel makrolar ayrı bir crate içerisinde bulunmak zorundadır. Bunlar adeta kütüphane oluşturur gibi
+oluşturulmaktadır. Prosedürel makrolar *library crate* içerisinde bulunurlar ve bu crate'in en dışında
+tanımlanmak zorundadırlar. (Yani bunları kütüphane crate'inin içerisindeki başka bir modülde tanımlayamayız.
+crate'in ana modülünde yani en dışarıda tanımlamak zorundayız.)
+
+Prosedürel makro için kütüphane crate'ini şöyle oluşturabiliriz:
+
+.. code-block:: text
+
+    cargo new procmacro --lib
+
+RustRover IDE'si ile de kütüphane crate'inin görsel biçimde oluşturulabildiğini anımsayınız.
+
+Kütüphane crate'i yaratıldıktan sonra `Cargo.toml` dosyasının açılıp ``[lib]`` bölümünde ``proc-macro = true``
+direktifinin yerleştirilmesi gerekmektedir:
+
+.. code-block:: toml
+
+    [lib]
+    proc-macro = true
+
+Kütüphane crate'imizin `Cargo.toml` dosyası şöyledir:
+
+.. code-block:: toml
+
+    [package]
+    name = "procmacro"
+    version = "0.1.0"
+    edition = "2024"
+
+    [dependencies]
+
+    [lib]
+    proc-macro = true
+
+Minimal bir makro crate'in `lib.rs` dosyası içerisinde aşağıdaki gibi tanımlanabilir:
+
+.. code-block:: rust
+
+    use proc_macro::TokenStream;
+
+    #[proc_macro]
+    pub fn my_macro(input: TokenStream) -> TokenStream {
+        input
+    }
+
+Buradaki ``my_macro`` isimli makronun bir fonksiyon gibi tanımlandığına dikkat ediniz. Ancak fonksiyonun başında
+``#[proc_macro]`` özniteliği bulunmaktadır. Bu özniteliği kullanabilmemiz için `Cargo.toml` dosyasında
+``proc-macro = true`` direktifinin bulunuyor olması gerekir. Aksi takdirde bu öznitelik derleyici tarafından
+tanınmayacaktır. ``#[proc_macro]`` özniteliğiyle oluşturulan prosedürel makroların tek parametresi olur. O parametre
+de ``proc_macro`` modülündeki ``TokenStream`` isimli yapı türündendir. Fonksiyonun geri dönüş değerinin de aynı
+yapı türünden olduğuna dikkat ediniz. ``TokenStream`` yapısı standart prelude içerisinde ``use`` edilmediği için
+``use`` işlemini biz yaptık. Buradaki makro aslında hiçbir şey yapmamaktadır. Biz bu makroya girdi olarak ne
+vermişsek makro da onu açmaktadır.
+
+Prosedürel makrolar başka bir crate'ten tipik olarak da *binary crate'ten* kullanılmaktadır. Prosedürel makroların
+kullanılması için daha önce görmüş olduğumuz *kütüphane kullanımındaki* adımların uygulanması gerekir.
+
+===========================
+Rust'ta Prosedürel Makrolar
+===========================
+
+Prosedürel Makroların Kullanılması
+==================================
+
+Biz yukarıdaki prosedürel makroyu binary crate'imiz içerisinde `Cargo.toml` dosyasında ``[dependencies]``
+belirterek kullanabiliriz:
+
+.. code-block:: toml
+
+    # Cargo.toml
+
+    [package]
+    name = "macrotest"
+    version = "0.1.0"
+    edition = "2024"
+
+    [dependencies]
+    procmacro = { path = "../procmacro" }
+
+Prosedürel makroyu `main.rs` içerisinde şöyle kullanabiliriz:
+
+.. code-block:: rust
+
+    use procmacro::my_macro;
+
+    fn main() {
+        let s = my_macro!("test");
+
+        println!("{}", s);      // test
+    }
+
+Görüldüğü gibi ``my_macro!("test")`` çağrısı ``"test"`` üretmiştir. Örneğin:
+
+.. code-block:: rust
+
+    my_macro!{
+        fn foo() {
+            println!("foo");
+        }
+    }
+
+``my_macro`` aynı atom yığınını çıktı olarak vereceğine göre aslında biz fonksiyon tanımlamış gibi olduk.
+
+proc_macro ve proc-macro2 Modülleri
+===================================
+
+``proc_macro`` modülü yalnızca ``proc-macro = true`` direktifi belirtilmiş crate'lerden kullanılabilmektedir.
+Örneğin biz bir binary crate içerisinde ``proc_macro`` modülünü ve ``TokenStream`` yapısını kullanamayız:
+
+.. code-block:: rust
+
+    use proc_macro::TokenStream;        // error!
+
+    fn main() {
+        //...
+    }
+
+Debug ve test işlemlerinin kolay yapılabilmesi için binary crate'lerden kullanılabilen ``proc-macro2`` isimli bir
+modül de oluşturulmuştur. Bunun için tabii binary crate'in ``dependencies`` bölümünde ``proc-macro2``
+crate'ini belirtmek gerekir:
+
+.. code-block:: toml
+
+    [package]
+    name = "macrotest"
+    version = "0.1.0"
+    edition = "2024"
+
+    [dependencies]
+    proc-macro2 = "1.0"
+
+Artık ``proc_macro2`` modülündeki orijinali ile (yani ``proc_macro`` modülündekiyle) aynı olan ``TokenStream`` ve
+diğer türleri kullanabiliriz:
+
+.. code-block:: rust
+
+    use proc_macro2::TokenStream;       // geçerli
+
+    fn main() {
+        //...
+    }
+
+TokenTree ve TokenStream Türleri
+================================
+
+Şimdi ``TokenTree`` ve ``TokenStream`` Türleri üzerinde duralım. Biz daha önce ``TokenTree`` türünden bahsetmiştik.
+``TokenTree`` tek bir atomu temsil ediyordu. Ancak bu atom normal, köşeli ve küme parantezleriyle oluşturulmuş bir
+grup atomu da temsil edebiliyordu. ``TokenTree`` ``proc_macro`` modülünde aşağıdaki gibi bir ``enum`` biçiminde
+tanımlanmıştır:
+
+.. code-block:: rust
+
+    pub enum TokenTree {
+        Group(group),
+        Ident(ident),
+        Punct(punct),
+        Literal(literal),
+    }
+
+Görüldüğü gibi bir ``TokenTree`` bir ``Group`` olabilir, bir ``Ident`` olabilir, bir ``Punct`` olabilir, bir
+``Literal`` olabilir. Bu türlerin hepsi ``proc_macro`` modülünde tanımlanmıştır.
+
+Ident Türü
+----------
+
+Buradaki ``Ident`` türü anahtar sözcük ve değişken olan atomları temsil etmektedir. (Makrolar parse aşamasından
+önce devreye girdiği için bu aşamada anahtar sözcük ile değişken atomların bir farkı yoktur.) Örneğin:
+
+.. code-block:: rust
+
+    fn foo(a: i32) {
+        //...
+    }
+
+Buradaki ``fn``, ``foo``, ``a``, ``i32`` atomlarının hepsi ``Ident`` ile temsil edilmektedir. Bir ``Ident``
+türünden değer yaratmak için ``Ident`` yapısının ``new`` ilişkili fonksiyonu kullanılabilir. Örneğin:
+
+.. code-block:: rust
+
+    use proc_macro2::{Ident, Span};
+
+    fn main() {
+        let ident: Ident = Ident::new("foo", Span::call_site());
+        println!("{}", ident);          // foo
+    }
+
+``new`` ilişkili fonksiyonunun ikinci parametresi ``Span`` isimli yapı türündendir. ``Span`` değeri örneğimizde
+``Span::call_site()`` çağrısıyla elde edilmiştir. ``Ident`` olarak girilen yazının değişken isimlendirme kurallarına
+uygun bir isim olması gerekir. Aksi takdirde ``panic`` oluşacaktır. Bir ``Ident`` değeri içerisindeki isim
+``to_string`` metoduyla elde edilebilir.
+
+Punct Türü
+----------
+
+``Punct`` yapısı ayıraç atomları ve operatörleri temsil etmektedir. Ancak ``->`` gibi ``+=`` gibi atomlar tek bir
+atom değil iki ayrı atom gibi temsil edilmektedir. Bunların tek atom olup olduğu ``Punct`` değeri yaratılırken
+``new`` ilişkili fonksiyonunun ``Spacing`` türünden ikinci parametresiyle belirtilmektedir. ``Spacing`` aşağıdaki
+gibi bir ``enum`` türüdür:
+
+.. code-block:: rust
+
+    pub enum Spacing {
+        Joint,
+        Alone,
+    }
+
+``Punct`` değeri yaratılırken ``Spacing::Joint`` girilirse sonraki ``Punct`` ile yaratılan ``Punct`` tek bir atom
+olarak ele alınır. ``Alone`` ise ilgili karakterin tek atom olduğunu belirtmektedir. Örneğin:
+
+.. code-block:: rust
+
+    use proc_macro2::{Punct, Spacing};
+
+    fn main() {
+        let punct1: Punct = Punct::new('+', Spacing::Joint);
+        let punct2: Punct = Punct::new('=', Spacing::Alone);
+
+        println!("{}{}", punct1, punct2);          // +=
+    }
+
+``Punct`` değişkeni içerisindeki ``Spacing`` bilgisi yapının ``spacing`` metodu ile elde edilebilir.
+
+Literal Türü
+------------
+
+``Literal`` türü sabitleri temsil etmektedir. ``Literal`` türünden değer oluşturmak için her sabite ilişkin
+ilişkili fonksiyon bulunmaktadır. Bunların listesini veriyoruz:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 30 40
+
+   * - Fonksiyon
+     - Parametre
+     - Açıklama
+   * - ``i8_suffixed``
+     - ``n: i8``
+     - Örn. ``10i8``
+   * - ``i16_suffixed``
+     - ``n: i16``
+     - Örn. ``10i16``
+   * - ``i32_suffixed``
+     - ``n: i32``
+     - Örn. ``10i32``
+   * - ``i64_suffixed``
+     - ``n: i64``
+     - Örn. ``10i64``
+   * - ``i128_suffixed``
+     - ``n: i128``
+     - Örn. ``10i128``
+   * - ``isize_suffixed``
+     - ``n: isize``
+     - Örn. ``10isize``
+   * - ``u8_suffixed``
+     - ``n: u8``
+     - Örn. ``10u8``
+   * - ``u16_suffixed``
+     - ``n: u16``
+     - Örn. ``10u16``
+   * - ``u32_suffixed``
+     - ``n: u32``
+     - Örn. ``10u32``
+   * - ``u64_suffixed``
+     - ``n: u64``
+     - Örn. ``10u64``
+   * - ``u128_suffixed``
+     - ``n: u128``
+     - Örn. ``10u128``
+   * - ``usize_suffixed``
+     - ``n: usize``
+     - Örn. ``10usize``
+   * - ``f32_suffixed``
+     - ``n: f32``
+     - Örn. ``1.5f32``
+   * - ``f64_suffixed``
+     - ``n: f64``
+     - Örn. ``1.5f64``
+   * - ``i8_unsuffixed``
+     - ``n: i8``
+     - Eksiz tamsayı literal'i
+   * - ``i16_unsuffixed``
+     - ``n: i16``
+     - Eksiz tamsayı literal'i
+   * - ``i32_unsuffixed``
+     - ``n: i32``
+     - Eksiz tamsayı literal'i
+   * - ``i64_unsuffixed``
+     - ``n: i64``
+     - Eksiz tamsayı literal'i
+   * - ``i128_unsuffixed``
+     - ``n: i128``
+     - Eksiz tamsayı literal'i
+   * - ``isize_unsuffixed``
+     - ``n: isize``
+     - Eksiz tamsayı literal'i
+   * - ``u8_unsuffixed``
+     - ``n: u8``
+     - Eksiz tamsayı literal'i
+   * - ``u16_unsuffixed``
+     - ``n: u16``
+     - Eksiz tamsayı literal'i
+   * - ``u32_unsuffixed``
+     - ``n: u32``
+     - Eksiz tamsayı literal'i
+   * - ``u64_unsuffixed``
+     - ``n: u64``
+     - Eksiz tamsayı literal'i
+   * - ``u128_unsuffixed``
+     - ``n: u128``
+     - Eksiz tamsayı literal'i
+   * - ``usize_unsuffixed``
+     - ``n: usize``
+     - Eksiz tamsayı literal'i
+   * - ``f32_unsuffixed``
+     - ``n: f32``
+     - Eksiz gerçek sayı literal'i
+   * - ``f64_unsuffixed``
+     - ``n: f64``
+     - Eksiz gerçek sayı literal'i
+   * - ``string``
+     - ``string: &str``
+     - Örn. ``"hello"`` (kaçışlar dahil)
+   * - ``character``
+     - ``ch: char``
+     - Örn. ``'a'``
+   * - ``byte_character``
+     - ``byte: u8``
+     - Örn. ``b'a'`` (Rust 1.79+)
+   * - ``byte_string``
+     - ``bytes: &[u8]``
+     - Örn. ``b"hello"``
+   * - ``c_string``
+     - ``string: &CStr``
+     - Örn. ``c"hello"`` (Rust 1.79+)
+
+Örneğin:
+
+.. code-block:: rust
+
+    use proc_macro2::{Literal};
+
+    fn main() {
+        let literal = Literal::f64_unsuffixed(3.14);
+
+        println!("{}", literal);        // 3.14
+
+        let literal = Literal::f64_suffixed(3.14);
+
+        println!("{}", literal);        // 3.14f64
+    }
+
+Group Türü
+----------
+
+Normal parantezler, köşeli parantezler ve küme parantezleri içerisindeki atomların hepsi ``Group`` isimli türle
+temsil edilmiştir. Örneğin:
+
+.. code-block:: rust
+
+    fn foo(a: i32, b: i32) -> i32 {
+        (a + b) * 2
+    }
+
+Buradaki atom türleri şöyledir:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 35 40
+
+   * - Token
+     - TokenTree Türü
+     - Açıklama
+   * - ``fn``
+     - ``Ident``
+     - Anahtar sözcükler de ``Ident``'tir
+   * - ``foo``
+     - ``Ident``
+     - Fonksiyon ismi
+   * - ``(a: i32, b: i32)``
+     - ``Group`` (``Delimiter::Parenthesis``)
+     - Parametre listesi
+   * - ``-``
+     - ``Punct``
+     - ``Spacing::Joint``
+   * - ``>``
+     - ``Punct``
+     - ``Spacing::Alone``
+   * - ``i32``
+     - ``Ident``
+     - Geri dönüş türü
+   * - ``{ (a + b) * 2 }``
+     - ``Group`` (``Delimiter::Brace``)
+     - Fonksiyon gövdesi
+
+``Group`` türünden bir değer ``Group`` yapısının ``new`` ilişkili fonksiyonu ile oluşturulmaktadır. Bu fonksiyonun
+parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub fn new(delimiter: Delimiter, stream: TokenStream) -> Group
+
+Fonksiyonun birinci parametresi parantezin nasıl bir parantez olduğunu belirtir:
+
+.. code-block:: rust
+
+    pub enum Delimiter {
+        Parenthesis,
+        Brace,
+        Bracket,
+        None,
+    }
+
+İkinci parametre zaten izleyen paragraflarda açıklayacağımız ``TokenStream`` türündendir. Burada bir özyineleme söz
+konusudur. Yani ``TokenStream`` değeri ``TokenTree`` değerlerinden oluşurken ``Group`` ``TokenTree`` değeri de
+``TokenStream`` değerinden oluşmaktadır. Zaten özyineleme yapılmadan Rust sentaksının oluşturulması mümkün de
+değildir. İzleyen paragraflarda göreceğimiz gibi bir string'ten ``TokenStream`` oluşturulabilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    use proc_macro2::{Group, TokenStream, Delimiter};
+
+    fn main() {
+        let ts: TokenStream = "1 + 2".parse().unwrap();
+        let group = Group::new(Delimiter::Parenthesis, ts);
+
+        println!("{}", group);  // (1 + 2)
+    }
+
+``Group`` yapısının ``stream`` isimli metodu ``Group`` içerisindeki ``TokenStream`` değerini, ``delimiter`` metodu
+ise ayıracı vermektedir.
+
+TokenStream Türü
+================
+
+Biz yukarıda ``TokenTree`` türlerini tek tek ele aldık. Şimdi de ``TokenStream`` türü üzerinde duralım.
+``TokenStream`` aslında ``TokenTree`` değerlerini tutan bir collection nesne gibidir. Yani ``TokenStream``
+dolaşılabilir. Dolaşıldıkça onu oluşturan ``TokenTree`` değerleri elde edilir.
+
+Bir ``TokenStream`` değeri tipik olarak bir string diliminin parse edilmesiyle oluşturulmaktadır. ``TokenStream``
+yapısı ``FromStr`` trait'ini desteklemektedir. Anımsayacağınız gibi bu trait'in ``from_str`` isimli bir metodu
+vardır:
+
+.. code-block:: rust
+
+    pub trait FromStr: Sized {
+        type Err;
+
+        // Required method
+        fn from_str(s: &str) -> Result<Self, Self::Err>;
+    }
+
+İşte ``TokenStream`` yapısının ``FromStr`` trait'inden gelen ``from_str`` fonksiyonu bir string dilimini parametre
+olarak alır, onu parse edip ``TokenStream`` nesnesi verir. Örneğin:
+
+.. code-block:: rust
+
+    use proc_macro2::{TokenStream};
+    use std::str::FromStr;
+
+    fn main() {
+        let ts = TokenStream::from_str("fn add(a: i32, b: i32) -> i32 { (a + b) * 2}").unwrap();
+
+        println!("{:?}", ts);
+    }
+
+``from_str`` fonksiyonu ``std::str::FromStr`` trait'inden geldiği için bu trait'in faaliyet alanı içerisinde olması
+gerekir. Anımsayacağınız gibi zaten ``str`` yapısının ``parse`` metodu generic yazılmıştır ve ``from_str``
+fonksiyonunu çağırmaktadır:
+
+.. code-block:: rust
+
+    impl str {
+        //...
+        pub fn parse<F: FromStr>(&self) -> Result<F, F::Err> {
+            FromStr::from_str(self)
+        }
+        //...
+    }
+
+O halde biz bir ``TokenStream`` nesnesini aslında ``parse`` metodu ile de oluşturabiliriz:
+
+.. code-block:: rust
+
+    use proc_macro2::{TokenStream};
+
+    fn main() {
+        let ts: TokenStream = "fn add(a: i32, b: i32) -> i32 { (a + b) * 2}".parse().unwrap();
+
+        println!("{:?}", ts);
+    }
+
+``TokenStream`` yapısı ``IntoIterator`` trait'ini desteklemektedir. Dolayısıyla tüketici dolaşım yapan ``into_iter``
+metodu vardır. Biz bir döngü içerisinde ``TokenStream`` içerisindeki ``TokenTree`` değerlerini elde edebiliriz:
+
+.. code-block:: rust
+
+    use proc_macro2::{TokenStream};
+
+    fn main() {
+        let ts: TokenStream = "fn add(a: i32, b: i32) -> i32 { (a + b) * 2}".parse().unwrap();
+
+        for tt in ts.into_iter() {
+            println!("{}", tt);
+        }
+    }
+
+Buradan aşağıdaki çıktı elde edilmektedir:
+
+.. code-block:: text
+
+    fn
+    add
+    (a : i32 , b : i32)
+    -
+    >
+    i32
+    { (a + b) * 2 }
+
+Eğer tüketici dolaşım yapmak istemiyorsanız ``TokenStream`` değerini ``clone`` işlemine sokabilirsiniz:
+
+.. code-block:: rust
+
+    for tt in ts.into_iter().clone() {
+        //...
+    }
+
+``TokenStream`` yapısının ``iter`` ve ``iter_mut`` metotları yoktur. Şimdi ``TokenStream`` nesnesini türlerini
+tespit ederek dolaşalım:
+
+.. code-block:: rust
+
+    use proc_macro2::{TokenTree, TokenStream, Ident, Punct, Literal, Group};
+
+    fn main() {
+        let ts: TokenStream = "fn add(a: i32, b: i32) -> i32 { (a + b) * 2}".parse().unwrap();
+
+        for tt in ts.into_iter() {
+            match tt {
+                TokenTree::Group(group) => {
+                    println!("Group: {}", group);
+                },
+                TokenTree::Ident(ident) => {
+                    println!("Ident: {}", ident);
+                },
+                TokenTree::Punct(punct) => {
+                    println!("Punct: {} ({:?})", punct, punct.spacing());
+
+                }
+                TokenTree::Literal(literal) => {
+                    println!("Literal: {}", literal);
+                },
+                _ => ()
+            }
+        }
+    }
+
+===================================
+Rust'ta Prosedürel Makrolar (Devam)
+===================================
+
+TokenStream Nesnesinin Özyinelemeli Dolaşılması
+===============================================
+
+``Group`` da bir çeşit ``TokenStream`` olduğuna göre biz ``Group`` nesnesini de dolaşabiliriz. Tabii ``Group``
+nesneleri ``Group`` nesnelerini de içerebilir. Bu durumda bir ``TokenStream`` özyinelemeli (recursive) bir biçimde
+dolaşılabilir. Aşağıda özyinelemeli dolaşımı veriyoruz.
+
+.. code-block:: rust
+
+    use proc_macro2::{TokenTree, TokenStream, Ident, Punct, Literal, Group, Delimiter};
+
+    fn disp_token_stream(ts: TokenStream, level: usize) {
+        for tt in ts.into_iter() {
+            print!("{:level$}", "");
+            match tt {
+                TokenTree::Group(group) => {
+
+                    let (open, close) = match group.delimiter() {
+                        Delimiter::Parenthesis => ('(', ')'),
+                        Delimiter::Brace => ('{', '}'),
+                        Delimiter::Bracket => ('[', ']'),
+                        Delimiter::None => (' ', ' ')
+                    };
+                    println!("Group {}", open);
+                    disp_token_stream(group.stream(), level + 4);
+                    println!("{:level$}{}", "", close);
+                },
+                TokenTree::Ident(ident) => {
+                    println!("Ident: {}", ident);
+                },
+                TokenTree::Punct(punct) => {
+                    println!("Punct: {} ({:?})", punct, punct.spacing());
+                }
+                TokenTree::Literal(literal) => {
+                    println!("Literal: {}", literal);
+                },
+                _ => ()
+            }
+        }
+    }
+
+    fn main() {
+        let ts: TokenStream = "fn add(a: i32, b: i32) -> i32 { (a + b) * 2}".parse().unwrap();
+
+        disp_token_stream(ts, 0);
+    }
+
+quote Makrosu
+=============
+
+``quote`` isimli bir makro atomları bir yazı biçiminde değil doğrudan alıp ondan ``TokenStream`` nesnesi
+oluşturmaktadır. Ancak bu ``quote`` makrosu henüz Rust'ın stabil sürümlerinde yer almamaktadır. Yani halen *nightly*
+sürümlerine ilişkin bir özelliktir. Ancak ``quote`` isimli bir paket debug işlemleri için ayrıca oluşturulmuştur. Bu
+paket yoluyla ``quote`` makrosunu kullanabiliriz. Gerek kütüphane crate'imizde gerekse binary crate'imizde bu
+``quote`` makrosunu kullanabilmek için ``[dependencies]`` bölümüne aşağıdaki satırın eklenmesi gerekmektedir:
+
+.. code-block:: toml
+
+    [dependencies]
+    proc-macro2 = "1.0"
+    quote = "1.0"
+
+Library crate'te ``proc-macro2`` kullanmaya gerek yoktur. ``quote`` makrosunu kullanırken aşağıdaki ``use``
+işlemini yapabiliriz:
+
+.. code-block:: rust
+
+    use quote::quote;
+
+    let ts: TokenStream = quote! {
+        fn foo() {
+            println!("foo");
+        }
+    };
+
+Ancak bir noktaya dikkatinizi çekmek istiyoruz. ``quote`` paketindeki ``quote`` makrosu bize ``proc-macro2``
+paketindeki ``TokenStream`` yapısı türünden nesne vermektedir. Eğer ``quote`` makrosunu kütüphane crate'inden
+kullanacaksanız ``proc-macro2``'deki ``TokenStream`` nesnesini standart kütüphanedeki ``TokenStream`` nesnesine
+dönüştürmeniz gerekir. ``proc-macro2`` paketindeki ``TokenStream`` yapısı ``From`` trait'ini kaplayıcı destekleme
+dolayısıyla da ``Into`` trait'ini desteklemektedir.
+
+Prosedürel Makronun Kütüphane Crate'inde Oluşturulması
+======================================================
+
+Şimdi yukarıdaki bilgilerden hareketle prosedürel makromuzu kütüphane crate'i içerisinde oluşturalım:
+
+.. code-block:: rust
+
+    use proc_macro::TokenStream;
+
+    #[proc_macro]
+    pub fn my_macro(input: TokenStream) -> TokenStream {
+        "fn foo() { println!(\"foo\");}".parse().unwrap()
+    }
+
+Kütüphane crate'imizin `Cargo.toml` dosyası şöyledir:
+
+.. code-block:: toml
+
+    [package]
+    name = "procmacro"
+    version = "0.1.0"
+    edition = "2024"
+
+    [dependencies]
+
+    [lib]
+    proc-macro = true
+
+Şimdi de binary crate içerisinde makromuzu kullanalım:
+
+.. code-block:: rust
+
+    use procmacro::my_macro;
+
+    my_macro!();
+
+    fn main() {
+        foo();
+    }
+
+Binary crate'imizin `Cargo.toml` dosyası da şöyledir:
+
+.. code-block:: toml
+
+    [package]
+    name = "macrotest"
+    version = "0.1.0"
+    edition = "2024"
+
+    [dependencies]
+    procmacro = { path = "../procmacro" }
+
+Burada ``my_macro!`` çağrısı aşağıdaki atomları koda açacaktır:
+
+.. code-block:: rust
+
+    fn foo() { println!(\"foo\");}
+
+Yukarıda da belirttiğimiz gibi eğer kütüphane crate'inde ``quote`` makrosunu kullanacaksak bu durumda kütüphane
+crate'indeki `Cargo.toml` içerisinde bunu belirtmeliyiz:
+
+.. code-block:: toml
+
+    [package]
+    name = "procmacro"
+    version = "0.1.0"
+    edition = "2024"
+
+    [dependencies]
+    quote = "1.0"
+
+    [lib]
+    proc-macro = true
+
+Şimdi kütüphane crate'i içerisinde yukarıdaki makroyu ``quote`` makrosunu kullanarak yazalım:
+
+.. code-block:: rust
+
+    use proc_macro::TokenStream;
+    use quote::quote;
+
+    #[proc_macro]
+    pub fn my_macro(input: TokenStream) -> TokenStream {
+        quote! {
+            fn foo() {
+                println!("foo");
+            }
+        }.into()
+    }
+
+Buradaki ``into`` metodu ``proc_macro2::TokenStream`` türünü ``proc_macro::TokenStream`` türüne dönüştürmektedir.
+
+TokenStream İçerisindeki n'inci TokenTree Değeri
+================================================
+
+Elimizde bir ``TokenStream`` değeri olsun. Bunun içerisindeki n'inci ``TokenTree`` değerini elde edebilir miyiz?
+``TokenStream`` değerini ``into_iterator`` yoluyla tüketici bir biçimde dolaşarak bu işlemi yapabiliriz. Ya da
+doğrudan ``into_iterator`` ile aldığımız iterator nesnesini doğrudan n defa ilerletebiliriz. Bunun için zaten
+``Iterator`` trait'inin ``nth`` metodunun bulunduğunu anımsayınız. Örneğin:
+
+.. code-block:: rust
+
+    let tt: TokenTree = ts.into_iter().nth(n).expect("not enough tokens");
+
+Ya da alternatif olarak iterator'ü ``collect`` yapıp onu bir vektöre de dönüştürebiliriz:
+
+.. code-block:: rust
+
+    let ttvec: Vec<TokenTree> = stream.into_iter().collect();
+
+Artık vektörün n'inci elemanını elde edebiliriz. Ancak Rust'ta vektörün elemanları ``Copy`` türünden değilse onun
+belli bir elemanını taşıyamadığımızı anımsayınız.
+
+Aşağıdaki örnekte prosedürel makroya tek bir ``Ident`` atom içeren ``TokenStream`` geçirilmiştir. Prosedürel makroda
+da bunun ismi alınarak ondan bir fonksiyon oluşturulmuştur.
+
+.. code-block:: rust
+
+    // lib.rs
+
+    use proc_macro::{TokenStream, TokenTree};
+    use quote::quote;
+
+    #[proc_macro]
+    pub fn my_macro(input: TokenStream) -> TokenStream {
+        let ttvec: Vec<TokenTree> = input.into_iter().collect();
+
+        if ttvec.len() != 1 {
+            panic!("expected only an identifier");
+        }
+        if let TokenTree::Ident(ident) = &ttvec[0] {
+            let name: String = ident.to_string().parse().unwrap();
+
+            format!("fn {}() {{ println!(\"{name}\", );}}", name).parse().unwrap()
+        }
+        else {
+            panic!("invalid token");
+        }
+    }
+
+.. code-block:: rust
+
+    // main.rs
+
+    use procmacro::my_macro;
+
+    my_macro!(foo);
+    my_macro!(bar);
+
+    fn main() {
+        foo();
+        bar();
+    }
+
+====================================
+Rust'ta Prosedürel Makrolar ve quote
+====================================
+
+quote Makrosunda Değişken Kullanımı
+===================================
+
+Yukarıdaki prosedürel makroyu ``quote`` makrosunu kullanarak oluşturabilir miydik? Burada önemli bir sorun ``quote``
+makrosunun atomları bire bir oluşturmasıdır. Örneğin:
+
+.. code-block:: rust
+
+    quote! {
+        fn name() {
+            println!("foo");
+        }
+    }.into()
+
+Buradaki ``name`` üretilen ``TokenStream`` değerinde ``name`` biçiminde kalacaktır. Halbuki bizim istediğimiz şey
+``name`` değişkeninin içerisindeki yazının oraya yerleşmesini sağlamaktır. İşte ``quote`` makrosu içerisinde bir
+değişkeni ``#`` ile kullanabilmek için o değişkenin türünün ``ToTokens`` arayüzünü destekliyor olması
+gerekmektedir. ``ToTokens`` trait'i şöyle tanımlanmıştır:
+
+.. code-block:: rust
+
+    pub trait ToTokens {
+        // Zorunlu metot
+        fn to_tokens(&self, tokens: &mut TokenStream);
+    }
+
+Trait'in isteğe bağlı başka metotları da vardır.
+
+``proc-macro2`` modülündeki atom belirten türler (``Ident``, ``Punct`` gibi) bu trait'i desteklemektedir. (Ancak
+standart ``proc_macro`` modülündeki türler desteklememektedir.) ``quote`` modülünde de ``println`` mantığıyla
+çalışan ``format_ident`` isminde bir makro vardır. Bu makro bir ``String`` değerini alıp bize onu içeren bir
+``proc_macro2::Ident`` değeri vermektedir. Biz de ``quote`` makrosuyla bu işlemi şöyle yapabiliriz:
+
+.. code-block:: rust
+
+    //...
+    let name: String = ident.to_string().parse().unwrap();
+    let fname = format_ident!("{}", name);
+
+    quote! {
+        fn #fname() {
+            println!(#name);
+        }
+    }.into()
+
+Tabii aslında biz ``proc_macro2::Ident`` değerini zaten ``proc_macro2::Ident::new(...)`` işlemiyle de
+yaratabilirdik. ``proc_macro2`` modülünde ``String`` türü için ``ToTokens`` trait'i desteklenmiştir. Biz ``String``
+türünden bir değişkeni ``#`` ile kullandığımızda ``quote`` makrosu o string'in içerisindeki yazıyı iki tırnak
+içerisinde koda yerleştirmektedir. Biz fonksiyon ismini oluştururken ``proc_macro2::Ident`` değerinden hareket
+ettik. ``String`` türünden bir değerden hareket etseydik fonksiyon ismi iki tırnakla üretilirdi. Yani biz makronun
+ilgili kısmını aşağıdaki gibi yazsaydık error oluşurdu:
+
+.. code-block:: rust
+
+    let name: String = ident.to_string().parse().unwrap();
+
+    quote! {
+        fn #name() {
+            println!(#name);
+        }
+    }.into()
+
+Burada fonksiyon ismi iki tırnaklı oluşturulacağından sorun ortaya çıkacaktır.
+
+.. code-block:: rust
+
+    // lib.rs
+
+    use proc_macro::{TokenStream, TokenTree};
+    use quote::{quote, format_ident};
+
+    #[proc_macro]
+    pub fn my_macro(input: TokenStream) -> TokenStream {
+        let ttvec: Vec<TokenTree> = input.into_iter().collect();
+
+        if ttvec.len() != 1 {
+            panic!("expected only an identifier");
+        }
+        if let TokenTree::Ident(ident) = &ttvec[0] {
+            let name: String = ident.to_string().parse().unwrap();
+            let fname = format_ident!("{}", name);
+
+            quote! {
+                fn #fname() {
+                    println!(#name);
+                }
+            }.into()
+
+        }
+        else {
+            panic!("invalid token");
+        }
+    }
+
+.. code-block:: rust
+
+    // main.rs
+
+    use procmacro::my_macro;
+
+    my_macro!(foo);
+    my_macro!(bar);
+
+    fn main() {
+        foo();
+        bar();
+    }
+
+Özet: proc_macro, proc_macro2 ve quote
+======================================
+
+Yukarıdaki işlemler biraz karmaşıktır. Karmaşıklığın nedeni büyük ölçüde ``proc_macro`` ile ``proc_macro2``
+türlerinin aynı anda kullanılmasından kaynaklanmaktadır. Biz anahtar noktaları şöyle özetleyebiliriz:
+
+- Prosedürel makroların girdisi de çıktısı da ``proc_macro::TokenStream`` türündendir.
+
+- ``proc_macro2`` modülü standart bir modül değildir. Ayrı bir paket olarak indirilmektedir. Bu paketin
+  oluşturulmasının nedeni ``proc_macro`` standart modülünün yalnızca kütüphane crate'leri içerisinde
+  kullanılmasıdır. ``proc_macro2`` paketi tamamen ``proc_macro`` modülünü taklit etmekle birlikte daha serbest bir
+  kullanım sunmaktadır.
+
+- ``quote`` makrosu ``quote`` isimli bir pakettedir. Bu ``quote`` paketi ``proc_macro2`` paketi ile birlikte
+  kullanılmaktadır. ``quote`` makrosunun çıktısı ``proc_macro2::TokenStream`` türündendir. Bu nedenle biz
+  örneklerimizde ``into`` metoduyla onu standart ``TokenStream`` türüne dönüştürdük.
+
+- ``quote`` makrosundaki ``#`` kullanımı ``quote`` makrosunun bir buluşudur. Dolayısıyla ``ToTokens`` trait'i de
+  ``quote`` paketi içerisindedir.
+
+- ``quote`` makrosunda ``#`` kullanmak için değişkenin ``quote::ToTokens`` trait'ini destekliyor olması gerekir.
+
+- ``quote`` paketinde ``proc_macro2`` paketindeki ``TokenTree`` türleri için ``ToTokens`` trait'i desteklenmiştir.
+  Dolayısıyla biz örneğin ``proc_macro2::Ident`` türünden bir değişkeni ``quote`` makrosu içerisinde ``#`` ile
+  kullanabiliriz.
+
+- ``quote`` paketinde aynı zamanda ``String`` türünü de ``ToTokens`` trait'ini desteklemesi sağlanmıştır. Bir
+  ``String`` değeri ``quote`` makrosunda ``#`` ile kullanılırsa oraya makro iki tırnak içerisinde string'in
+  içerisindeki yazıyı yerleştirmektedir.
+
+Örnek: describe_tokens Makrosu
+==============================
+
+Prosedürel makroya bir örnek daha verelim. Makromuzun ismi ``describe_tokens`` olsun. Biz bu makroya birtakım
+atomları verelim. Makro da bize onların türlerini yazı olarak versin. Bunu sağlamak için prosedürel makroyu tek
+string sabitinden oluşan bir atom içeren ``TokenStream`` ile geri döndürmek gerekir. Makro aşağıdaki gibi
+yazılabilir:
+
+.. code-block:: rust
+
+    #[proc_macro]
+    pub fn describe_tokens(input: TokenStream) -> TokenStream {
+        let mut report = String::new();
+
+        for tree in input {
+            let line = match tree {
+                TokenTree::Group(group) => format!(
+                    "Group(delimiter = {:?}, inner_token_count = {})",
+                    group.delimiter(),
+                    group.stream().into_iter().count()
+                ),
+                TokenTree::Ident(ident) => format!("Ident({ident})"),
+                TokenTree::Punct(punct) => {
+                    format!("Punct('{}', spacing = {:?})", punct.as_char(), punct.spacing())
+                }
+                TokenTree::Literal(literal) => format!("Literal({literal})"),
+            };
+            report.push_str(&line);
+            report.push('\n');
+        }
+
+        quote! { #report }.into()
+    }
+
+Burada girdiyi belirten ``TokenStream`` nesnesinin ``for`` döngüsüyle dolaşıldığına dikkat ediniz. Her
+``TokenTree`` için string'e bir satır eklenmiştir. (Ancak burada ``Group`` elde edildiğinde onun özyinelemeli bir
+biçimde dolaşılmadığına dikkat ediniz.) Fonksiyonun geri dönüş değerine dikkat ediniz:
+
+.. code-block:: rust
+
+    quote! { #report }.into()
+
+Burada yapılan işlem aşağıdaki gibidir:
+
+.. code-block:: rust
+
+    quote! { "..........." }.into()
+
+``quote`` makrosunun ``proc_macro2::TokenStream`` verdiğini belirtmiştik. O halde burada aslında tek bir yazı
+oluşturulmaktadır. Makroyu şöyle kullanabiliriz:
+
+.. code-block:: rust
+
+    use procmacro::describe_tokens;
+
+    fn main() {
+        let result = describe_tokens! { (10 + 20) * 2};
+
+        println!("{}", result);
+    }
+
+Çağrıya dikkat ediniz:
+
+.. code-block:: rust
+
+    let result = describe_tokens! { (10 + 20) * 2};
+
+Burada makro geri döndürülen ``TokenStream`` değerini açmaktadır. O da bir string'tir. Yani aslında makro
+açıldıktan sonra şöyle bir eşdeğerlik oluşacaktır:
+
+.. code-block:: rust
+
+    let result = "..........";
+
+.. code-block:: rust
+
+    // lib.rs
+
+    use proc_macro::{TokenStream, TokenTree};
+    use quote::quote;
+
+    #[proc_macro]
+    pub fn describe_tokens(input: TokenStream) -> TokenStream {
+        //let input = proc_macro2::TokenStream::from(input);
+        let mut report = String::new();
+
+        for tree in input {
+            let line = match tree {
+                TokenTree::Group(group) => format!(
+                    "Group(delimiter = {:?}, inner_token_count = {})",
+                    group.delimiter(),
+                    group.stream().into_iter().count()
+                ),
+                TokenTree::Ident(ident) => format!("Ident({ident})"),
+                TokenTree::Punct(punct) => {
+                    format!("Punct('{}', spacing = {:?})", punct.as_char(), punct.spacing())
+                }
+                TokenTree::Literal(literal) => format!("Literal({literal})"),
+            };
+            report.push_str(&line);
+            report.push('\n');
+        }
+
+        quote! { #report }.into()   // String -> str literal
+    }
+
+.. code-block:: rust
+
+    // main.rs
+
+    use procmacro::describe_tokens;
+
+    fn main() {
+        let result = describe_tokens! { (10 + 20) * 2};
+
+        println!("{}", result);
+    }
+
+======================================================
+Rust'ta Prosedürel Makrolar (syn ve Türetme Makroları)
+======================================================
+
+syn Paketi
+==========
+
+Prosedürel makroların yazımında kolaylık sağlayan diğer bir paket de ``syn`` isimli pakettir. Bu paketin en son
+sürümü *2.0* idi. Ancak birkaç hafta önce *3.0.0* sürümü de kullanıma sunulmuştur. Tabii paketi kullanabilmek için
+yine ``[dependencies]`` bölümünde paketi belirtmemiz gerekir:
+
+.. code-block:: toml
+
+    [dependencies]
+    proc-macro2 = "1.0"
+    syn = { version = "3.0.0", features = ["full"] }
+
+``syn`` paketinin tüm özelliklerinin kullanılabilmesi için ``features = ["full"]`` bağımlılık parametresinin de
+kullanılması gerekmektedir.
+
+parse_macro_input Makrosu
+-------------------------
+
+``syn`` paketi atomlardan bir parse ağacı (abstract syntax tree, kısaca AST) oluşturmak için kullanılmaktadır.
+``syn`` paketi içerisinde bir grup makro vardır. Bunlar arasında en çok kullanılanı ``parse_macro_input`` isimli
+makrodur. Bu makronun tipik kullanımı şöyledir:
+
+.. code-block:: rust
+
+    ast = parse_macro_input!(input as T);
+
+Burada ``input`` ``TokenStream`` olmalıdır. ``T`` ise bu ``TokenStream``'deki atomların dönüştürüleceği hedef
+sentaks ağacını belirtmektedir. Örneğin türetme tarzı prosedürel makrolarda buradaki ``T`` tipik olarak
+``DeriveInput`` olur:
+
+.. code-block:: rust
+
+    ast = parse_macro_input!(input as DeriveInput);
+
+Makro içerisindeki ``as`` anahtar sözcüğünün tür dönüştürme operatörüyle bir ilgisi yoktur. Bu makroda bir eşleş
+görevindedir. Yani kalıbın bir parçasıdır. Genel biçimde belirttiğimiz ``T`` aslında ``syn`` paketindeki başka
+sentaktik öğeler de olabilir. Örneğin:
+
+.. code-block:: rust
+
+    syn::Expr
+    syn::ItemFn        // fn foo() { ... }
+    syn::ItemStruct    // struct S { ... }
+    syn::ItemEnum      // enum E { ... }
+    syn::ItemImpl      // impl S { ... } / impl Tr for S { ... }
+    syn::ItemTrait     // trait T { ... }
+    syn::ItemMod       // mod m { ... }
+    syn::ItemUse       // use std::fmt;
+    syn::ItemConst     // const N: usize = 3;
+    syn::ItemStatic    // static X: u8 = 0;
+    syn::ItemType      // type Alias = Vec<u8>;
+    syn::Item          // umbrella enum over all of the above
+
+    syn::Ident         // a single identifier: my_name
+    syn::Path          // a::b::C (each segment may carry generic args)
+    syn::Lifetime      // 'a
+    syn::Type          // any type; TypePath, TypeReference, TypeSlice,
+                       //   TypeArray, TypeTuple, TypeBareFn, ...
+    syn::Lit           // umbrella over literals
+    syn::LitStr        // "text"  (.value() resolves escapes)
+    syn::LitInt        // 42u8    (.base10_parse::<usize>() for the value)
+    syn::LitBool       // true
+
+Biz bu makro ile ``TokenStream`` ile belirtilen atom yığınını sentaks ağacına dönüştürerek oradaki sentaktik
+öğeleri daha rahat kullanabiliriz. Tabii geçerli sentaks ağacının oluşturulabilmesi için ``TokenStream`` ile
+belirtilen atom yığınının da geçerli bir Rust sentaksına ilişkin olması gerekir. Örneğin:
+
+.. code-block:: rust
+
+    #[proc_macro]
+    pub fn syn_test(input: TokenStream) -> TokenStream {
+        let ast: ItemFn = parse_macro_input!(input as ItemFn);
+
+        let function_name = &ast.sig.ident;
+        eprintln!("FUNCTION NAME: {}", function_name);
+
+        TokenStream::new()
+    }
+
+Burada test işlemi sırasında prosedürel makrolarda ``stderr`` dosyasına yazdırma yaptığımızda yazılanlar
+"*cargo build*" ile makronun kullanıldığı crate derlenirken ekranda gözükecektir. Bu makro binary crate
+içerisinden şöyle kullanılabilir:
+
+.. code-block:: rust
+
+    syn_test!(fn foo() {});
+
+Örneğin biz bir fonksiyonun ismini şöyle elde edip iki tırnaklı bir biçimde dışarıya verebiliriz:
+
+.. code-block:: rust
+
+    #[proc_macro]
+    pub fn syn_test(input: TokenStream) -> TokenStream {
+        let ast: ItemFn = parse_macro_input!(input as ItemFn);
+        let s: String = ast.sig.ident.to_string();
+        quote! {#s}.into()
+    }
+
+``parse_macro_input`` makrosu en çok türetme tarzı prosedürel makrolarda kullanılmaktadır.
+
+parse_str Fonksiyonu ve parse_quote Makrosu
+-------------------------------------------
+
+``syn`` paketindeki makroların bazıları doğrudan binary crate'lerden de kullanılabilmektedir. Örneğin ``parse_str``
+fonksiyonu string alır ve ondan parse ağacı oluşturup bize verir. Oluşturduğu parse ağacının türü bizim makroya
+girdiğimiz Rust kod parçasına göre değişmektedir. Örneğin:
+
+.. code-block:: rust
+
+    let ast: ItemFn = parse_str("fn foo() {}").unwrap();
+
+``parse_str`` fonksiyonu generic biçimde yazılmıştır. Dolayısıyla atama sırasında hedef türün belli olması gerekir.
+Fonksiyonun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub fn parse_str<T: Parse>(s: &str) -> Result<T>
+
+``syn`` paketindeki diğer faydalı bir makro da ``parse_quote`` makrosudur. Bu makro doğrudan atom yığınını argüman
+olarak alır. Bize parse ağacına ilişkin ilgili türden değer verir. Örneğin:
+
+.. code-block:: rust
+
+    let ast: ItemFn = parse_quote!{
+        fn foo() {
+            println!("foo");
+        }
+    };
+
+Burada da yine hedef türün belli olması gerekir.
+
+Türetme Makroları (Derive Macros)
+=================================
+
+``#[proc_macro_derive(isim)]`` özniteliği ile oluşturulan makrolara türetme makroları (derive macros) da
+denilmektedir. Şimdi bu türetme makrolarını ele alacağız.
+
+Türetme makroları ``struct``, ``enum`` ve ``union`` türlerine uygulanabilmektedir. Aslında biz türetme makrolarını
+kursumuzda kullandık. Türetme makroları ``#[derive(isim)]`` biçiminde kullanılmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    #[derive(my_derive_macro)]
+    struct Sample {
+        // ...
+    }
+
+Türetme makroları yine kütüphane crate'i içerisinde ``pub`` görünürlüğe sahip biçimde, crate'in kökünde
+oluşturulmaktadır. Türetme makrolarını oluşturmanın genel biçimi şöyledir:
+
+.. code-block:: rust
+
+    #[proc_macro_derive(isim)]
+    pub fn func_name(input: TokenStream) -> TokenStream {
+        //...
+    }
+
+Buradaki öznitelik içerisinde bulunan ``isim`` ``derive`` özniteliği uygulanırken kullanılan ismi belirtmektedir.
+Örneğin:
+
+.. code-block:: rust
+
+    #[proc_macro_derive(my_derive_macro)]
+    pub fn my_derive_macro_proc(input: TokenStream) -> TokenStream {
+        TokenStream::new()
+    }
+
+Biz bu türetme makrosunu binary crate'ten aşağıdaki gibi kullanabiliriz:
+
+.. code-block:: rust
+
+    #[derive(my_derive_macro)]
+    struct Sample {
+        //...
+    }
+
+Türetme makrosundaki fonksiyonun isminin bir önemi yoktur. Peki bir türetme makrosu yukarıdaki gibi kullanıldığında
+ne olmaktadır? İşte parse işlemi sırasında makronun uygulandığı tür (örneğimizde ``Sample`` yapısı) türetme
+makrosuna ``TokenStream`` olarak geçirilmektedir. Yani örneğimizde türetme makrosunun ``input`` değişkeni
+``struct Sample`` tanımlamasına ilişkin atomları tutmaktadır. Türetme makroları söz konusu türü koddan kaldırmaz.
+Yani yukarıdaki örnek kullanımda türetme makrosu boş bir ``TokenStream`` verse bile ``Sample`` yapısı tanımlanmış
+olmaya devam eder. Türetme makroları mevcut tanımlamaya bir ek oluşturmaktadır.
+
+Tür İsminin Elde Edilmesi
+-------------------------
+
+Örneğin biz bir türe ``impl`` bloğu ile ``foo`` isminde bir ilişkili fonksiyon eklemek isteyelim. Bunun için
+bizim aşağıdaki gibi bir ``TokenStream`` üretmemiz gerekir:
+
+.. code-block:: rust
+
+    impl Sample {
+        fn foo() {
+            println!("Sample::foo");
+        }
+    }
+
+Tabii buradaki ``Sample`` ismini bizim ``input`` parametresinden elde etmemiz gerekir. İşte daha önceden de
+belirttiğimiz gibi ``syn`` paketindeki ``parse_macro_input`` makrosu bu tür durumlarda oldukça kullanışlıdır.
+Çünkü parse edilmemiş bir atom yığınından tür ismini elde etmek sanıldığı kadar kolay değildir. Örneğin:
+
+.. code-block:: rust
+
+    #[derive(my_derive_macro)]
+    struct Sample {
+        //...
+    }
+
+Siz burada ``TokenStream`` içerisindeki ikinci atomun türün ismini verdiğini düşünebilirsiniz. Ancak örneğin
+yapının başına görünürlük belirten ``pub`` gibi anahtar sözcük getirildiğinde artık yapının ismi üçüncü atomda
+olacaktır:
+
+.. code-block:: rust
+
+    #[derive(my_derive_macro)]
+    struct Sample {
+        //...
+    }
+
+İşte ``parse_macro_input`` makrosu tüm parse işlemini zaten bizim yapmaktadır. ``parse_macro_input`` makrosunda
+``as`` eşleşinden sonra ``DeriveInput`` kullanılırsa türetme makrolarının uygulandığı tüm türler için parse işlemi
+yapılmaktadır. Dolayısıyla türetme makrosu hangi türe uygulanmış olursa olsun onun bilgilerini aynı biçimde elde
+edebiliriz. Örneğin:
+
+.. code-block:: rust
+
+    #[proc_macro_derive(my_derive_macro)]
+    pub fn my_derive_macro_proc(input: TokenStream) -> TokenStream {
+        let ast = parse_macro_input!(input as DeriveInput);
+        let name = &ast.ident;
+        let name_str = name.to_string();
+
+        quote! {
+            impl #name {
+                fn foo() {
+                    println!("{}::foo", #name_str);
+                }
+            }
+        }.into()
+    }
+
+Burada ``ast`` artık ``DeriveInput`` türündendir. Bu türün ``ident`` alanı ``proc_macro2::Ident`` türünden türün
+ismini vermektedir. Biz bu tür ismini ``quote`` makrosu içerisinde ``#`` ile kullanırsak türün ismini elde ederiz.
+Bu örneğin kütüphane ve binary crate'ini aşağıda veriyoruz.
+
+.. code-block:: rust
+
+    // lib.rs
+
+    use proc_macro::{TokenStream};
+    use quote::quote;
+    use syn::{parse_macro_input, DeriveInput};
+
+    #[proc_macro_derive(my_derive_macro)]
+    pub fn my_derive_macro_proc(input: TokenStream) -> TokenStream {
+        let ast = parse_macro_input!(input as DeriveInput);
+
+        let name = &ast.ident;
+        let name_str = name.to_string();
+
+        quote! {
+            impl #name {
+                fn foo() {
+                    println!("{}::foo", #name_str);
+                }
+            }
+        }.into()
+    }
+
+.. code-block:: rust
+
+    // main.rs
+
+    use procmacro::{my_derive_macro};
+
+    #[derive(my_derive_macro)]
+    struct Sample {
+        //...
+    }
+
+    #[derive(my_derive_macro)]
+    struct Mample {
+        //...
+    }
+
+    fn main() {
+        Sample::foo();
+        Mample::foo();
+    }
+
+.. code-block:: toml
+
+    # Kütüphane crate'inin Cargo.toml dosyası
+
+    [package]
+    name = "procmacro"
+    version = "0.1.0"
+    edition = "2024"
+
+    [dependencies]
+    proc-macro2 = "1.0"
+    quote = "1.0"
+    syn = { version = "3.0.0", features = ["full"] }
+
+    [lib]
+    proc-macro = true
+
+.. code-block:: toml
+
+    # Binary crate'inin Cargo.toml Dosyası
+
+    [package]
+    name = "macrotest"
+    version = "0.1.0"
+    edition = "2024"
+
+    [dependencies]
+    procmacro = { path = "../procmacro" }
+
+=================================================
+Rust'ta Prosedürel Makrolar (Öznitelik Makroları)
+=================================================
+
+Öznitelik Makroları (Attribute Macros)
+======================================
+
+Şimdi de öznitelik makrolarını ele alacağız. Öznitelik makroları (attribute macros) tıpkı görmüş olduğumuz diğer
+iki prosedürel makroda olduğu gibi ayrı bir kütüphane crate'inde ve onun kökünde oluşturulmak zorundadır. Bu
+makroların yine ``pub`` görünürlüğü ile dışarıya açılması gerekmektedir. Öznitelik makrolarının genel biçimi
+şöyledir:
+
+.. code-block:: rust
+
+    #[proc_macro_attribute]
+    pub fn my_attr(attr: TokenStream, item: TokenStream) -> TokenStream {
+        //...
+    }
+
+Burada makronun ``#[proc_macro_attribute]`` özniteliği ile başlatıldığına dikkat ediniz. Daha önce görmüş olduğumuz
+iki prosedürel makrodan farklı olarak öznitelik makrolarının iki parametresi vardır. Genellikle birinci parametre
+``attr`` biçiminde, ikinci parametre de ``item`` biçiminde isimlendirilmektedir. Makro fonksiyonunun geri dönüş
+değeri yine ``TokenStream`` türündendir.
+
+Biz bir öznitelik makrosu oluşturduğumuzda aslında bir öznitelik oluşturmuş oluruz. Öznitelik makrosuna ilişkin
+fonksiyonun ismi öznitelik ismi olarak kullanılmaktadır. Anımsanacağı gibi öznitelikler *öğelere (items)*
+uygulanabilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    #[my_attr]
+    fn foo() {
+        println!("foo");
+    }
+
+Görüldüğü gibi burada ``my_attr`` özniteliği bir fonksiyona uygulanmıştır.
+
+Öğenin Yerine Geçen Çıktı
+-------------------------
+
+Türetme (derive) makrolarında makronun uygulandığı öğe koddan silinmemektedir. Zaten türetme makrolarının amacı
+olanı silmek değil olana bir şeyler eklemektir. Halbuki öznitelik makrolarında öğe silinip onun yerine makronun
+geri dönüş değerine ilişkin ``TokenStream`` getirilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    #[proc_macro_attribute]
+    pub fn noop(attr: TokenStream, item: TokenStream) -> TokenStream {
+        item
+    }
+
+Makro ikinci parametresi ile belirtilen öğenin (örneğimizde ``foo`` fonksiyonu) kendisiyle geri dönmektedir. Bu
+makroyu kullanmış olalım:
+
+.. code-block:: rust
+
+    #[noop]
+    fn foo() {
+        println!("foo");
+    }
+
+Bu durumda öznitelik makrosu önce ``foo`` öğesini silecek sonra onun yerine yeniden aynı öğeyi yerleştirecektir.
+Yani aslında bu makro işlevsel bir etkiye yol açmayacaktır. Zaten onun için biz ismini ``noop`` (no operation)
+biçiminde verdik. Örneğin:
+
+.. code-block:: rust
+
+    #[proc_macro_attribute]
+    pub fn delete(attr: TokenStream, item: TokenStream) -> TokenStream {
+        TokenStream::new()
+    }
+
+Burada öznitelik makrosu boş bir ``TokenStream`` ile geri döndürülmüştür. Bu makroyu şöyle kullanalım:
+
+.. code-block:: rust
+
+    #[delete]
+    fn foo() {
+        println!("foo");
+    }
+
+Öznitelik makrosu öğeyi silip yerine boş bir atom yığını yerleştireceğine göre burada aslında ``foo`` fonksiyonu
+silinmiş olacaktır. Biz bu fonksiyonu çağırmak istersek Rust derleyicisi *fonksiyonun bulunmadığını belirten bir
+error mesajı* verecektir.
+
+Prosedürel Makroların Karşılaştırılması
+---------------------------------------
+
+Prosedürel makrolar arasındaki farklılıkları aşağıdaki tabloyla özetlemek istiyoruz:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 14 22 22 22 20
+
+   * - Biçim
+     - Öznitelik
+     - Çağrı sentaksı
+     - Girdi
+     - Çıktının etkisi
+   * - Function-like
+     - ``#[proc_macro]``
+     - ``makro!(...)``
+     - Tek ``TokenStream`` (çağrı gövdesi)
+     - Çağrı yerine geçer
+   * - Attribute
+     - ``#[proc_macro_attribute]``
+     - ``#[makro]`` / ``#[makro(...)]`` bir item üzerinde
+     - İki ``TokenStream`` (argümanlar + item)
+     - Öğenin tamamının yerine geçer
+   * - Derive
+     - ``#[proc_macro_derive]``
+     - ``#[derive(Makro)]``
+     - Tek ``TokenStream`` (item)
+     - Öğe korunur, çıktı eklenir
+
+Öznitelik Makrolarının Parametreleri
+====================================
+
+Peki öznitelik makrolarının parametreleri ne anlam ifade etmektedir? Öznitelik makrolarındaki birinci parametre
+öznitelik parantezinin içerisindeki argümanlara ilişkin atomları belirtmektedir. Ancak bu atomlara parantezler
+dahil değildir. Örneğin:
+
+.. code-block:: rust
+
+    #[my_attr("first", "second")]
+    fn foo() {
+        //...
+    }
+
+Tabii öznitelik argümanlarının herhangi bir kurala uyması zorunlu değildir. Çünkü buradaki atom yığınları parse
+edilmemekte öznitelik makrolarına ``TokenStream`` olarak geçirilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    #[my_attr(red, green, blue=10)]
+    fn foo() {
+        //...
+    }
+
+Bu argümanlar da geçerlidir.
+
+Öznitelik makrolarının ikinci parametresi özniteliğin uygulandığı öğeye ilişkin atom yığınını belirtmektedir.
+Testi şöyle yapabilirsiniz:
+
+.. code-block:: rust
+
+    #[proc_macro_attribute]
+    pub fn my_attr(attr: TokenStream, item: TokenStream) -> TokenStream {
+        eprintln!("ATTR: {}", attr);
+        eprintln!("ITEM: {}", item);
+
+        TokenStream::new()
+    }
+
+Şimdi bu makroyu binary crate içerisinde aşağıdaki gibi kullanmış olalım:
+
+.. code-block:: rust
+
+    use procmacro::{my_attr};
+
+    #[my_attr(red = 200, green = 125, blue = 192)]
+    fn foo() {
+        println!("foo");
+    }
+
+    fn main() {
+        //...
+    }
+
+Bu kod derlenirken derleme çıktısında şu iki satırı göreceksiniz:
+
+.. code-block:: text
+
+    ATTR: red = 200, green = 125, blue = 192
+    ITEM: fn foo() { println!("foo"); }
+
+Öznitelik Argümanlarının Ele Alınması
+=====================================
+
+Öznitelik argümanlarının ele alınması işlemi genellikle ``syn`` modülündeki parse fonksiyonlarının yardımıyla
+yapılmaktadır.
+
+Örneğin biz ``my_attr`` makromuzu iki argümanı kabul edecek biçimde yazmak isteyelim:
+
+.. code-block:: rust
+
+    #[my_attr(delete)]
+    #[my_attr(noop)]
+
+Bu makroyu yazarken makronun birinci parametresindeki ``TokenStream`` değerini kullanıp parantez içerisindeki
+yazının ne olduğunu anlamaya çalışmalıyız. Tabii bunun pek çok yolu vardır. Örneğin ``attr`` parametresi
+``to_string`` metoduna sokulup ``std::alloc::String`` nesnesi ondan da ``as_str`` ile ``String`` nesnesi elde
+edilip kontrol yapılabilir:
+
+.. code-block:: rust
+
+    #[proc_macro_attribute]
+    pub fn my_attr(attr: TokenStream, item: TokenStream) -> TokenStream {
+        let attr_str = attr.to_string();
+        match attr_str.as_str() {
+            "delete" => TokenStream::new(),
+            "noop" => item,
+            _ => panic!("invalid macro argument!..")
+        }
+    }
+
+Diğer alternatif yazım da şöyle olabilir:
+
+.. code-block:: rust
+
+    #[proc_macro_attribute]
+    pub fn my_attr(args: TokenStream, item: TokenStream) -> TokenStream {
+        let mode = parse_macro_input!(args as Ident);
+
+        if mode == "delete" {
+            TokenStream::new()
+        } else if mode == "noop" {
+            item
+        } else {
+        panic!("Invalid macro argument!..");
+        }
+    }
+
+Burada ``syn`` modülündeki ``parse_macro_input`` makrosu ile ``TokenStream`` değeri ``Ident`` haline getirilmeye
+çalışılmıştır. Sonra da elde edilen ``ident`` yazısı kontrol edilmiştir. Yine alternatif olarak biz ``attr``
+parametresinden iterator elde edip ilk atomu ``TokenTree`` biçiminde elde ederek de makroyu yazabilirdik:
+
+.. code-block:: rust
+
+    #[proc_macro_attribute]
+    pub fn my_attr(args: TokenStream, item: TokenStream) -> TokenStream {
+        let mut iter = args.into_iter();
+
+        let first = match iter.next() {
+            Some(token) => token,
+            None => panic!("Invalid makro argument!.."),
+        };
+
+        if iter.next().is_some() {
+            panic!("Invalid makro argument!..")
+        }
+
+        match first {
+            TokenTree::Ident(ident) => match ident.to_string().as_str() {
+                "delete" => TokenStream::new(),
+                "noop" => item,
+                other => panic!("Invalid makro argument!.."),
+            },
+            other => panic!("Invalid makro argument!.."),
+        }
+    }
+
+===========================================================
+Rust'ta Prosedürel Makrolar (Öznitelik Makroları Örnekleri)
+===========================================================
+
+Fonksiyona Log Mesajı Ekleyen Makro (log_call)
+==============================================
+
+Örneğin bir öznitelik makrosuyla bir fonksiyonun başına ve sonuna log mesajları eklemek isteyelim. Makromuzu şöyle
+kullanacağız:
+
+.. code-block:: rust
+
+    #[log_call]
+    fn add(a: i32, b: i32) -> i32 {
+        a + b
+    }
+
+Makro açıldığında aşağıdaki gibi bir etki oluşturulmak istensin:
+
+.. code-block:: rust
+
+    fn add(a: i32, b: i32) -> i32 {
+        eprintln!("entering add");
+        let __result = { a + b };
+        eprintln!("leaving add");
+        __result
+    }
+
+Burada görüldüğü gibi önce ``stderr`` dosyasına bir giriş mesajı bastırılmış, sonra fonksiyonun içine enjekte
+edilmiş sonra da bir çıkış mesajı yazdırılmıştır. Bu öznitelik makrosunu şöyle yazabiliriz:
+
+.. code-block:: rust
+
+    #[proc_macro_attribute]
+    pub fn log_call(attr: TokenStream, item: TokenStream) -> TokenStream {
+        if !attr.is_empty() {
+            panic!("invalid macro argument!..");
+        }
+
+        let mut func: ItemFn = parse(item).unwrap();
+
+        let fn_name = func.sig.ident.to_string();
+        let original_body = &func.block;
+
+        let new_body: Block = syn::parse_quote!({
+            eprintln!(concat!("entering ", #fn_name));
+            let __log_call_result = #original_body;
+            eprintln!(concat!("leaving ", #fn_name));
+            __log_call_result
+        });
+
+        func.block = Box::new(new_body);
+        quote!(#func).into()
+    }
+
+Makroda önce ``log_call`` isminden sonra parantezler içerisinde argüman yazılıp yazılmadığına bakılmıştır. Eğer
+parantezler içerisine argüman yazılmışsa error verilmiştir:
+
+.. code-block:: rust
+
+    if !attr.is_empty() {
+        panic!("invalid macro argument!..");
+    }
+
+Daha sonra özniteliğin iliştirildiği fonksiyon parse edilmiştir:
+
+.. code-block:: rust
+
+    let mut func: ItemFn = parse(item).unwrap();
+
+Buradaki ``ItemFn`` yapısı ``syn`` modülü içerisindeki fonksiyonu temsil eden yapıdır. Fonksiyon parse edildikten
+sonra artık içeriğine erişilebilir:
+
+.. code-block:: rust
+
+    let fn_name = func.sig.ident.to_string();
+    let original_body = &func.block;
+
+Burada fonksiyonun ismi ve onun gövdesi elde edilmiştir. Daha sonra fonksiyon için yeni bir blok oluşturulmuştur:
+
+.. code-block:: rust
+
+    let new_body: Block = syn::parse_quote!({
+        eprintln!(concat!("entering ", #fn_name));
+        let __log_call_result = #original_body;
+        eprintln!(concat!("leaving ", #fn_name));
+        __log_call_result
+    });
+
+Buradaki ``Block`` yine ``syn`` modülündeki blok deyimini temsil eden yapıdır. Artık yapılacak şey eski bloğu atıp
+onun yerine yeni bloğu yerleştirmektir:
+
+.. code-block:: rust
+
+    func.block = Box::new(new_body);
+
+Buradaki ``func`` değişkeninin ``ItemFn`` türünden olduğuna dikkat ediniz. Önce bunu ``syn`` içerisindeki
+``TokenStream`` türüne dönüştürüp daha sonra ``into`` ile ``proc_macro`` içerisindeki ``TokenStream`` türüne
+dönüştürmemiz gerekir:
+
+.. code-block:: rust
+
+    quote!(#func).into()
+
+Yukarıdaki makronun kullanımını binary crate içerisinde şöyle test edebilirsiniz:
+
+.. code-block:: rust
+
+    use procmacro::{log_call};
+
+    #[log_call]
+    fn foo() {
+        println!("function running...");
+    }
+
+    fn main() {
+        foo();
+    }
+
+.. code-block:: rust
+
+    use proc_macro::TokenStream;
+    use quote::quote;
+    use syn::{parse, ItemFn, Result, Block};
+
+    #[proc_macro_attribute]
+    pub fn log_call(attr: TokenStream, item: TokenStream) -> TokenStream {
+        if !attr.is_empty() {
+            panic!("invalid macro argument!..");
+        }
+
+        let mut func: ItemFn = parse(item).unwrap();
+
+        let fn_name = func.sig.ident.to_string();
+        let original_body = &func.block;
+
+        let new_body: Block = syn::parse_quote!({
+            eprintln!(concat!("entering ", #fn_name));
+            let __log_call_result = #original_body;
+            eprintln!(concat!("leaving ", #fn_name));
+            __log_call_result
+        });
+
+        func.block = Box::new(new_body);
+        quote!(#func).into()
+    }
+
+Yapıya Alan Ekleyen Makro (with_id)
+===================================
+
+Şimdi de öznitelik makrolarıyla bir yapıya bir alan ekleyelim. Makronun kullanımı şöyle olacaktır:
+
+.. code-block:: rust
+
+    #[with_id]
+    struct User {
+        name: String
+    }
+
+Buradan elde edilen yapı şöyle olacaktır:
+
+.. code-block:: rust
+
+    struct User {
+        id: u64, name: String
+    }
+
+Makro şöyle yazılabilir:
+
+.. code-block:: rust
+
+    #[proc_macro_attribute]
+    pub fn with_id(attr: TokenStream, item: TokenStream) -> TokenStream {
+        if !attr.is_empty() {
+            panic!("invalid macro argument!..");
+        }
+
+        let mut st: ItemStruct = parse(item).unwrap();
+
+        match &mut st.fields {
+            Fields::Named(fields) => {
+                let id_field: syn::Field = syn::parse_quote! {
+                    pub id: u64
+                };
+                fields.named.insert(0, id_field);
+            }
+            _ => {
+                panic!("invalid macro!..");
+            }
+        }
+
+        quote!(#st).into()
+    }
+
+Aslında burada yapılanlarla önceki örnekte yapılanlar birbirine çok benzemektedir. Önce yapı parse edilmiş sonra
+onun alanları elde edilmiş ve yeni alan oluşturulup ``insert`` edilmiştir.
+
+.. code-block:: rust
+
+    use proc_macro::TokenStream;
+    use quote::quote;
+    use syn::{parse, Fields, ItemStruct};
+
+    #[proc_macro_attribute]
+    pub fn with_id(attr: TokenStream, item: TokenStream) -> TokenStream {
+        if !attr.is_empty() {
+            panic!("invalid macro argument!..");
+        }
+
+        let mut st: ItemStruct = parse(item).unwrap();
+
+        match &mut st.fields {
+            Fields::Named(fields) => {
+                let id_field: syn::Field = syn::parse_quote! {
+                    pub id: u64
+                };
+                fields.named.insert(0, id_field);
+            }
+            _ => {
+                panic!("invalid macro!..");
+            }
+        }
+
+        quote!(#st).into()
+    }
