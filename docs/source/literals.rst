@@ -42053,3 +42053,5796 @@ isimli bir yapı şöyle tanımlanabilir:
    }
 
 Burada görüldüğü gibi tamamen içi boş olan bir ``MyVec`` değeri oluşturulmaktadır.
+
+=========================================================
+Rust'ta Vektör Yapısı İçin Iterator Desteği ve Kapanımlar
+=========================================================
+
+MyVec<T> Yapısı İçin Temel Metotlar
+===================================
+
+Vektördeki ``capacity`` ve ``len`` değerlerini veren metotları şöyle oluşturabiliriz:
+
+.. code-block:: rust
+
+    impl<T> MyVec<T> {
+        fn new() -> Self {
+            MyVec {
+                vecptr: ptr::null_mut(),
+                capacity: 0,
+                len: 0
+            }
+        }
+
+        pub fn capacity(&self) -> usize {
+            self.capacity
+        }
+
+        pub fn len(&self) -> usize {
+            self.len
+        }
+
+        pub fn is_empty(&self) -> bool {
+            self.len == 0
+        }
+        //...
+    }
+
+``is_empty`` metodu da görüldüğü gibi vektörün boş olup olmadığı bilgisini vermektedir. Şimdi de vektörümüze sona
+eleman ekleyen ``push`` metodunu ekleyelim:
+
+.. code-block:: rust
+
+    use std::ptr;
+    use std::alloc::{alloc, dealloc, realloc, Layout};
+
+    impl<T> MyVec<T> {
+        //...
+
+        pub fn push(&mut self, value: T) {
+            if self.len == self.capacity {
+                self.grow();
+            }
+            unsafe {
+                ptr::write(self.vecptr.add(self.len), value);
+            }
+            self.len += 1;
+        }
+
+        fn grow(&mut self) {
+            let new_cap = if self.capacity == 0 { 4 } else { self.capacity * 2 };
+            let new_layout = Layout::array::<T>(new_cap).expect("invalid layout!");
+
+            let new_ptr = if self.capacity == 0 {
+                unsafe { alloc(new_layout) }
+            } else {
+                let old_layout = Layout::array::<T>(self.capacity).unwrap();
+                unsafe { realloc(self.vecptr as *mut u8, old_layout, new_layout.size()) }
+            };
+
+            self.vecptr = new_ptr as *mut T;
+            self.capacity = new_cap;
+        }
+    }
+
+``push`` metodunda önce ``self.len == self.capacity`` kontrolünün yapıldığını görüyorsunuz. Eğer bu iki değer eşitse
+bu durumda vektör ``grow`` metodu çağrılarak iki kat büyütülmüştür. ``grow`` metodunda büyütme için ``std::alloc``
+modülündeki ``realloc`` fonksiyonunun kullanıldığına dikkat ediniz. Ancak Rust'ta henüz ``alloc`` yapmadan ``realloc``
+işlemi yapılamamaktadır. Bu nedenle büyütme işlemi şöyle yapılmıştır:
+
+.. code-block:: rust
+
+    let new_ptr = if self.capacity == 0 {
+        unsafe { alloc(new_layout) }
+    }
+    else {
+        let old_layout = Layout::array::<T>(self.capacity).unwrap();
+        unsafe { realloc(self.vecptr as *mut u8, old_layout, new_layout.size()) }
+    };
+
+MyVec<T> Yapısına IntoIterator Desteğinin Verilmesi
+===================================================
+
+Şimdi de ``MyVec`` yapımıza asıl konumuz olan ``IntoIterator`` desteğini verelim. ``IntoIterator`` trait'inin
+tüketici bir dolaşma yaptığını anımsayınız. ``IntoIterator`` desteği şöyle verebiliriz:
+
+.. code-block:: rust
+
+    impl<T> IntoIterator for MyVec<T> {
+        type Item = T;
+        type IntoIter = MyVecIterator<T>;
+
+        fn into_iter(self) -> MyVecIterator<T> {
+            let mvi = MyVecIterator {
+                ptr: self.vecptr,
+                capacity: self.capacity,
+                len: self.len,
+                cur_index: 0,
+            };
+            std::mem::forget(self);
+            mvi
+        }
+    }
+
+Görüldüğü gibi ``into_iter`` metodu ``MyVecIterator<T>`` türünden bir iteratör nesnesi vermektedir.
+``MyVecIterator<T>`` türü de şöyle tanımlanmıştır:
+
+.. code-block:: rust
+
+    struct MyVecIterator<T> {
+        ptr: *mut T,
+        capacity: usize,
+        len: usize,
+        cur_index: usize,
+    }
+
+``into_iter`` metodunda ``std::mem::forget`` fonksiyonu çağrılarak ana ``MyVec`` nesnesi için ``drop`` işleminin
+yapılması engellenmiştir. Eğer bu çağrı yapılmazsa iteratör yoluyla elemanlar tüketildikten sonra ana ``MyVec`` nesnesi
+için de ``drop`` işlemi yapılırdı. Bu da tanımsız davranışa yol açardı. ``MyVecIterator`` yapısı için ``Iterator``
+trait'i de şöyle desteklenmiştir:
+
+.. code-block:: rust
+
+    impl<T> Iterator for MyVecIterator<T> {
+        type Item = T;
+
+        fn next(&mut self) -> Option<Self::Item> {
+            if self.cur_index == self.len {
+                return None;
+            }
+            let item = unsafe { ptr::read(self.ptr.add(self.cur_index)) };
+            self.cur_index += 1;
+            Some(item)
+        }
+    }
+
+Burada bir noktaya dikkat ediniz. Orijinal nesnedeki değerler ``read`` fonksiyonu ile kopyalanarak elde edilmektedir.
+Fakat yukarıda da belirttiğimiz gibi orijinal nesne için zaten ``drop`` işlemi yapılmayacaktır. Ancak burada iki
+noktaya dikkat etmek gerekir:
+
+1) ``for`` döngüsünden ``break`` ile erken çıkılırsa vektördeki bazı değerler ``drop`` edilmemiş olacaktır.
+2) Ana ``MyVec`` nesnesinin ``vecptr`` elemanının gösterdiği alan halen boşaltılmamıştır.
+
+İşte bu sorunları ``MyVecIterator<T>`` yapımız için yazacağımız ``drop`` metodunda giderebiliriz:
+
+.. code-block:: rust
+
+    impl<T> Drop for MyVecIterator<T> {
+        fn drop(&mut self) {
+            for i in self.cur_index..self.len {
+                unsafe {
+                    ptr::drop_in_place(self.ptr.add(i));
+                }
+            }
+            let layout = Layout::array::<T>(self.capacity).unwrap();
+            unsafe {
+                dealloc(self.ptr as *mut u8, layout);
+            }
+        }
+    }
+
+Burada manuel ``drop`` işleminin vektörün her elemanı için değil ``cur_index`` alanının belirttiği elemandan itibaren
+yapıldığına dikkat ediniz. Eğer vektördeki tüm elemanlar tüketilmişse zaten ``cur_index`` değeri ``len`` değerine eşit
+olacak ve bu döngü hiç dönmeyecektir. Nihayet metodun sonunda asıl ``MyVec`` nesnesinin ``vecptr`` göstericisinin
+gösterdiği heap alanı ``dealloc`` fonksiyonu ile serbest bırakılmıştır. ``capacity`` alanının buradaki ``Layout``
+değerinin oluşturulabilmesi için ``MyVecIterator<T>`` yapısına geçirildiğine dikkat ediniz.
+
+Tabii biz hiç vektörümüzü iteratör yoluyla tüketmezsek vektörümüzün yine boşaltılması gerekir. Yani bizim ``MyVec<T>``
+için ``drop`` metodunu da yazmamız gerekir:
+
+.. code-block:: rust
+
+    impl<T> Drop for MyVec<T> {
+        fn drop(&mut self) {
+            for i in 0..self.len {
+                unsafe {
+                    ptr::drop_in_place(self.vecptr.add(i));
+                }
+            }
+            let layout = Layout::array::<T>(self.capacity).unwrap();
+            unsafe {
+                dealloc(self.vecptr as *mut u8, layout);
+            }
+        }
+    }
+
+Yukarıdaki tasarımın alternatifi şöyle de olabilirdi: Biz ``MyVecIterator<T>`` yapısına doğrudan sahiplik devri ile
+``MyVec`` nesnesini de geçirebilirdik.
+
+Artık vektörümüzü aşağıdaki gibi bir test kodu ile dolaşabiliriz:
+
+.. code-block:: rust
+
+    fn main() {
+        let mut mv: MyVec<Sample> = MyVec::new();
+
+        mv.push(Sample::new(10));
+        mv.push(Sample::new(20));
+        mv.push(Sample::new(30));
+        mv.push(Sample::new(40));
+        mv.push(Sample::new(50));
+
+        for s in mv {
+            s.disp();
+        }
+    }
+
+    struct Sample {
+        val: i32,
+    }
+
+    impl Sample {
+        fn new(val: i32) -> Self {
+            Self {val}
+        }
+
+        fn disp(&self) {
+            println!("Sample({})", self.val);
+        }
+    }
+
+    impl Drop for Sample {
+        fn drop(&mut self) {
+            println!("Dropping Sample({})", self.val);
+        }
+    }
+
+Vektör Elemanlarının Referans Yoluyla Dolaşılması: iter Metodu
+==============================================================
+
+Şimdi de vektör elemanlarının referans yolu ile dolaşılmasını sağlayalım. Daha önceden de belirttiğimiz gibi Rust'ta
+bunun için kullanılan kalıp yapıya ``iter`` ve ``iter_mut`` metotlarının eklenmesidir. Bu metotlar referans yoluyla
+dolaşımı sağlayacak bir iteratör nesnesine geri dönmelidir. Şimdi ``MyVec`` yapımıza ``iter`` metodunu ekleyelim:
+
+.. code-block:: rust
+
+    impl<T> MyVec<T> {
+        //...
+
+        fn iter(&self) -> MyVecRefIterator<T> {
+            MyVecRefIterator {
+                ptr: self.vecptr,
+                len: self.len,
+                cur_index: 0,
+                _fantom: std::marker::PhantomData,
+            }
+        }
+    }
+
+Burada görüldüğü gibi ``iter`` metodu ``MyVecRefIterator`` türünden bir iteratör yapısıyla geri döndürülmüştür. Bu yapı
+şöyle tanımlanmıştır:
+
+.. code-block:: rust
+
+    struct MyVecRefIterator<'a, T> {
+        ptr: *const T,
+        len: usize,
+        cur_index: usize,
+        _fantom: std::marker::PhantomData<&'a T>,
+    }
+
+Yapının ``_fantom`` alanının ``PhantomData`` türünden olduğuna dikkat ediniz. Anımsayacağınız gibi ``PhantomData``
+türü bir yapı ya da ``enum`` türü bir ömür parametresine sahipse ancak bu türün hiçbir elemanı bu ömür parametresini
+kullanmıyorsa oluşacak error durumunu engellemek için dummy bir alan oluşturmak için kullanılmaktadır. Şimdi de
+``MyVecRefIterator<'a, T>`` türünün ``Iterator`` trait'ini desteklemesini sağlayalım:
+
+.. code-block:: rust
+
+    impl<'a, T> Iterator for  MyVecRefIterator<'a, T> {
+        type Item = &'a T;
+
+        fn next(&mut self) -> Option<Self::Item> {
+            if self.cur_index == self.len {
+                None
+            }
+            else {
+                let item = unsafe { &*self.ptr.add(self.cur_index) };
+                self.cur_index += 1;
+                Some(item)
+            }
+        }
+    }
+
+``Iterator`` trait'inden gelen ``Item`` ilişkili türünün artık ``&T`` türünden olduğuna dikkat ediniz. Yani her
+``next`` işlemi bize vektörün bir elemanının referansını (adresini) vermektedir.
+
+Artık vektörümüzü referans yoluyla da dolaşabiliriz. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let mut mv: MyVec<Sample> = MyVec::new();
+
+        mv.push(Sample::new(10));
+        mv.push(Sample::new(20));
+        mv.push(Sample::new(30));
+        mv.push(Sample::new(40));
+        mv.push(Sample::new(50));
+
+        for r in mv.iter() {
+            r.disp();
+        }
+    }
+
+    struct Sample {
+        val: i32,
+    }
+
+    impl Sample {
+        fn new(val: i32) -> Self {
+            Self {val}
+        }
+
+        fn disp(&self) {
+            println!("Sample({})", self.val);
+        }
+    }
+
+iter_mut Metodu ve &MyVec<T> / &mut MyVec<T> İçin IntoIterator Desteği
+======================================================================
+
+Şimdi de aynı biçimde ``MyVec<T>`` yapımıza ``iter_mut`` metodunu ekleyelim:
+
+.. code-block:: rust
+
+    impl<T> MyVec<T> {
+        //...
+
+        fn iter_mut(&mut self) -> MyVecRefMutIterator<T> {
+            MyVecRefMutIterator {
+                ptr: self.vecptr,
+                len: self.len,
+                cur_index: 0,
+                _fantom: std::marker::PhantomData,
+            }
+        }
+    }
+
+Burada ``iter_mut`` metodunun parametresinin ``&mut self`` olduğuna ve metodun ``MyVecRefMutIterator<T>`` türünden bir
+iteratör nesnesiyle geri döndüğüne dikkat ediniz. ``MyVecRefMutIterator<T>`` şöyle tanımlanmıştır:
+
+.. code-block:: rust
+
+    struct MyVecRefMutIterator<'a, T> {
+        ptr: *mut T,
+        len: usize,
+        cur_index: usize,
+        _fantom: std::marker::PhantomData<&'a T>,
+    }
+
+``ptr`` alanının artık ``mut`` bir gösterici olduğuna dikkat ediniz. ``MyVecRefMutIterator<'a, T>`` türüne iteratör
+desteğini de şöyle verebiliriz:
+
+.. code-block:: rust
+
+    impl<'a, T> Iterator for  MyVecRefMutIterator<'a, T> {
+        type Item = &'a mut T;
+
+        fn next(&mut self) -> Option<Self::Item> {
+            if self.cur_index == self.len {
+                None
+            }
+            else {
+                let item = unsafe { &mut *self.ptr.add(self.cur_index) };
+                self.cur_index += 1;
+                Some(item)
+            }
+        }
+    }
+
+Anımsanacağı gibi dizileri, ``Vec`` yapısını, ``HashMap`` yapısını, ``LinkedList`` yapısını ``iter`` ya da
+``iter_mut`` metotlarıyla dolaşmanın eşdeğer biçimi doğrudan ``&`` ya da ``&mut`` operatörü ile adres alarak
+dolaşmaydı. Örneğin:
+
+.. code-block:: rust
+
+    let mut a: [i32; 5] = [10, 20, 30, 40, 50];
+
+    for r in a.iter() {
+        //...
+    }
+
+Bu biçimdeki dolaşmayla aşağıdaki biçimde dolaşma eşdeğer etkiyi yaratmaktaydı:
+
+.. code-block:: rust
+
+    let a: [i32; 5] = [10, 20, 30, 40, 50];
+
+    for r in &a {
+        //...
+    }
+
+Benzer biçimde:
+
+.. code-block:: rust
+
+    for r in a.iter_mut() {
+        //...
+    }
+
+Biçiminde dolaşmayla aşağıdaki biçimde dolaşma eşdeğer etkiyi yaratmaktaydı:
+
+.. code-block:: rust
+
+    for r in &mut a {
+        //...
+    }
+
+Aynı eşdeğerliliği yazmış olduğumuz ``MyVec`` türü için de oluşturabiliriz. Biz ``MyVec`` yapısını aşağıdaki gibi
+kullanabilmek istiyoruz:
+
+.. code-block:: rust
+
+    for r in &mv {
+        r.disp();
+    }
+
+Burada ``&mv`` ile ``into_iter`` çağrılacağına göre ``&MyVec<T>`` türünün ``IntoIterator`` trait'ini desteklemesi
+gerekmektedir. Bu desteği şöyle verebiliriz:
+
+.. code-block:: rust
+
+    impl<'a, T> IntoIterator for &'a MyVec<T> {
+        type Item = &'a T;
+        type IntoIter =  MyVecRefIterator<'a, T>;
+
+        fn into_iter(self) -> MyVecRefIterator<'a, T> {
+            self.iter()
+        }
+    }
+
+Burada görüldüğü gibi ``&MyVec<T>`` türü için ``IntoIterator`` desteği verilmiştir. ``self.iter()`` metodu zaten
+``MyVecRefIterator<'a, T>`` türünden değeri oluşturmaktadır. Benzer biçimde ``&mut MyVec`` türü için de
+``IntoIterator`` trait'ini aşağıdaki gibi destekleyebiliriz:
+
+.. code-block:: rust
+
+    impl<'a, T> IntoIterator for &'a mut MyVec<T> {
+        type Item = &'a mut T;
+        type IntoIter =  MyVecRefMutIterator<'a, T>;
+
+        fn into_iter(self) -> MyVecRefMutIterator<'a, T> {
+            self.iter_mut()
+        }
+    }
+
+Aşağıda tüm örnek bir bütün olarak verilmiştir.
+
+.. code-block:: rust
+
+    use std::ptr;
+    use std::alloc::{alloc, dealloc, realloc, Layout};
+
+    fn main() {
+        let mut mv: MyVec<Sample> = MyVec::new();
+
+        mv.push(Sample::new(10));
+        mv.push(Sample::new(20));
+        mv.push(Sample::new(30));
+        mv.push(Sample::new(40));
+        mv.push(Sample::new(50));
+
+        for r in mv.iter() {
+            r.disp();
+        }
+
+        println!("----------------");
+
+        for r in &mv {
+            r.disp();
+        }
+
+        println!("----------------");
+
+        for r in mv.iter_mut() {
+            r.val += 1;
+        }
+
+        for r in mv.iter() {
+            r.disp();
+        }
+    }
+
+    struct Sample {
+        val: i32,
+    }
+
+    impl Sample {
+        fn new(val: i32) -> Self {
+            Self {val}
+        }
+
+        fn disp(&self) {
+            println!("Sample({})", self.val);
+        }
+    }
+
+    impl Drop for Sample {
+        fn drop(&mut self) {
+            println!("Dropping Sample({})", self.val);
+        }
+    }
+
+    struct MyVec<T> {
+        vecptr: *mut T,
+        capacity: usize,
+        len: usize,
+    }
+
+    impl<T> MyVec<T> {
+        fn new() -> Self {
+            MyVec {
+                vecptr: ptr::null_mut(),
+                capacity: 0,
+                len: 0
+            }
+        }
+
+        pub fn capacity(&self) -> usize {
+            self.capacity
+        }
+
+        pub fn len(&self) -> usize {
+            self.len
+        }
+
+        pub fn is_empty(&self) -> bool {
+            self.len == 0
+        }
+
+        pub fn push(&mut self, value: T) {
+            if self.len == self.capacity {
+                self.grow();
+            }
+            unsafe {
+                ptr::write(self.vecptr.add(self.len), value);
+            }
+            self.len += 1;
+        }
+
+        fn grow(&mut self) {
+            let new_cap = if self.capacity == 0 { 4 } else { self.capacity * 2 };
+            let new_layout = Layout::array::<T>(new_cap).expect("invalid layout!");
+
+            let new_ptr = if self.capacity == 0 {
+                unsafe { alloc(new_layout) }
+            }
+            else {
+                let old_layout = Layout::array::<T>(self.capacity).unwrap();
+                unsafe { realloc(self.vecptr as *mut u8, old_layout, new_layout.size()) }
+            };
+
+            self.vecptr = new_ptr as *mut T;
+            self.capacity = new_cap;
+        }
+
+        fn iter(&self) -> MyVecRefIterator<T> {
+            MyVecRefIterator {
+                ptr: self.vecptr,
+                len: self.len,
+                cur_index: 0,
+                _fantom: std::marker::PhantomData,
+            }
+        }
+
+        fn iter_mut(&mut self) -> MyVecRefMutIterator<T> {
+            MyVecRefMutIterator {
+                ptr: self.vecptr,
+                len: self.len,
+                cur_index: 0,
+                _fantom: std::marker::PhantomData,
+            }
+        }
+    }
+
+    impl<T> IntoIterator for MyVec<T> {
+        type Item = T;
+        type IntoIter = MyVecIterator<T>;
+
+        fn into_iter(self) -> MyVecIterator<T> {
+            let mvi = MyVecIterator {
+                ptr: self.vecptr,
+                capacity: self.capacity,
+                len: self.len,
+                cur_index: 0,
+
+            };
+            std::mem::forget(self);
+            mvi
+        }
+    }
+
+    struct MyVecIterator<T> {
+        ptr: *mut T,
+        capacity: usize,
+        len: usize,
+        cur_index: usize,
+    }
+
+    impl<T> Iterator for MyVecIterator<T> {
+        type Item = T;
+
+        fn next(&mut self) -> Option<Self::Item> {
+            if self.cur_index == self.len {
+                return None;
+            }
+            let item = unsafe { ptr::read(self.ptr.add(self.cur_index)) };
+            self.cur_index += 1;
+            Some(item)
+        }
+    }
+
+    impl<T> Drop for MyVecIterator<T> {
+        fn drop(&mut self) {
+            for i in self.cur_index..self.len {
+                unsafe {
+                    ptr::drop_in_place(self.ptr.add(i));
+                }
+            }
+            let layout = Layout::array::<T>(self.capacity).unwrap();
+            unsafe {
+                dealloc(self.ptr as *mut u8, layout);
+            }
+        }
+    }
+
+    impl<'a, T> IntoIterator for &'a MyVec<T> {
+        type Item = &'a T;
+        type IntoIter =  MyVecRefIterator<'a, T>;
+
+        fn into_iter(self) -> MyVecRefIterator<'a, T> {
+            self.iter()
+        }
+    }
+
+    impl<'a, T> IntoIterator for &'a mut MyVec<T> {
+        type Item = &'a mut T;
+        type IntoIter =  MyVecRefMutIterator<'a, T>;
+
+        fn into_iter(self) -> MyVecRefMutIterator<'a, T> {
+            self.iter_mut()
+        }
+    }
+
+    impl<T> Drop for MyVec<T> {
+        fn drop(&mut self) {
+            for i in 0..self.len {
+                unsafe {
+                    ptr::drop_in_place(self.vecptr.add(i));
+                }
+            }
+            let layout = Layout::array::<T>(self.capacity).unwrap();
+            unsafe {
+                dealloc(self.vecptr as *mut u8, layout);
+            }
+        }
+    }
+
+    struct MyVecRefIterator<'a, T> {
+        ptr: *const T,
+        len: usize,
+        cur_index: usize,
+        _fantom: std::marker::PhantomData<&'a T>,
+    }
+
+    impl<'a, T> Iterator for  MyVecRefIterator<'a, T> {
+        type Item = &'a T;
+
+        fn next(&mut self) -> Option<Self::Item> {
+            if self.cur_index == self.len {
+                None
+            }
+            else {
+                let item = unsafe { &*self.ptr.add(self.cur_index) };
+                self.cur_index += 1;
+                Some(item)
+            }
+        }
+    }
+
+    struct MyVecRefMutIterator<'a, T> {
+        ptr: *mut T,
+        len: usize,
+        cur_index: usize,
+        _fantom: std::marker::PhantomData<&'a T>,
+    }
+
+    impl<'a, T> Iterator for  MyVecRefMutIterator<'a, T> {
+        type Item = &'a mut T;
+
+        fn next(&mut self) -> Option<Self::Item> {
+            if self.cur_index == self.len {
+                None
+            }
+            else {
+                let item = unsafe { &mut *self.ptr.add(self.cur_index) };
+                self.cur_index += 1;
+                Some(item)
+            }
+        }
+    }
+
+NonNull<T> Kullanımı
+====================
+
+Biz yukarıdaki örnekte karmaşıklık oluşturmamak için ``MyVec`` yapısındaki göstericiyi ``NonNull`` olarak almadık.
+Aslında daha güvenli bir yaklaşım ``MyVec`` yapısının şöyle olmasıdır:
+
+.. code-block:: rust
+
+    struct MyVec<T> {
+        vecptr: NonNull<T>,
+        capacity: usize,
+        len: usize,
+    }
+
+Gerçekten standart kütüphanedeki ``Vec`` yapısı da yukarıdaki gibi ``NonNull<T>`` kullanılarak
+gerçekleştirilmiştir. Tabii bu durumda bizim kod üzerinde pek çok yerde değişiklik yapmamız gerekir. Aşağıda değişiklik
+yapılmış kodu bir bütün olarak veriyoruz.
+
+.. code-block:: rust
+
+    use std::ptr::{self, NonNull};
+    use std::alloc::{alloc, dealloc, realloc, Layout};
+
+    fn main() {
+        let mut mv: MyVec<Sample> = MyVec::new();
+
+        mv.push(Sample::new(10));
+        mv.push(Sample::new(20));
+        mv.push(Sample::new(30));
+        mv.push(Sample::new(40));
+        mv.push(Sample::new(50));
+
+        for r in mv.iter() {
+            r.disp();
+        }
+
+        println!("----------------");
+
+        for r in &mv {
+            r.disp();
+        }
+
+        println!("----------------");
+
+        for r in mv.iter_mut() {
+            r.val += 1;
+        }
+
+        for r in mv.iter() {
+            r.disp();
+        }
+    }
+
+    struct Sample {
+        val: i32,
+    }
+
+    impl Sample {
+        fn new(val: i32) -> Self {
+            Self {val}
+        }
+
+        fn disp(&self) {
+            println!("Sample({})", self.val);
+        }
+    }
+
+    impl Drop for Sample {
+        fn drop(&mut self) {
+            println!("Dropping Sample({})", self.val);
+        }
+    }
+
+    struct MyVec<T> {
+        vecptr: NonNull<T>,  // dangling ile başlatılır; capacity == 0 iken asla dereference edilmez
+        capacity: usize,
+        len: usize,
+    }
+
+    impl<T> MyVec<T> {
+        fn new() -> Self {
+            MyVec {
+                vecptr: NonNull::dangling(),  // null_mut() yerine dangling pointer
+                capacity: 0,
+                len: 0
+            }
+        }
+
+        pub fn capacity(&self) -> usize {
+            self.capacity
+        }
+
+        pub fn len(&self) -> usize {
+            self.len
+        }
+
+        pub fn is_empty(&self) -> bool {
+            self.len == 0
+        }
+
+        pub fn push(&mut self, value: T) {
+            if self.len == self.capacity {
+                self.grow();
+            }
+            unsafe {
+                ptr::write(self.vecptr.as_ptr().add(self.len), value);
+            }
+            self.len += 1;
+        }
+
+        fn grow(&mut self) {
+            let new_cap = if self.capacity == 0 { 4 } else { self.capacity * 2 };
+            let new_layout = Layout::array::<T>(new_cap).expect("invalid layout!");
+
+            let new_ptr = if self.capacity == 0 {
+                unsafe { alloc(new_layout) }
+            }
+            else {
+                let old_layout = Layout::array::<T>(self.capacity).unwrap();
+                unsafe { realloc(self.vecptr.as_ptr() as *mut u8, old_layout, new_layout.size()) }
+            };
+
+            // NonNull::new_unchecked: alloc/realloc null döndürürse tanımsız davranış;
+            // standart kütüphanedeki Vec de aynı yaklaşımı kullanır
+            self.vecptr = unsafe { NonNull::new_unchecked(new_ptr as *mut T) };
+            self.capacity = new_cap;
+        }
+
+        fn iter(&self) -> MyVecRefIterator<T> {
+            MyVecRefIterator {
+                ptr: self.vecptr,
+                len: self.len,
+                cur_index: 0,
+                _fantom: std::marker::PhantomData,
+            }
+        }
+
+        fn iter_mut(&mut self) -> MyVecRefMutIterator<T> {
+            MyVecRefMutIterator {
+                ptr: self.vecptr,
+                len: self.len,
+                cur_index: 0,
+                _fantom: std::marker::PhantomData,
+            }
+        }
+    }
+
+    impl<T> IntoIterator for MyVec<T> {
+        type Item = T;
+        type IntoIter = MyVecIterator<T>;
+
+        fn into_iter(self) -> MyVecIterator<T> {
+            let mvi = MyVecIterator {
+                ptr: self.vecptr,
+                capacity: self.capacity,
+                len: self.len,
+                cur_index: 0,
+            };
+            std::mem::forget(self);
+            mvi
+        }
+    }
+
+    struct MyVecIterator<T> {
+        ptr: NonNull<T>,
+        capacity: usize,
+        len: usize,
+        cur_index: usize,
+    }
+
+    impl<T> Iterator for MyVecIterator<T> {
+        type Item = T;
+
+        fn next(&mut self) -> Option<Self::Item> {
+            if self.cur_index == self.len {
+                return None;
+            }
+            let item = unsafe { ptr::read(self.ptr.as_ptr().add(self.cur_index)) };
+            self.cur_index += 1;
+            Some(item)
+        }
+    }
+
+    impl<T> Drop for MyVecIterator<T> {
+        fn drop(&mut self) {
+            for i in self.cur_index..self.len {
+                unsafe {
+                    ptr::drop_in_place(self.ptr.as_ptr().add(i));
+                }
+            }
+            if self.capacity > 0 {
+                let layout = Layout::array::<T>(self.capacity).unwrap();
+                unsafe {
+                    dealloc(self.ptr.as_ptr() as *mut u8, layout);
+                }
+            }
+        }
+    }
+
+    impl<'a, T> IntoIterator for &'a MyVec<T> {
+        type Item = &'a T;
+        type IntoIter = MyVecRefIterator<'a, T>;
+
+        fn into_iter(self) -> MyVecRefIterator<'a, T> {
+            self.iter()
+        }
+    }
+
+    impl<'a, T> IntoIterator for &'a mut MyVec<T> {
+        type Item = &'a mut T;
+        type IntoIter = MyVecRefMutIterator<'a, T>;
+
+        fn into_iter(self) -> MyVecRefMutIterator<'a, T> {
+            self.iter_mut()
+        }
+    }
+
+    impl<T> Drop for MyVec<T> {
+        fn drop(&mut self) {
+            for i in 0..self.len {
+                unsafe {
+                    ptr::drop_in_place(self.vecptr.as_ptr().add(i));
+                }
+            }
+            if self.capacity > 0 {
+                let layout = Layout::array::<T>(self.capacity).unwrap();
+                unsafe {
+                    dealloc(self.vecptr.as_ptr() as *mut u8, layout);
+                }
+            }
+        }
+    }
+
+    struct MyVecRefIterator<'a, T> {
+        ptr: NonNull<T>,
+        len: usize,
+        cur_index: usize,
+        _fantom: std::marker::PhantomData<&'a T>,
+    }
+
+    impl<'a, T> Iterator for MyVecRefIterator<'a, T> {
+        type Item = &'a T;
+
+        fn next(&mut self) -> Option<Self::Item> {
+            if self.cur_index == self.len {
+                None
+            }
+            else {
+                let item = unsafe { &*self.ptr.as_ptr().add(self.cur_index) };
+                self.cur_index += 1;
+                Some(item)
+            }
+        }
+    }
+
+    struct MyVecRefMutIterator<'a, T> {
+        ptr: NonNull<T>,
+        len: usize,
+        cur_index: usize,
+        _fantom: std::marker::PhantomData<&'a T>,
+    }
+
+    impl<'a, T> Iterator for MyVecRefMutIterator<'a, T> {
+        type Item = &'a mut T;
+
+        fn next(&mut self) -> Option<Self::Item> {
+            if self.cur_index == self.len {
+                None
+            }
+            else {
+                let item = unsafe { &mut *self.ptr.as_ptr().add(self.cur_index) };
+                self.cur_index += 1;
+                Some(item)
+            }
+        }
+    }
+
+Kapanımlar (Closures)
+=====================
+
+Kursumuzun bu bölümünde Rust'ta *kapanımlar (closures)* kullanımı üzerinde duracağız. Programlama dillerinde bir ifade
+içerisinde fonksiyonların oluşturularak kullanılabilmesi durumuna *lambda ifadeleri (lambda expression)* ya da
+*kapanım (closure)* denilmektedir. Rust *lambda expression* terimi yerine *closure* terimini kullanmayı seçmiştir.
+Lambda ifadeleri ya da kapanımlar fonksiyonel programlama dillerinden imperatif dillere aktarılmış özelliklerdendir.
+Dolayısıyla dili daha fonksiyonel hale getirmektedir.
+
+Eğer bir fonksiyon ya da metot parametre olarak bizden bir fonksiyon istiyorsa normal olarak biz o fonksiyonu önce
+tanımlarız sonra argüman olarak veririz. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let v = vec![10, 20, 30, 40, 50];
+
+        v.iter().for_each(foo);
+    }
+
+    fn foo(r: &i32) {
+        println!("{}", *r);
+    }
+
+Burada ``for_each`` metodu ``Iterator`` trait'inden gelmektedir. Anımsanacağı gibi ``iter`` metotları elemanların
+referanslarıyla dolaşım yapmaktadır. İşte ``for_each`` metodu her elemanın referansını alarak parametresiyle belirtilen
+fonksiyonu çağırmaktadır. İşte biz *önce fonksiyonu tanımla sonra fonksiyonu argüman olarak ver* yaklaşımı yerine
+doğrudan fonksiyonu ifade içerisinde oluşturup argüman olarak verebilmekteyiz. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let v = vec![10, 20, 30, 40, 50];
+
+        v.iter().for_each(|r| { println!("{}", *r)});
+    }
+
+Burada ``for_each`` metodu ``Iterator`` trait'inden gelmektedir. ``Iterator`` trait'inden gelen ``map`` metodu da
+benzer mekanizmayı kullanmaktadır. ``map`` metodu bizden bir fonksiyon alır, dolaşımdan elde ettiği her değeri o
+fonksiyona verir ve fonksiyonların geri dönüş değerlerinden oluşan yeni bir ``Iterator`` nesnesine geri döner.
+Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let v = vec![10, 20, 30, 40, 50];
+        let k: Vec<i32>;
+
+        k = v.iter().map(foo).collect();
+        println!("{:?}", k);            // [11, 21, 31, 41, 51]
+    }
+
+    fn foo(r: &i32) -> i32 {
+        *r + 1
+    }
+
+Biz bu örnekte vektör içerisindeki elemanların referansları ile ``foo`` fonksiyonunu çağırıp bu fonksiyonun
+geri döndürdüğü değerlerden bir vektör oluşturduk. Bu işlemi kapanımla daha basit bir biçimde yapabilirdik:
+
+.. code-block:: rust
+
+    fn main() {
+        let v = vec![10, 20, 30, 40, 50];
+        let k: Vec<i32>;
+
+        k = v.iter().map(|r| *r + 1).collect();
+        println!("{:?}", k);
+    }
+
+``Iterator`` trait'inin ``filter`` isimli metodu bizden bir fonksiyon ister. Dolaşımdan elde ettiği değerlerin
+referansları ile bizden aldığı fonksiyonu çağırır, ``true`` ile geri dönen değerleri asıl veri yapısından taşıyarak
+veren dolaşılabilir bir nesne ile geri döner. Bu metot *koşulu sağlayan elemanların elde edilmesinde* kullanılmaktadır.
+Taşıma işlemi yaptığı için metodun ``into_iter`` gibi bir metodun geri döndürdüğü iteratör ile çağrılması uygundur.
+Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let v = vec![10, 3, 7, 4, 9];
+        let k: Vec<i32>;
+
+        k = v.into_iter().filter(foo).collect();
+        println!("{:?}", k);        // [10, 4]
+    }
+
+    fn foo(r: &i32) -> bool {
+        *r % 2 == 0
+    }
+
+Burada ``v`` vektörünün çift olan elemanları vektörden taşınarak diğer vektöre yerleştirilmiştir. Callback fonksiyonun
+parametresinin referans olduğuna ve geri dönüş değerinin de ``bool`` türden olduğuna dikkat ediniz. Aynı işlemi
+kapanımla daha basit bir biçimde şöyle yapabilirdik:
+
+.. code-block:: rust
+
+    fn main() {
+        let v = vec![10, 3, 7, 4, 9];
+        let k: Vec<i32>;
+
+        k = v.into_iter().filter(|r| *r % 2 == 0).collect();
+        println!("{:?}", k);            // [10, 4]
+    }
+
+Kapanımların Genel Biçimleri
+============================
+
+Rust'ta kapanım işlemlerinin genel biçimleri şöyledir:
+
+1) ``|| <ifade>`` ya da ``|| { ... }``
+
+2) ``|<parametre_listesi>| <ifade>`` ya da ``|<parametre_listesi>| { ... }``
+
+3) ``|<parametre>: <tür>, parametre: <tür>, ...| <ifade>`` ya da
+   ``|<parametre>: <tür>, parametre: <tür>, ...| { ... }``
+
+4) ``|<parametreler>| -> <geri_dönüş_değeri_türü> { ... }``
+
+Genel biçimlerdeki ifade eğer tek bir ifadeyi belirtmektedir. Ancak kapanım birden fazla deyim içeriyorsa blok
+oluşturmak zorunludur. Kapanım için geri dönüş değeri belirtiliyorsa da kapanım için blok oluşturmak zorunludur.
+
+Rust'ta (tıpkı C++'ta olduğu gibi) her kapanım diğerlerinden farklı bir tür belirtmektedir. Biz kapanıma ilişkin tür
+bilgisini elde edemeyiz ve onu kullanamayız. Ancak bu türü derleyici bildiği için bir kapanımı ``let`` deyimiyle bir
+değişkene atayabiliriz. Örneğin:
+
+.. code-block:: rust
+
+    let closure = |a| a * a;
+
+Burada biz ``closure`` değişkeninin türünü bilmiyoruz. Onu yalnızca derleyici biliyor. Örneğin:
+
+.. code-block:: rust
+
+    let c1 = || ->i32 {println!("Ok"); 100};
+    let mut c2 = || ->i32 {println!("Ok"); 100};
+
+Burada ``c1`` ve ``c2`` kapanımları tamamen aynı atomlardan oluşmaktadır. Ancak bunların türleri yine de farklıdır. Bu
+nedenle örneğin biz ``c1`` kapanımını ``c2`` kapanımına atayamayız:
+
+.. code-block:: rust
+
+    c2 = c1;        // error!
+
+Kapanım türünden değişkenler ve değerler fonksiyon çağırma operatörüyle kullanılabilmektedir. Bu durumda kapanım bir
+fonksiyon gibi çağrılabilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let closure = |a| a * a;
+        let result: i32;
+
+        result = closure(10);
+        println!("{}", result);     // 100
+    }
+
+Görüldüğü gibi biz ``closure`` isimli değişkenin türünü bilmiyor olsak da onu bir fonksiyon gibi çağırabilmekteyiz.
+
+Peki biz bir kapanımın türünü bilmediğimize göre onun türünü yalnızca derleyici bildiğine göre bir kapanımı bir
+fonksiyona nasıl parametre olarak geçirebiliriz? Örneğin:
+
+.. code-block:: rust
+
+    let f = |a| {println!("{}", a)};
+
+Burada ``f`` bir kapanımdır. Ancak biz türünü bilmemekteyiz. ``f`` kapanımını ``foo`` fonksiyonuna argüman olarak
+geçirecek olalım:
+
+.. code-block:: rust
+
+    foo(f);
+
+Peki ``foo`` fonksiyonunu nasıl tanımlayabiliriz? İşte mademki kapanım türünü biz değil derleyici biliyor bu durumda
+generic fonksiyonlardan faydalanabiliriz:
+
+.. code-block:: rust
+
+    fn foo<F> (f: F) {
+        //...
+    }
+
+Şimdi artık derleyici ``F`` generic parametresinin türünü tespit edebilecektir. Fakat bu durumda da biz bu fonksiyonu
+çağıramaz durumda olacağız:
+
+.. code-block:: rust
+
+    fn foo<F> (f: F) {
+        f(10);              // error!
+    }
+
+Anımsayacağınız gibi generic bir fonksiyonun içerisindeki kodlar tüm türler parametreler için anlamlı olmak zorundadır.
+Eğer bu kodlar bazı türler için anlamlıysa bizim tür kısıtı ile bu durumu belirlememiz gerekir. İşte Rust'ta kapanımlar
+bazı trait'leri desteklemektedir. Bu trait'ler yoluyla kısıtlar oluşturulmaktadır.
+
+Parametresiz Kapanımlar ve Geri Dönüş Değerleri
+===============================================
+
+Bir kapanım boru (pipe) sembolleri ile oluşturulmaktadır. Eğer boru sembolünün içi boşsa bu kapanım parametresizdir.
+Dolayısıyla bu kapanım çağrılırken argüman belirtilmez. Örneğin:
+
+.. code-block:: rust
+
+    let msg = || {println!("Ok"); };
+
+    msg();
+
+Kapanımı bir fonksiyon gibi düşünmelisiniz. Yukarıdaki kapanım parametresi olmayan geri dönüş değeri ``()`` olan (yani
+bir değer geri döndürmeyen) bir fonksiyon gibidir. Kapanımdaki son ifadenin türü kapanımın geri dönüş değerinin türünü
+belirtmektedir. Örneğin:
+
+.. code-block:: rust
+
+    let f = || {println!("Ok"); 100};
+
+Burada ``f`` sanki parametresi olmayan geri dönüş değeri ``i32`` türünden olan bir fonksiyon gibidir. Çünkü son ifadenin
+türü ``i32``'dir. Aşağıdaki kapanıma bir kez daha dikkat ediniz:
+
+.. code-block:: rust
+
+    let msg = || { println!("Ok"); };
+
+Burada son ifade olmadığı için ``()`` (yani *unit*) kabul edilmektedir. Bu da kapanımın geri dönüş değerinin olmadığı
+anlamına gelmektedir. Örneğin:
+
+.. code-block:: rust
+
+    let msg = || { println!("Ok") };
+
+Burada son ifade ``println!`` çağrısıdır. Bu çağrı da ``()`` değerine geri döndüğü için kapanımın geri dönüş değeri
+yoktur.
+
+Bir kapanımda yalnızca tek bir ifade varsa kapanımın gövdesinin blok içerisine alınmasına gerek yoktur. Örneğin:
+
+.. code-block:: rust
+
+    let msg = || println!("Ok");
+
+Buradaki noktalı virgül ``let`` deyimini bitiren noktalı virgüldür. Burada kapanım yalnızca ``println!("Ok")``
+makrosundan oluşmaktadır. (Gerçi bu makro da aslında bir blok oluşturmaktadır.) Örneğin:
+
+.. code-block:: rust
+
+    let f = || 10;
+
+Bu ``f`` kapanımının parametresi yoktur, geri dönüş değeri ``i32`` türündendir. Kapanımın gövdesinde birden fazla deyim
+bulundurulacaksa bloklama zorunludur. Örneğin:
+
+.. code-block:: rust
+
+    let f = || { println!("Ok"); 100};
+
+Burada ``f`` kapanımının parametresi yoktur, geri dönüş değeri ``i32`` türündendir. Tabii biz kapanımları farklı
+satırlara yazabiliriz. Ancak kısa kapanımların aynı satıra yazılması tercih edilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let f = || {
+            for i in 0..10 {
+                print!("{} ", i)
+            };
+            println!();
+        };
+
+        f();
+    }
+
+Kapanımların geri dönüş değerleri boru kapatıldıktan sonra ``->`` atomu ile açıkça belirtilebilir. Bu durumda tek bir
+ifade olsa bile bloklama zorunludur. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let f = || -> i32 {
+            let mut total = 0;
+            for i in 1..=10 {
+                total += i;
+            };
+            total
+        };
+
+        println!("{}", f());
+    }
+
+Burada kapanımın parametresi yoktur, ancak geri dönüş değeri ``i32`` türündendir. Tabii biz geri dönüş değerini
+belirtmeseydik de derleyici bunu tespit edebilecekti:
+
+.. code-block:: rust
+
+    fn main() {
+        let f = ||  {
+            let mut total = 0;
+            for i in 1..=10 {
+                total += i;
+            };
+            total
+        };
+
+        println!("{}", f());
+    }
+
+Yukarıda da belirttiğimiz gibi eğer kapanımda geri dönüş değerinin türü belirtilmişse blok zorunludur. Örneğin
+aşağıdaki kapanım sentaksı geçerli değildir:
+
+.. code-block:: rust
+
+    let f = || -> i32 100;      // error!
+
+Ancak aşağıdaki geçerlidir:
+
+.. code-block:: rust
+
+    let f = || -> i32 { 100 };
+
+===================================================
+Kapanım Parametreleri, Ele Geçirme ve Fn Trait'leri
+===================================================
+
+Kapanım Parametreleri
+=====================
+
+Kapanım parametrelerinin bildirimi boru sembollerinin içerisinde yapılır. Parametrelerin türü belirtilmek zorunda
+değildir. Örneğin:
+
+.. code-block:: rust
+
+    let c = |a| a * a;
+
+Burada ``a`` bu kapanımın parametresidir. Bu kapanım parametresiyle aldığı değerin karesine geri dönmektedir. Peki bu
+``a`` parametresi hangi türdendir? İşte kapanım parametrelerinin türleri belirtilmezse parametrelerin türleri kapanım
+ilk kez çağrılırken argüman olarak geçilen ifadenin türleri dikkate alınarak belirlenmektedir. Örneğin:
+
+.. code-block:: rust
+
+    let c = |a| a * a;
+    let result: i32;
+
+    result = c(10);
+    println!("{}", result);     // 100
+
+Burada kapanım ``c(10)`` biçiminde çağrılmıştır. ``10`` değeri default olarak ``i32`` türünden kabul edildiği için
+``a`` parametre değişkeni de ``i32`` türündendir. Bu durumda kapanımın geri dönüş değeri de mecburen ``i32`` türünden
+olacaktır.
+
+Parametrelerinin türü belirtilmemiş olan kapanımları generic sanmayınız. Bunların parametre türleri kapanım ilk
+çağrıldığında belirlenir bir daha da değişmez. Örneğin:
+
+.. code-block:: rust
+
+    let c = |a| a * a;
+    let result1: i32;
+    let result2: i64;
+
+    result1 = c(10);
+    result2 = c(10i64);       // error!
+
+Burada ilk çağrıda kapanımın ``a`` parametre değişkeni ``i32`` olarak belirlenmiştir. Dolayısıyla ikinci çağrıda tür
+uyuşmazlığı oluşacaktır.
+
+Kapanım parametrelerinde açıkça tür belirtilebilir. Bu durumda derleyici belirtilen türü dikkate almaktadır. Örneğin:
+
+.. code-block:: rust
+
+    let c = |a: i64| a * a;
+    let result;
+
+    result = c(10);
+    println!("{}", result);     // 100
+
+Burada artık kapanımın ``a`` parametre değişkeni ``i64`` türündendir. Aşağıdaki kapanıma dikkat ediniz:
+
+.. code-block:: rust
+
+    let c = |a| a * a;
+    let result = c(10);
+
+Bu kapanım aşağıdakiyle eşdeğerdir:
+
+.. code-block:: rust
+
+    let c = |a: i32| -> i32 { a * a };
+
+Tabii kapanımların birden fazla parametresi bulunabilir. Örneğin:
+
+.. code-block:: rust
+
+    let add = |a, b| a + b;
+    let result: i32;
+
+    result = add(10, 20);
+    println!("{}", result);
+
+Burada ``add`` kapanımının artık iki parametresi vardır. İlk çağrım ifadesi dikkate alındığında bu kapanımın
+aşağıdakiyle eşdeğer olduğunu söyleyebiliriz:
+
+.. code-block:: rust
+
+    let add = |a: i32, b: i32| -> i32 { a + b };
+
+Kapanım parametrelerinin bazılarında tür belirtilip bazılarında belirtilmeyebilir. Ancak bu iyi bir teknik değildir.
+Örneğin:
+
+.. code-block:: rust
+
+    let add = |a: i32, b, c: i32| a + b + c;
+
+Burada ``a`` ve ``c`` ``i32`` türündendir ancak ``b``'nin ilk çağrımdaki argüman türü dikkate alınarak belirlenecektir.
+
+Bir kapanım bir ifade içerisinde oluşturulup hemen çağrılabilir. Ancak bu tür durumlara çok seyrek gereksinim
+duyulmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    let result: i32;
+
+    result = (|a| a * a)(10);
+    println!("{}", result);     // 100
+
+Eğer hiç ara değişken kullanmadan kapanımı hemen çağıracaksanız kapanımı yukarıdaki gibi parantez içerisine almalısınız.
+
+Kapanımların Yapı Olarak Ele Alınması
+=====================================
+
+Kapanımlar aslında derleyici tarafından yapılara dönüştürülmektedir. İzleyen konuları iyi anlayabilmek için
+kapanımları derleyicinin kendisinin oluşturduğu bir yapı türünden değermiş gibi ele almalısınız. Örneğin:
+
+.. code-block:: rust
+
+    let c = |a| a * a;
+    let result: i32;
+
+    result = c(10, 20);
+
+Aslında burada derleyici bir yapı oluşturup o yapı türünden bir değer yaratmaktadır. Siz burada ``c`` değişkenini bir
+yapı değişkeni gibi düşünmelisiniz. Yukarıdaki kapanımı derleyici aşağıdakine benzer bir yapı gibi ele almaktadır:
+
+.. code-block:: rust
+
+    struct CompilerGeneratedName {
+    }
+
+    impl CompilerGeneratedName {
+        fn new() -> Self {
+            Self {}
+        }
+
+        fn call(&self, a: i32, b: i32) -> i32 {
+            a + b
+        }
+    }
+    //...
+
+    let c = crate::CompilerGeneratedName {};
+    let result: i32;
+
+    result = c.call(10, 20);
+
+Dış Faaliyet Alanındaki Değişkenlerin Ele Geçirilmesi
+=====================================================
+
+Programlama dillerindeki kapanım ya da lambda ifadelerinin en önemli özelliklerinden biri bunların dış faaliyet
+alanındaki değişkenleri doğrudan kullanabilmesidir. Bu olguya dış faaliyet alanındaki değişkenlerin
+*ele geçirilmesi (capturing)* denilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let x = 10;
+
+        println!("{}", x);      // 10
+
+        let c = |a|  a * x;
+        let result: i32;
+
+        result = c(5);
+        println!("{}", result);     // 50
+    }
+
+Buradaki kapanıma dikkat ediniz:
+
+.. code-block:: rust
+
+    let c = |a|  a * x;
+
+Kapanımdaki ``x`` dış faaliyet alanındaki ``main`` fonksiyonun yerel değişkeni olan ``x``'tir. Biz yukarıda
+kapanımların aslında bir yapıya benzediğini belirtmiştik. Yukarıdaki kapanımın yapısal eşdeğeri şöyle
+oluşturulabilir:
+
+.. code-block:: rust
+
+    struct CompilerGeneratedName<'a> {
+        x: &'a i32,
+    }
+
+    impl<'a> CompilerGeneratedName<'a> {
+        fn new(x: &'a i32) -> Self {
+            Self { x }
+        }
+
+        fn call(&self, a: i32) -> i32 {
+            *self.x * a
+        }
+    }
+
+    fn main() {
+        let x = 10;
+        let result: i32;
+
+        println!("{}", x);      // 10
+
+        let c = CompilerGeneratedName::new(&x);
+        result = c.call(10);
+
+        println!("{}", result);
+    }
+
+Görüldüğü gibi dış faaliyet alanındaki ``x`` adresi alınarak bir referans biçiminde yapıya aktarılmıştır.
+
+Rust'ta dış faaliyet alanındaki değişkenler default olarak kapanımlara referans yoluyla aktarılmaktadır. Ancak dış
+faaliyet alanındaki değişken ``mut`` ise ve kapanım içerisinde o değişkenin değeri değiştiriliyorsa aktarım ``mut``
+referans biçiminde yapılmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    let mut x = 10;
+    let c = |a| {
+        x += 1;
+        a * x
+    };
+
+Burada dış faaliyet alanındaki ``x`` değişkeni kapanıma ``mut`` bir referans biçiminde aktarılmaktadır. Buradaki
+kapanımı yapısal bir biçimde şöyle ifade edebiliriz:
+
+.. code-block:: rust
+
+    struct CompilerGeneratedName<'a> {
+        x: &'a mut i32,
+    }
+
+    impl<'a> CompilerGeneratedName<'a> {
+        fn new(x: &'a mut i32) -> Self {
+            Self { x }
+        }
+
+        fn call(&self, a: i32) -> i32 {
+            *self.x += 1;
+            a * *self.x
+        }
+    }
+
+Aktarımın ``mut`` bir referansla yapıldığına dikkat ediniz. Tabii kapanım dış faaliyet alanındaki değişkenleri
+kullanmıyorsa bu durumda bir aktarım da söz konusu olmayacaktır.
+
+Dış faaliyet alanındaki değişkenlerin referans yoluyla değil de sahipliklerini devrederek kapanıma aktarılması
+isteniyorsa kapanım ifadesinde boru sembollerinden önce ``move`` anahtar sözcüğünün yerleştirilmesi gerekir. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let s = String::from("ankara");
+
+        let c = move || {
+            println!("{}", s);
+        };
+
+        c();
+
+        println!("{}", s);      // error! s taşındı
+    }
+
+Burada ``s`` yapı değişkeninin sahipliği devredilerek kapanıma aktarılmıştır. Dolayısıyla biz artık ``s``
+değişkenini aşağıda kullanamayız. Şimdi ``move`` anahtar sözcüğünü kaldıralım:
+
+.. code-block:: rust
+
+    fn main() {
+        let s = String::from("ankara");
+
+        let c = || {
+            println!("{}", s);
+        };
+
+        c();
+
+        println!("{}", s);      // geçerli
+    }
+
+Burada default durumda ele geçirme referans yoluyla yapıldığı için kapanım çağrısından sonra biz ``s`` değişkenini
+kullanabilmekteyiz. Tabii anımsayacağınız gibi *taşıma* yalnızca ``Copy`` türünden olmayan türler için söz konusu
+olmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let x = 10;
+
+        let c = move || {
+            println!("{}", x);
+        };
+
+        c();
+
+        println!("{}", x);      // geçerli
+    }
+
+``i32`` türü ``Copy`` olduğu için taşınması söz konusu değildir.
+
+Ancak Rust'ta dış faaliyet alanındaki bazı değişkenler referans yoluyla bazıları sahiplik devri yoluyla kapanımlara
+aktarılamamaktadır. Yani ya tüm değişkenler referans yoluyla ya da sahiplik devri yoluyla kapanımlara
+aktarılabilmektedir.
+
+Kapanımların Fonksiyonlara Aktarılması
+======================================
+
+Konuya girişte de belirttiğimiz gibi kapanımların asıl amacı bir ifade içerisinde hem fonksiyonu tanımlayıp hem de
+onu başka bir fonksiyona parametre yoluyla aktarmaktır. Fonksiyonların kapanım türünden parametrelere sahip olması
+fonksiyonel programlama dillerinin en önemli özelliklerindendir. Şimdi de kapanımların nasıl fonksiyonlara
+aktarıldığı üzerinde duracağız.
+
+Daha önceden de belirttiğimiz gibi her kapanım diğerlerinden farklı bir türdendir. Kapanımların türlerini ancak
+derleyici bilmektedir. İşte bu nedenden dolayı kapanımların fonksiyonlara aktarılması generic fonksiyonlar yoluyla ya
+da ``dyn`` trait'ler yoluyla yapılabilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let c = || { println!("closure"); };
+
+        foo(c);
+    }
+
+    fn foo<F>(f: F) {
+        //...
+    }
+
+Burada fonksiyonun ``F`` generic parametresinin türü yukarıda tanımlanan kapanım türündendir. Ancak burada şöyle bir
+sorun da vardır. Generic bir fonksiyonun içindeki kodun generic parametrenin türü ne olursa olsun geçerli olması
+gerekir. Bu nedenle biz buradaki ``foo`` içerisinden kapanımı çağıramayız:
+
+.. code-block:: rust
+
+    fn foo<F>(f: F) {
+        f();            // error!
+    }
+
+Burada örneğin ``F`` türü ``i32`` olsa fonksiyon kodu geçersiz hale gelecektir. Anımsanacağı gibi bu tür
+durumlarda *bu generic parametreyle bunları yapabilirsin* anlamına gelen sınırlama (bounding) uygulanması
+gerekmektedir. İşte kapanım sınırlamaları için üç trait bulundurulmuştur:
+
+.. code-block:: rust
+
+    FnOnce
+    FnMut
+    Fn
+
+Eğer generic parametre bu trait'ler ile sınırlandırılırsa onu fonksiyon çağırma operatörüyle kullanabiliriz.
+Sınırlama yapılırken yukarıdaki trait'lerde parametre türleri ve geri dönüş değerinin türü belirtilmektedir. Eğer geri
+dönüş değerinin türü belirtilmezse ``()`` (unit) kabul edilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    fn foo<F: Fn()>(f: F) {
+        f();
+    }
+
+Tabii biz sınırlamaları ``where`` sentaksıyla da oluşturabiliyorduk:
+
+.. code-block:: rust
+
+    fn foo<F>(f: F)
+    where F: Fn() {
+        f();
+    }
+
+Buradaki sınırlamanın ``Fn()`` biçiminde yapıldığına dikkat ediniz. Bu sentaks kapanımın parametreye sahip olmadığı ve
+geri dönüş değerinin olmadığı anlamına gelmektedir. Örneğin:
+
+.. code-block:: rust
+
+    let c = |a: i32| -> i32 { a * a};
+
+Buradaki kapanımı fonksiyona aktarabilmek için generic parametre üzerinde ``Fn(i32) -> i32`` koşulunu
+belirtebiliriz:
+
+.. code-block:: rust
+
+    fn main() {
+        let c = |a: i32| -> i32 { a * a};
+
+        foo(c, 10);     // 100
+    }
+
+    fn foo<F>(f: F, a: i32)
+    where F: Fn(i32) -> i32 {
+        let result: i32;
+
+        result = f(a);
+        println!("{}", result);
+    }
+
+Burada ``c`` kapanımı fonksiyonun ``f`` parametresine, ``10`` değeri de fonksiyonun ``a`` parametresine
+aktarılmıştır.
+
+FnOnce, FnMut ve Fn Trait'leri Arasındaki Farklar
+=================================================
+
+Peki aşağıdaki üç trait arasında ne farklılık vardır?
+
+.. code-block:: rust
+
+    FnOnce
+    FnMut
+    Fn
+
+İşte aslında bu trait'ler birbirinden türetilmiş durumdadır. ``FnMut`` trait'i ``FnOnce`` trait'inden, ``Fn``
+trait'i de ``FnMut`` trait'inden türetilmiştir. Programcı yazdığı kapanımın dış faaliyet alanındaki değişkenleri ele
+geçirme (capture etme) biçimine göre bu trait'lerden uygun olanını tercih etmektedir. Hangi durumda hangi trait ile
+sınırlama oluşturulabileceği aşağıdaki tabloda belirtilmektedir:
+
+.. image:: _static/fn-trait-tablosu.png
+   :alt: Closure türlerine göre Fn, FnMut ve FnOnce trait'lerinin kullanılabilirliği
+   :align: center
+
+Dış faaliyet alanındaki değişkeni sahipliğini alarak ele geçiren kapanımlar için ancak ``FnOnce`` kullanılabilmektedir.
+İsminden anlaşıldığı gibi sahiplik devredildiği için bu tür kapanımlar yalnızca bir kez çağrılabilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let s = String::from("ankara");
+
+        foo(move || { println!("{}", s)});
+    }
+
+    fn foo<F: >(f: F)
+    where F: FnOnce() {
+        f();
+    }
+
+Burada kapanım ``move`` anahtar sözcüğüyle sahipliği alarak oluşturulmuştur. Dolayısıyla bu kapanım bir kez
+çağrıldıktan sonra ``s`` değişkeninin sahipliği devredileceği için artık ikinci kez çağrılamayacaktır. Eğer
+``FnOnce`` kısıtına rağmen biz bu kapanımı birden fazla kez çağırmak istersek error oluşacaktır. Örneğin:
+
+.. code-block:: rust
+
+    fn foo<F: >(f: F)
+    where F: FnOnce() {
+        f();
+        f();     // error!
+    }
+
+Eğer kapanım dış faaliyet alanındaki değişkenleri ``mut`` referans yoluyla ele geçiriyorsa bu durumda sınırlama
+``FnOnce`` ya da ``FnMut`` olabilir, ancak ``Fn`` olamaz. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let mut count: i32 = 10;
+
+        foo(|| { count += 1 });
+        println!("{}", count);      // 11
+    }
+
+Buradaki kapanım dış faaliyet alanındaki değişkeni referans yoluyla değiştirmiştir. Bu kapanımı parametre olarak
+alan generic fonksiyondaki kısıt ``FnOnce`` olabilir:
+
+.. code-block:: rust
+
+    fn foo<F: >(f: F)
+    where F: FnOnce() {
+        f();
+    }
+
+Bu örneğimizdeki sınırlama ``FnMut`` da olabilir. Ancak ``FnMut`` trait'indeki fonksiyon çağırma işleminde kullanılan
+metot ``&mut self`` parametresi almaktadır. Dolayısıyla eğer kısıt ``FnMut`` ile oluşturulacaksa parametre
+değişkeninin de ``mut`` olması gerekir. Örneğin:
+
+.. code-block:: rust
+
+    fn foo<F: >(mut f: F)
+    where F: FnMut() {
+        f();
+    }
+
+Bu tür durumlarda özel bir amacınız yoksa *daha spesifik olanı* tercih edebilirsiniz. Daha spesifik demekle türetme
+şemasında daha aşağıda olanı (yani ``FnMut``) yani daha kısıtlayıcı olanı kastediyoruz.
+
+================================================================
+Kapanımların Fn Trait'leriyle Sınırlandırılması ve Copy Özelliği
+================================================================
+
+Kapanımların Fonksiyonlara Aktarılması ve Sınırlama Seçimi
+==========================================================
+
+Örneğin aşağıdaki gibi bir kapanımı ``foo`` fonksiyonuna parametre olarak geçirmek isteyelim:
+
+.. code-block:: rust
+
+    fn main() {
+        let msg: String = String::from("Msg");
+
+        foo(|a| { println!("{}: {}", msg, a); });
+    }
+
+Burada ``foo`` fonksiyonunun generic parametresi için ``Fn`` sınırlamasını ya da ``FnMut`` sınırlamasını ya da
+``FnOnce`` sınırlamasını kullanabiliriz. Ancak en kısıtlayıcı olan ``Fn`` olduğu için ``Fn`` sınırlamasını kullanmayı
+tercih edebiliriz:
+
+.. code-block:: rust
+
+    fn foo<F>(f: F)
+    where F: Fn(i32) {
+        f(100);
+    }
+
+``FnMut`` trait'inin ``call`` metodu ``&mut self`` parametresi aldığı için parametre değişkeninin de ``mut`` olması
+gerekir. Örneğin:
+
+.. code-block:: rust
+
+    fn foo<F>(mut f: F)
+    where F: FnMut(i32) {
+        f(100);
+    }
+
+``foo`` fonksiyonunun generic parametresi ``FnOnce`` sınırlamasına sahip olsa da biz yine aktarımı yapabilirdik.
+Örneğin:
+
+.. code-block:: rust
+
+    fn foo<F>(mut f: F)
+    where F: FnOnce(i32) {
+        f(100);
+    }
+
+Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let msg: String = String::from("Square");
+
+        let c = move |a| { println!("{}: {}", msg, a * a)};
+        foo(c);
+        foo(c);     // error
+    }
+
+Burada dış faaliyet alanındaki ``msg`` kapanıma taşınarak (yani sahipliği devrederek) aktarılmıştır. Dolayısıyla biz
+burada fonksiyonu birden fazla kez çağıramayız. Burada artık fonksiyonun generic parametresi ``FnOnce`` sınırlamasına
+ilişkin olmak zorundadır. Tabii ``foo`` fonksiyonu içerisinde de kapanımı birden fazla kez çağıramayız. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let c = move |a| { println!("{}", a * a); };
+
+        foo(c);
+    }
+
+Biz burada ``foo`` fonksiyonu için ``FnOnce``, ``FnMut`` ve ``Fn`` sınırlamalarından herhangi birini kullanabiliriz.
+Ancak bu tür durumlarda başka bir gerekçe yoksa daha spesifik olan yani türetme şemasındaki daha aşağıda bulunan ``Fn``
+trait'i sınırlama oluşturmanın daha uygun olduğunu belirtmiştik. Burada sınırlama ``FnOnce`` ile yapıldığında artık
+kapanımın birden fazla kez çağrılması da mümkün olmamaktadır:
+
+.. code-block:: rust
+
+    fn foo<F>(mut f: F)
+    where F: FnOnce(i32) {
+        f(10);
+        f(20);          // error!
+    }
+
+Kapanımın Yapı Olarak Düşünülmesi
+=================================
+
+Bir kapanımı bir yapı gibi düşünmelisiniz. Örneğin:
+
+.. code-block:: rust
+
+    let s = String::from("----");
+    let k = String::from("-----");
+    let c = |a: i32| { println!("{}{}{}", s, a * a, k); };
+
+    println!("{}", std::mem::size_of_val(&c));      // 16
+
+Burada ``c`` kapanımı dış faaliyet alanındaki ``s`` ve ``k`` değişkenlerini referans yoluyla kullanmaktadır. Bu
+kullanım için Rust derleyicisi kapanıma bu değişkenlerin referanslarını geçirir ve kapanım bu referansları saklar. Bu
+nedenle bu kapanım bellekte 16 byte kaplayacaktır. Burada kapanımın içerisindeki bilgilerin saklanmadığına dikkat
+ediniz. Bu kapanım çağrıldığında aslında bir metot çağrılmaktadır (bu metoda ``call`` metodu diyebiliriz.) Yukarıdaki
+``c`` kapanımının şöyle oluşturulduğunu varsayabilirsiniz:
+
+.. code-block:: rust
+
+    struct CompilerGeneratedName<'a> {
+        s: &'a String,
+        k: &'a String,
+    }
+
+    impl<'a> CompilerGeneratedName<'a> {
+        fn call(&self, a: i32) {
+            println!("{}{}{}", self.s, a * a, self.k);
+        }
+    }
+    //...
+
+    let s = String::from("----");
+    let k = String::from("-----");
+
+    let c = CompilerGeneratedName {s: &s, k: &s};
+    c.call(10);
+
+Kapanımların Desteklediği Trait'lerin Belirlenmesi
+==================================================
+
+Yukarıda da belirttiğimiz gibi derleyici bir kapanım gördüğünde dış faaliyet alanından kullanılan değişkenleri bu
+yapının alanlarına yerleştirip yapı için ``call`` metotları yazmaktadır. Kapanımın içerisindeki kod da bu ``call``
+metotlarına taşınmaktadır. ``FnOnce``, ``FnMut`` ve ``Fn`` trait'lerindeki ``call`` metotlarının ``self``
+parametreleri şöyledir:
+
+.. code-block:: rust
+
+    FnOnce ---> self
+    FnMut  ---> &mut self
+    Fn     ---> &self
+
+Bu üç trait'in türetme şeması şöyleydi:
+
+.. image:: _static/fn-trait-turetme-semasi.png
+   :alt: Fn trait'inin FnMut'tan, FnMut trait'inin FnOnce'tan türetildiğini gösteren şema
+   :align: center
+
+Aşağıdaki kapanıma bakınız:
+
+.. code-block:: rust
+
+    let s = String::from("----");
+    let k = String::from("-----");
+    let c = |a: i32| { println!("{}{}{}", s, a * a, k); };
+
+Burada ``c`` kapanımı dış faaliyet alanındaki değişkenleri referans yoluyla kullanmaktadır. Bu durumda bu kapanım
+``Fn`` trait'ini destekler. Tabii ``Fn`` trait'i ``FnMut`` trait'inden, ``FnMut`` trait'i de ``FnOnce``
+trait'inden türetildiği için bu kapanım ile üç farklı ``call`` metodu da çağrılabilir hale gelmektedir. Yani bu
+kapanım yukarıdaki ``self`` parametrelerine sahip olan üç farklı ``call`` metoduna sahip gibidir.
+
+O halde özetle derleyici bir kapanım gördüğünde önce bu kapanımın hangi trait'leri desteklediğine karar verir ve o
+trait'lerindeki ``call`` metotlarını yazar. Kapanım çağrıldığında da aslında bu ``call`` metotları çağrılır. Hangi
+kapanımda hangi trait desteklendiği şöyle belirlenmektedir:
+
+.. image:: _static/kapanim-trait-tablosu.png
+   :alt: Closure türlerine göre desteklenen trait tablosu
+   :align: center
+
+Örneğin kapanım şöyle olsun:
+
+.. code-block:: rust
+
+    let s = String::from("----");
+    let k = String::from("-----");
+    let c = |a: i32| { println!("{}{}{}", s, a * a, k); };
+
+Buradaki ``c`` için aşağıdaki gibi bir yapı oluşturulduğunu varsayalım:
+
+.. code-block:: rust
+
+    struct CompilerGeneratedName<'a> {
+        s: &'a String,
+        k: &'a String,
+    }
+
+Bu kapanım ``Fn`` trait'ini desteklediği için ve ``Fn`` trait'i de ``FnMut`` trait'inden, ``FnMut`` trait'i de
+``FnOnce`` trait'inden türetildiği için aşağıdaki üç ``call`` metodu da desteklenmiş olacaktır:
+
+.. code-block:: rust
+
+    impl<'a> Fn for CompilerGeneratedName<'a> {
+        //...
+        fn call(&self, a: i32) {
+            //...
+        }
+    }
+
+    impl<'a> FnMut for CompilerGeneratedName<'a> {
+        //...
+        fn call(&mut self, a: i32) {
+            //...
+        }
+    }
+
+    impl<'a> FnOnce for CompilerGeneratedName<'a> {
+        //...
+        fn call(self, a: i32) {
+            //...
+        }
+    }
+
+Kapanımların Referans Yoluyla Aktarılması
+=========================================
+
+Tabii kapanımlar referans yoluyla da fonksiyona aktarılabilir. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let s = String::from("----");
+        let k = String::from("-----");
+        let c = |a: i32| { println!("{}{}{}", s, a * a, k); };
+
+        foo(&c);
+    }
+
+    fn foo<F> (f: &F)
+    where F: Fn(i32) {
+        f(10);
+    }
+
+Burada fonksiyonun parametre değişkeninin ``&F`` türünden olduğuna dikkat ediniz. ``c`` bir yapı değişkeni gibi
+olduğuna göre ``c`` yapı değişkeninin referansı fonksiyona geçirilmiştir. Tabii kapanım doğrudan argümanda
+kullanılıyorsa adres yoluyla aktarmanın bir önemi kalmamaktadır. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let s = String::from("----");
+        let k = String::from("-----");
+
+        foo(|a: i32| { println!("{}{}{}", s, a * a, k); });
+    }
+
+Burada zaten kapanım doğrudan fonksiyonun parametre değişkenine atanmaktadır.
+
+dyn Trait Olarak Kapanımların Kullanılması
+==========================================
+
+``Fn``, ``FnMut`` ve ``FnOnce`` trait'leri ``dyn`` trait'lerdir. Yani istenirse trait'lerin ``call`` metotları
+dinamik bir biçimde yani sanal fonksiyon gibi de çağrılabilir. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let c = |a: i32| { a * a };
+
+        foo(&c);
+    }
+
+    fn foo (f: &dyn Fn(i32) -> i32)
+    {
+        f(10);
+    }
+
+Burada fonksiyonun ``f`` parametresi trait türünden ``dyn`` bir referanstır. ``f(10)`` çağrısı sanal fonksiyon
+tablosu yoluyla yapılmaktadır. Peki generic fonksiyon yazmak yerine ``dyn`` referansa sahip fonksiyon yazmak arasında
+ne fark vardır? İşte generic fonksiyonlar her defasında ilgili generic parametre için derleyici tarafından monomorfize
+edilmektedir. Halbuki sanal fonksiyon yoluyla çağırmada aslında bir fonksiyon vardır. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let c = |a: i32| { a * a };
+        let k = |a: i32| { a * a * 2};
+
+        foo(&c);
+        foo(&k);
+    }
+
+    fn foo (f: &dyn Fn(i32) -> i32)
+    {
+        println!("{}", f(10));
+    }
+
+Buradaki ``foo`` aşağıdaki gibi olsaydı ``c`` ve ``k`` türleri için ayrı ayrı yazılırdı:
+
+.. code-block:: rust
+
+    fn foo<F> (f: &F)
+    where F: Fn(i32) -> i32
+    {
+        println!("{}", f(10));
+    }
+
+Biz sanal fonksiyon tablosu yoluyla çağırma uyguladığımız zaman kapanımlar farklı trait'leri destekliyor olsa da
+taban trait yoluyla bunları yine tek bir fonksiyonla işleme sokabiliriz:
+
+.. code-block:: rust
+
+    fn main() {
+        let mut x = 10;
+
+        let mut c = |a: i32| { a * a };                 // Fn
+        let mut k = |a: i32| { x += 1; a * a * 2};      // FnMut
+
+        foo(&mut c);
+        foo(&mut k);
+    }
+
+    fn foo(f: &mut dyn FnMut(i32) -> i32)
+    {
+        println!("{}", f(10));
+    }
+
+Burada ``c`` kapanımı ``Fn`` trait'ini desteklemektedir. Dolayısıyla aynı zamanda ``FnMut`` trait'ini de destekliyor
+durumdadır. İki kapanımın desteklediği trait'ler farklı olsa da ``foo`` fonksiyonu taban trait türünden ``dyn``
+referansa sahip olduğundan bir sorun oluşmayacaktır.
+
+Kapanımların Copy Özelliği
+==========================
+
+Biz her kapanım türünün derleyici tarafından bir yapı gibi ele alındığını belirtmiştik. Yapıların da default durumda
+``Copy`` türünden olmadığını dolayısıyla taşındığını anımsayınız. Peki bu durumda bir kapanımı diğerine atadığımızda
+kapanımın sahipliği devredilecek midir? Örneğin:
+
+.. code-block:: rust
+
+    let x = 10;
+    let c = |a: i32| { println!("{}", a + x); };
+
+    c(10);
+
+    let k = c;
+    c(10);          // geçerli
+
+Burada ``k = c`` işleminde ``c``'nin sahipliği ``k``'ya devredilseydi sonraki çağrım error oluştururdu. Halbuki
+örneğimizdeki ``c``'nin sahipliği devredilmemektedir. Çünkü bu örnekteki kapanım ``Copy`` türündendir.
+
+Rust'ta bir kapanımın ``Copy`` türünden olup olmadığı şöyle belirlenmektedir:
+
+1) Eğer kapanım dış faaliyet alanından hiçbir değişkeni kullanmıyorsa kapanım ``Copy`` türündendir.
+2) Eğer kapanım dış faaliyet alanındaki değişkenleri kullanıyor fakat onları değiştirmiyorsa (yani dış faaliyet
+   alanındaki değişkenleri ``mut`` olmayan referans yoluyla yakalıyorsa) kapanım ``Copy`` türündendir.
+3) Eğer kapanım dış faaliyet alanındaki değişkenleri kullanıyor ve en az bir tanesini değiştiriyorsa (yani dış faaliyet
+   alanındaki en az bir değişkeni ``mut`` referans yoluyla yakalıyorsa) kapanım ``Copy`` türünden değildir.
+4) Eğer kapanım tanımlanırken ``move`` anahtar sözcüğü kullanılmışsa ancak dış faaliyet alanından kullanılan
+   değişkenlerin hepsi ``Copy`` türündense kapanım ``Copy`` türündendir, eğer en az bir tanesi ``Copy`` türünden
+   değilse kapanım ``Copy`` türünden değildir.
+
+Yukarıda vermiş olduğumuz örnekteki kapanıma dikkat ediniz:
+
+.. code-block:: rust
+
+    let x = 10;
+    let c = |a: i32| { println!("{}", a + x); };
+
+Burada ``c`` kapanımı dış faaliyet alanındaki ``x`` değişkenini ``mut`` olmayan referans yoluyla yakalamaktadır. Bu
+durumda ``c`` kapanımı ``Copy`` türünden değildir. Yani biz bu ``c`` kapanımını başka bir değişkene atarsak sahiplik
+devri yapmış olmayız. Örneğin:
+
+.. code-block:: rust
+
+    let mut x = 10;
+    let mut c = |a: i32| { x += 1; println!("{}", a + x); };
+
+    c(10);      // geçerli
+
+    let mut k = c;
+    c(10);      // error!
+
+Buradaki kapanım artık dış faaliyet alanındaki ``x`` değişkenini değiştirmektedir. O halde artık bu kapanım ``Copy``
+türünden değildir. Dolayısıyla ``let mut k = c`` işlemiyle kapanımın sahipliği devredilmiştir. Dolayısıyla artık bu
+işlemden sonra bir ``c``'yi kullanamayız. Kapanımlardaki ``Copy`` oluşturma kurallarını aşağıdaki tabloyla da
+özetleyebiliriz:
+
+.. image:: _static/kapanim-copy-tablosu.png
+   :alt: Yakalama moduna göre kapanımların Copy olup olmadığını gösteren tablo
+   :align: center
+
+Temel kural:
+
+* ``&T`` → kapanım her zaman ``Copy``'dir (tür ne olursa olsun)
+* ``&mut T`` → kapanım hiçbir zaman ``Copy`` değildir
+* ``move`` → yakalanan tüm değerler ``Copy`` ise ``Copy``, değilse ``Copy`` değil
+
+Standart Kütüphanedeki Kapanım Parametreli Fonksiyonlar ve Metotlar
+===================================================================
+
+Rust'ın standart kütüphanesinde kapanım türünden parametreye sahip fonksiyonlar ve metotlar bulunmaktadır. Örneğin
+``Option`` ``enum`` türünün ``is_none_or`` isimli metodunun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub fn is_none_or(self, f: impl FnOnce(T) -> bool) -> bool
+
+Burada aslında fonksiyon aşağıdakiyle eşdeğerdir:
+
+.. code-block:: rust
+
+    impl<T> Option<T> {
+        //...
+        fn is_none_or<F>(self, f: F: FnOnce(T) -> bool) -> bool  {
+            //...
+        }
+        //...
+    }
+
+Metot parametresi ``T`` türünden, geri dönüş değeri ``bool`` türünden olan bir kapanımı (ya da fonksiyon) almaktadır.
+Metot ilgili ``enum`` içerisinde ``None`` varsa ya da ``None`` yoksa ama ``T`` türünden değer bu kapanıma yapılıp
+kapanım çağrıldığında kapanım ``true`` değerine geri dönüyorsa ``true`` değerine geri dönmektedir. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let o: Option<i32> = Some(-1);
+        let result: bool;
+
+        result = o.is_none_or(|a: i32| a == -1);
+        println!("{}", result);     // true
+    }
+
+Burada ``is_none_or`` metodu ya ``None`` ise ya da ``Some(val)`` olup da ``val == -1`` ise ``true`` vermektedir.
+
+Örneğin ``Iterator`` trait'inin ``map`` metodu bizden bir kapanım (ya da fonksiyon) ister, dolaşarak elde ettiği her
+değeri o kapanıma argüman olarak geçirip geri dönüş değerlerinden oluşan bir iterator nesnesi verir. Biz de onu
+``collect`` metoduyla başka bir tür haline getirebiliriz:
+
+.. code-block:: rust
+
+    fn main() {
+        let a: [i32; 5] = [10, 20, 30, 40, 50];
+        let v: Vec<i32>;
+
+        let iterator = a.into_iter();
+
+        v = iterator.map(|a| a * a).collect();
+        println!("{:?}", v);
+    }
+
+Biz daha önce bu örneği kapanım yerine fonksiyon yoluyla da yapmıştık. Bir iteratörle dolaşım yapılırken belli koşulu
+sağlayanları elde etmek için kullanılan ``filter`` metodu da kapanım (ya da fonksiyon) parametresi alabilmektedir.
+Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let a: [i32; 5] = [21, 18, 43, 72, 17];
+        let v: Vec<i32>;
+
+        let iterator = a.into_iter();
+
+        v = iterator.filter(|a| a % 2 == 0).collect();
+        println!("{:?}", v);            // [18, 72]
+    }
+
+``filter`` metodunun parametresi iteratörün ``Item`` türünden geri dönüş değeri de ``bool`` türden olan bir kapanım ya
+da fonksiyondur.
+
+=========================================
+Rust'ta Fonksiyon Göstericileri (fn Türü)
+=========================================
+
+Fonksiyon Göstericilerinin Bildirimi
+====================================
+
+Şimdi de Rust'ta fonksiyon göstericileri konusunu ele alalım. Fonksiyonlar aslında ardışıl makine komutlarından
+oluşmaktadır. Tıpkı C'de olduğu gibi bir fonksiyonun yalnızca ismi (yani ``(...)`` operatörü kullanılmadan yalnızca
+ismi) o fonksiyonun bellekteki başlangıç adresini belirtmektedir. Belli bir adresteki fonksiyonun çağrılması için de
+``(...)`` operatörü kullanılmaktadır. Rust'taki bu semantik C'dekine oldukça benzemektedir.
+
+Rust'ta fonksiyon göstericileri ``fn`` tür ismiyle bildirilmektedir. Buradaki ``fn`` anahtar sözcüğünü ``Fn``
+trait'i ile karıştırmayınız. (``Fn`` trait'indeki ``F``'nin büyük harf olduğuna, ``fn`` anahtar sözcüğündeki
+``f``'nin ise küçük harf olduğuna dikkat ediniz.) Bir fonksiyon göstericisinin türü ``fn`` anahtar sözcüğü ile
+parametre türleri ve geri dönüş değerinin türü kullanılarak belirtilmektedir. Bir fonksiyon göstericisine ancak
+parametre türleri ve geri dönüş değerinin türü aynı olan fonksiyonların adresleri yerleştirilebilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    let f: fn(i32) -> i32;
+
+Burada ``f`` fonksiyon göstericisi ``fn(i32) -> i32`` türündendir. Parametresi ``i32`` türünden olan ve geri dönüş
+değeri de ``i32`` türünden olan fonksiyonların adreslerini tutabilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    let f: fn(i32, i32) -> f64
+
+Burada ``f`` bir fonksiyon göstericisidir. Bu fonksiyon göstericisi parametreleri ``i32``, ``i32`` türünden olan ve
+geri dönüş değeri ``f64`` türünden olan fonksiyonların adreslerini tutabilmektedir.
+
+Fonksiyon Göstericilerine Atama ve Fonksiyon Göstericileriyle Çağırma
+=====================================================================
+
+Biz bir fonksiyon göstericisine parametre türleri ve geri dönüş değeri aynı olan fonksiyonların adreslerini
+atayabiliriz. Fonksiyon isimlerinin *fonksiyonların makine komutlarının başlangıç adresini belirttiğini* söylemiştik.
+Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let mut f: fn(i32, i32) -> i32;
+
+        f = add;            // geçerli
+        //...
+        f = multiply;       // geçerli
+        //...
+        f = div;            // error!
+        //...
+
+    }
+
+    fn add(a: i32, b: i32) -> i32 {
+        a + b
+    }
+
+    fn multiply(a: i32, b: i32) -> i32 {
+        a * b
+    }
+
+    fn div(a: f64, b: f64) -> f64 {
+        a / b
+    }
+
+Bu örnekte biz ``f`` fonksiyon göstericisine ``add`` fonksiyonunun adresini atayabiliriz. Çünkü ``add``
+fonksiyonunun parametrelerinin ve geri dönüş değerinin türü ``f`` fonksiyon göstericisininkilerle aynıdır. Aynı
+biçimde biz ``f`` fonksiyon göstericisine ``multiply`` fonksiyonunun da adresini atayabiliriz. Ancak ``f`` fonksiyon
+göstericisine ``div`` fonksiyonunun adresini atayamayız. Çünkü burada türler farklıdır.
+
+Bir fonksiyon göstericisini fonksiyon çağırma operatörüyle kullanabiliriz. Bu durumda fonksiyon göstericisinin
+içerisindeki adreste bulunan fonksiyon çağrılır. Örneğin:
+
+.. code-block:: rust
+
+    f = add;
+    result = f(10, 20);
+
+Burada aslında ``add`` fonksiyonu çağrılmaktadır. Çünkü ``f`` göstericisinin içerisinde ``add`` fonksiyonunun adresi
+vardır. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let mut f: fn(i32, i32) -> i32;
+        let mut result: i32;
+
+        f = add;
+        result = f(10, 20);
+        println!("{}", result);     // 30
+
+        f = multiply;
+        result = f(10, 20);
+        println!("{}", result);     // 200
+    }
+
+    fn add(a: i32, b: i32) -> i32 {
+        a + b
+    }
+
+    fn multiply(a: i32, b: i32) -> i32 {
+        a * b
+    }
+
+Tabii siz *zaten fonksiyonu doğrudan çağırabiliyorum, neden onun adresini önce bir fonksiyon göstericisine atayıp da
+o fonksiyon göstericisi yoluyla çağırayım?* diye düşünebilirsiniz. Ancak fonksiyon göstericileri
+*fonksiyonların genelleştirilmesi için*, *callback mekanizmalarının oluşturulması için* mecburen kullanılmaktadır.
+
+Callback Fonksiyon Kalıbı
+=========================
+
+Bir fonksiyon bizden aldığı bir fonksiyonu belli koşullarda çağırıyorsa bu kalıba *callback fonksiyon kalıbı*
+denilmektedir. Aşağıdaki fonksiyona dikkat ediniz:
+
+.. code-block:: rust
+
+    use std::thread;
+    use std::time::Duration;
+
+    fn do_each_second(f: fn() -> bool) {
+        loop {
+            if !f() {
+                break;
+            }
+            thread::sleep(Duration::from_secs(1));
+        }
+    }
+
+Burada ``do_each_second`` fonksiyonu bir saniye periyotla parametresiyle aldığı fonksiyonu çağırmaktadır. Çağırdığı
+fonksiyon ``true`` ile geri dönerse çağırmaya devam etmekte, ``false`` geri döndüğünde ise işlemini sonlandırmaktadır.
+Bu fonksiyon aslında genel bir fonksiyondur. Biz ona değişik şeyler yaptırabiliriz:
+
+.. code-block:: rust
+
+    use std::io::{stdout, Write};
+    use chrono::{Local, Timelike};
+
+    fn main() {
+        do_each_second(disp_period);
+        println!();
+        do_each_second(disp_current_time);
+    }
+
+    fn disp_period() -> bool {
+        static mut count: i32 = 0;
+
+        print!(".");
+        stdout().flush().unwrap();
+
+        unsafe {
+            count += 1;
+
+            if count == 10 {
+                false
+            } else {
+                true
+            }
+        }
+    }
+
+    fn disp_current_time() -> bool {
+        let now = Local::now();
+        print!("{}\r", now.format("%H:%M:%S"));
+        stdout().flush().unwrap();
+
+        !(now.hour() == 21 && now.minute() == 50 && now.second() == 0)
+    }
+
+``disp_period`` fonksiyonu 10 kez her saniyede ekrana (``stdout`` dosyasına) nokta basmaktadır.
+``disp_current_time`` fonksiyonu ise her saniyede ekrana (``stdout`` dosyasına) o zamanki saati basmaktadır. Bu
+fonksiyonun belli bir saate gelindiğinde ``false`` ile döndürüldüğüne dikkat ediniz.
+
+.. code-block:: rust
+
+    use std::io::{stdout, Write};
+    use chrono::{Local, Timelike};
+
+    fn main() {
+        do_each_second(disp_period);
+        println!();
+        do_each_second(disp_current_time);
+    }
+
+    fn disp_period() -> bool {
+        static mut count: i32 = 0;
+
+        print!(".");
+        stdout().flush().unwrap();
+
+        unsafe {
+            count += 1;
+
+            if count == 10 {
+                false
+            } else {
+                true
+            }
+        }
+    }
+
+    fn disp_current_time() -> bool {
+        let now = Local::now();
+        print!("{}\r", now.format("%H:%M:%S"));
+        stdout().flush().unwrap();
+
+        !(now.hour() == 21 && now.minute() == 50 && now.second() == 0)
+    }
+
+    // Kütüphane içerisinde
+
+    use std::thread;
+    use std::time::Duration;
+
+    fn do_each_second(f: fn() -> bool) {
+        loop {
+            if !f() {
+                break;
+            }
+            thread::sleep(Duration::from_secs(1));
+        }
+    }
+
+for_each Fonksiyonu Örneği
+==========================
+
+Anımsanacağı gibi ``Iterator`` trait'inin ``for_each`` isimli bir metodu vardı. Biz de benzer işlemi yapan bir
+``for_each`` fonksiyonu yazalım:
+
+.. code-block:: rust
+
+    fn for_each<I>(iterator: I, f: fn(I::Item) -> bool) -> bool
+    where
+        I: Iterator
+    {
+        for val in iterator {
+            if !f(val) {
+                return false;
+            }
+        }
+        true
+    }
+
+Fonksiyonun birinci parametresi bir ``iterator`` türündendir. Fonksiyon bu iteratörü dolaşarak ikinci parametresiyle
+belirtilen fonksiyonu çağırmaktadır. Callback fonksiyon ``false`` ile geri döndüğünde dolaşım sonlandırılmaktadır.
+Örneğimizdeki ``for_each`` fonksiyonunun geri dönüş değeri erken sonlandırma yapılıp yapılmadığını belirtmektedir.
+Fonksiyonu şöyle kullanabiliriz:
+
+.. code-block:: rust
+
+    fn main() {
+        let a = [1, 2, 3, 4, 5];
+
+        for_each(a.into_iter(), disp_square);
+
+    }
+
+    fn disp_square(val: i32) -> bool {
+        println!("{}", val * val);
+        true
+    }
+
+.. code-block:: rust
+
+    fn main() {
+        let a = [1, 2, 3, 4, 5];
+
+        for_each(a.into_iter(), disp_square);
+    }
+
+    fn disp_square(val: i32) -> bool {
+        println!("{}", val * val);
+        true
+    }
+
+    fn for_each<I>(iterator: I, f: fn(I::Item) -> bool) -> bool
+    where
+        I: Iterator
+    {
+        for val in iterator {
+            if !f(val) {
+                return false;
+            }
+        }
+        true
+    }
+
+Fonksiyon İsimlerinin Belirttiği Türler
+=======================================
+
+Fonksiyon göstericileri konusunda Rust'ta C'den farklı olarak ilginç bir semantik vardır. Aslında Rust'ta bir
+fonksiyonun ismi o fonksiyona özgü farklı bir tür belirtmektedir. Örneğin:
+
+.. code-block:: rust
+
+    fn square(a: i32) -> i32 {
+        a * a
+    }
+
+Burada ``square`` ismini kullandığımızda bu fonksiyonun başlangıç adresini kullanmış oluruz. Ancak ``square`` ifadesi
+Rust'ta ``fn(i32) -> i32`` türünden değildir. Program genelinde tek olan (unique) derleyicinin belirlediği anonim bir
+tür türündendir. Ancak bu anonim türlerden aynı parametrik yapıya ve geri dönüş değeri türüne sahip fonksiyon
+göstericilerine otomatik dönüşüm (type coercion) bulunmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    let f: fn(i32) -> i32;
+
+    f = square;     // geçerli
+
+Burada ``square`` derleyicinin belirlediği bir tür türündendir ancak bu tür doğrudan ``f`` göstericisine
+atanabilmektedir. Peki neden burada ``square`` ``fn(i32) -> i32`` türünden kabul edilmiyor da program genelinde tek
+olan tür türünden kabul ediliyor? İşte bunun nedeni fonksiyon isimlerinin belirttiği fonksiyon adreslerinin derleme
+zamanında biliniyor olmasıdır. Örneğin:
+
+.. code-block:: rust
+
+    let f = square;
+
+Burada ``f`` değişkeni ``fn(i32) -> i32`` türünden değildir. ``square`` ile aynı türdendir. Bu tür durumlarda
+bildirilen değişken için aslında derleyici bellekte hiç yer ayırmamaktadır. Yani buradaki ``f`` değişkeninin
+``size_of_val`` değeri 0'dır. Biz bu ``f`` yoluyla yine ``square`` fonksiyonunu çağırabiliriz. Örneğin:
+
+.. code-block:: rust
+
+    let result = f(10);
+
+Bu durumda derleyici ``f`` değişkenine ``square`` ataması yapıldığı için aslında ``square`` fonksiyonunun
+çağrıldığını anlayabilmektedir. Dolayısıyla ``f`` için bellekte hiç yer ayırmadan doğrudan ``square`` fonksiyonunu
+çağırabilmektedir.
+
+İki fonksiyonun parametre türleri ve geri dönüş değerleri aynı olsa bile bu fonksiyonun isimleri farklı türler
+belirtmektedir. Örneğin:
+
+.. code-block:: rust
+
+    fn square(a: i32) -> i32 {
+        a * a
+    }
+
+    fn cube(a: i32) -> i32 {
+        a * a * a
+    }
+    //...
+
+    let mut f = square;
+
+    f = cube;       // error!
+
+Burada ``f`` değişkeni ``square`` ile aynı türdendir. Ancak ``square`` ile ``cube`` aynı türden değildir. Tabii her
+iki ifade de aynı fonksiyon göstericisine atanabilmektedir:
+
+.. code-block:: rust
+
+    let mut f: fn(i32) -> i32;
+
+    f = square;     // geçerli
+    //...
+    f = cube;       // geçerli
+
+Hem ``square`` ifadesinin türünden hem de ``cube`` ifadesinin türünden uyumlu fonksiyon göstericisi türüne otomatik
+dönüştürme olduğuna dikkat ediniz.
+
+Yukarıda açıkladığımız durumun C'den farklı olduğuna dikkat ediniz. Ancak bu farklılık önemli bir etkiye yol
+açmamaktadır.
+
+Ele Geçirmeyen Kapanımların Fonksiyon Göstericilerine Dönüştürülmesi
+====================================================================
+
+Rust'ta bir kapanım (closure) eğer dış faaliyet alanındaki hiçbir değişkeni kullanmıyorsa (yani capture etmiyorsa)
+kendisi ile uyumlu fonksiyon göstericilerine atanabilmektedir. Yani *ele geçirmeyen kapanım türünden onunla uyumlu
+fonksiyon göstericisi türüne* otomatik dönüştürme (coercion) vardır. Örneğin:
+
+.. code-block:: rust
+
+    let f: fn(i32) -> i32;
+
+    f = |a: i32| -> i32 { a * a};       // geçerli
+
+Örneğimizdeki kapanım dış faaliyet alanındaki hiçbir değişkeni kullanmamaktadır, parametre türleri ve geri dönüş
+değerinin türü fonksiyon göstericisi ile uyumludur. Bu nedenle fonksiyon göstericisine yapılan atama geçerlidir. Bu
+durumda örneğin bir fonksiyonun ya da metodun parametresi bir fonksiyon göstericisi türündense biz o fonksiyona uyumlu
+bir fonksiyonu ya da ele geçirmeyen (capture etmeyen) bir kapanımı argüman olarak verebiliriz. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        foo(bar, 10);               // 100
+        foo(|a| a * a * a, 10);     // 1000
+    }
+
+    fn foo(f: fn(i32) -> i32, a: i32) {
+        println!("{}", f(a));
+    }
+
+    fn bar(a: i32) -> i32 {
+        a * a
+    }
+
+Yukarıda da belirttiğimiz gibi dış faaliyet alanındaki değişkenleri kullanan kapanımlar fonksiyon göstericilerine
+uyumlu da olsa atanamazlar. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let f: fn() -> i32;
+        let a = 10;
+
+        f = || a * 2;            // error!
+        println!("{}", f());
+    }
+
+================================================================
+Fonksiyon Göstericilerinin Kullanım Alanları ve Rust'ta Modüller
+================================================================
+
+Geri Dönüş Değeri Fonksiyon Göstericisi Olan Fonksiyonlar
+=========================================================
+
+Bir fonksiyonun geri dönüş değeri bir fonksiyon göstericisi olabilir. Örneğin:
+
+.. code-block:: rust
+
+    fn foo() -> fn(i32) -> i32 {
+        bar
+    }
+
+Burada ``foo`` fonksiyonu parametresi ``i32`` türünden ve geri dönüş değeri ``i32`` türünden olan bir fonksiyon
+göstericisi ile (yani fonksiyon adresi ile) geri dönmektedir. Yani biz buradaki ``foo`` fonksiyonunu
+çağırdığımızda ``bar`` fonksiyonunun adresini elde ederiz. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let f: fn(i32) -> i32;
+
+        f = foo();
+
+        let val = f(10);
+        println!("{}", val);
+    }
+
+    fn foo() -> fn(i32) -> i32 {
+        bar
+    }
+
+    fn bar(a: i32) -> i32 {
+        a * a
+    }
+
+Burada aslında ``f(10)`` çağrısı ile ``bar`` fonksiyonu çağrılmaktadır.
+
+Fonksiyon Göstericisi Dizileri ve Fonksiyon Göstericisi Alanlı Yapılar
+======================================================================
+
+Fonksiyon göstericilerinden oluşan diziler söz konusu olabilir. Örneğin:
+
+.. code-block:: rust
+
+    let fs: [fn(i32) -> i32; 3];
+
+Burada ``fs`` 3 elemanlı bir dizidir. Ancak dizinin her elemanı parametre ``i32`` türünden geri dönüş değeri ``i32``
+türünden fonksiyonların adreslerini tutan birer fonksiyon göstericisidir. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let fs: [fn(i32) -> i32; 3] = [square, cube, power4];
+        let mut result: i32;
+
+        for f in fs {
+            result = f(2);
+            println!("{}", result);
+        }
+    }
+
+    fn square(a: i32) -> i32 {
+        a * a
+    }
+
+    fn cube(a: i32) -> i32 {
+        a * a * a
+    }
+
+    fn power4(a: i32) -> i32 {
+        a * a * a * a
+    }
+
+Bir yapının bir alanı da fonksiyon göstericisi olabilir. Örneğin:
+
+.. code-block:: rust
+
+    struct Cmd {
+        name: &'static str,
+        f: fn(&[&str]),
+    }
+
+Aşağıdaki örnekte bir komut satırı (REPL) uygulaması örneği verilmiştir.
+
+.. code-block:: rust
+
+    use std::io::{stdin, stdout, Write};
+    use std::vec::Vec;
+
+    fn main() {
+        let cmds: [Cmd; 3] = [
+            Cmd {name: "dir", f: dir_proc},
+            Cmd {name: "copy", f: copy_proc},
+            Cmd {name: "rename", f: rename_proc},
+        ];
+        let mut flag: bool;
+        let mut params: Vec<&str>;
+
+        loop {
+            print!("CSD>");
+            std::io::stdout().flush().unwrap();
+            let mut cmd_name: String = String::new();
+            stdin().read_line(&mut cmd_name).expect("cannot read_line");
+            cmd_name = cmd_name.trim().to_string();
+            params = cmd_name.split_whitespace().collect();
+            if cmd_name == "quit" {
+                break;
+            }
+            if params.len() == 0 {
+                continue;
+            }
+
+            flag = false;
+            for cmd in cmds.iter() {
+                if cmd.name == params[0] {
+                    (cmd.f)(&params[1..]);
+                    flag = true;
+                    break;
+                }
+            }
+            if !flag {
+                println!("bad command!...");
+            }
+        }
+    }
+
+    struct Cmd {
+        name: &'static str,
+        f: fn(&[&str]),
+    }
+
+    fn dir_proc(params: &[&str]) {
+        if params.len() != 0 {
+            println!("wrong number of arguments...");
+            return
+        }
+        println!("dir");
+    }
+
+    fn copy_proc(params: &[&str]) {
+        if params.len() != 2 {
+            println!("wrong number of arguments...");
+            return
+        }
+        println!("copy {} {}", params[0], params[1])
+    }
+
+    fn rename_proc (params: &[&str]) {
+        if params.len() != 2 {
+            println!("wrong number of arguments...");
+            return
+        }
+        println!("rename {} {}", params[0], params[1])
+    }
+
+Generic Fonksiyonlar ve Fonksiyon Göstericileri
+===============================================
+
+Kapanımları parametre olarak alan fonksiyonların genellikle ``&dyn`` yerine generic biçimde oluşturulduğunu
+anımsayınız. İşte bir generic fonksiyonun ya da metodun generic parametresi eğer ``Fn``, ``FnMut`` ya da ``FnOnce``
+trait'leri ile sınırlanmışsa o generic fonksiyon ya da metodu uyumlu fonksiyon göstericileri ile ya da fonksiyon
+adresleri ile çağırabiliriz. Örneğin:
+
+.. code-block:: rust
+
+    fn foo<F>(f: F, a: i32)
+    where F: Fn(i32) -> i32 {
+        let result: i32;
+
+        result = f(10);
+        println!("{}", result);
+    }
+
+Burada ``foo`` generic bir fonksiyondur. Biz bu generic fonksiyonu uyumlu bir kapanımla ya da bir fonksiyon ismiyle ya
+da bir fonksiyon göstericisi ile çağırabiliriz. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let f: fn(i32) -> i32 = square;
+
+        foo(|a| a * a, 10);    // geçerli
+        foo(square, 10);       // geçerli!
+        foo(f, 10);            // geçerli!
+
+    }
+
+    fn foo<F>(f: F, a: i32)
+    where F: Fn(i32) -> i32 {
+        let result: i32;
+
+        result = f(10);
+        println!("{}", result);
+    }
+
+    fn square(a: i32) -> i32 {
+        a * a
+    }
+
+Çokbiçimli (dyn) Kullanım
+=========================
+
+Yukarıdaki örnekte biz generic fonksiyon kullandık. Çokbiçimli (polymorphic) olarak da aynı işlemleri yapabilirdik.
+Tabii bu durumda fonksiyonun parametresi ``&dyn Fn`` ya da ``&dyn FnMut`` olmalıdır. ``FnOnce`` trait'i sahiplik
+devraldığı için bu bağlamda kullanılamamaktadır. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let f: fn(i32) -> i32 = square;
+
+        foo(&(|a| a * a), 10);    // geçerli
+        foo(&square, 10);         // geçerli!
+        foo(&f, 10);              // geçerli!
+    }
+
+    fn foo(f: &dyn Fn(i32) -> i32, a: i32) {
+        let result: i32;
+
+        result = f(10);
+        println!("{}", result);
+    }
+
+    fn square(a: i32) -> i32 {
+        a * a
+    }
+
+Metot Adreslerini Tutan Fonksiyon Göstericileri
+===============================================
+
+Rust'ta metotların adreslerini tutan fonksiyon göstericileri de bildirilebilmektedir. Ancak bu tür fonksiyon
+göstericilerinin bildirimi ve çağrılması ancak UFCS (Uniform Function Call Syntax) sentaksıyla mümkündür. Yani
+metotlar tamamen fonksiyonmuş gibi düşünülüp ona ilişkin fonksiyon göstericileri oluşturulmalıdır. Örneğin:
+
+.. code-block:: rust
+
+    struct Sample {
+        a: i32,
+        b: i32,
+    }
+
+    impl Sample {
+        fn disp(&self) {
+            println!("{}, {}", self.a, self.b);
+        }
+
+        fn set(&mut self, a: i32, b: i32) {
+            self.a = a;
+            self.b = b;
+        }
+    }
+
+Biz burada ``Sample::disp`` metodunun adresini fonksiyon göstericisine şöyle atayıp metodu çağırabiliriz:
+
+.. code-block:: rust
+
+    let mut s = Sample { a: 10, b: 20 };
+    let fdisp: fn(&Sample);
+
+    fdisp = Sample::disp;
+    fdisp(&s);
+
+Metodun bir fonksiyonmuş gibi çağrıldığına dikkat ediniz. ``&s`` parametresi metodun ``&self`` parametresine
+geçirilmektedir. ``set`` metodu için de aynısını şöyle yapabiliriz:
+
+.. code-block:: rust
+
+    let fse: fn(&mut Sample, i32, i32);
+
+    fse = Sample::set;
+    fse(&mut s, 30, 40);
+
+.. code-block:: rust
+
+    fn main() {
+        let mut s = Sample { a: 10, b: 20 };
+        let fdisp: fn(&Sample);
+
+        fdisp = Sample::disp;
+        fdisp(&s);
+
+        let fse: fn(&mut Sample, i32, i32);
+
+        fse = Sample::set;
+        fse(&mut s, 30, 40);
+        fdisp(&s);
+    }
+
+    struct Sample {
+        a: i32,
+        b: i32,
+    }
+
+    impl Sample {
+        fn disp(&self) {
+            println!("{}, {}", self.a, self.b);
+        }
+
+        fn set(&mut self, a: i32, b: i32) {
+            self.a = a;
+            self.b = b;
+        }
+    }
+
+Modüller ve use Deyimi
+======================
+
+Bu bölümde Rust'ta modüller konusunu ve ``use`` deyimini ele alacağız.
+
+Modüllerin Amacı
+----------------
+
+Rust'taki modüller kullanım amacı bakımından C++'taki ve C#'taki isim alanlarına (namespace), Java'daki paketler,
+Python'daki modüllere benzemektedir. Modüller temelde *isim çakışmasını (name collision)* engellemek amacıyla
+bulundurulmuştur.
+
+Örneğin biz farklı kişiler ya da kurumlar tarafından yazılmış iki kütüphane crate'ini kullanmak isteyelim. Bu iki
+kütüphaneyi yazanlar tesadüfen fonksiyonlarına ya da yapılarına aynı isimleri vermiş olabilirler. Bu durumda eğer
+modüller olmasaydı biz bu isimleri kullandığımızda derleyici hangi kütüphanedeki fonksiyonu ya da yapıyı
+kullandığımızı anlayamazdı. Halbuki modüller sayesinde kişiler ya da kurumlar kendi fonksiyonlarını ve türlerini
+kendilerinin oluşturduğu modüllerde tanımlarlar. Böylece o isimler niteliklendirilmiş olur ve isim çakışması
+engellenir. Örneğin ``x`` kurumu ``foo`` fonksiyonunu ``x`` modülünün içerisinde, ``y`` kurumu ise ``y`` modülünün
+içerisinde tanımlamış olsun. Artık biz bu fonksiyonları modül ismini belirterek (niteliklendirerek) çağırırız:
+
+.. code-block:: rust
+
+    x::foo();
+    y::foo();
+
+Böylece isim çakışması durumunda bir sorun yaşamayız. Tabii bu iki şirket düşük bir olasılık da olsa modüllerine aynı
+isimleri vermiş olabilir. Ancak bu durumda da yine çakışmanın engellenmesi için başka yöntemler uygulanabilmektedir.
+*The Rust Reference* dokümanlarında modüller konusu *Items* başlığının altında *6.1. Modules* bölümünde ele alınmıştır.
+Ancak modüllere ilişkin yardımcı konular doküman içerisinde değişik yerlerde bulunmaktadır.
+
+Modül Tanımlama ve Görünürlük
+-----------------------------
+
+Bir modül tanımlamanın genel biçimi şöyledir:
+
+.. code-block:: rust
+
+    [görünürlük] mod <modül_ismi> {
+        //...
+    }
+
+Buradaki görünürlük (visibility) kullanılmak zorunda değildir. Örneğin:
+
+.. code-block:: rust
+
+    mod mymodule {
+        fn foo() {
+            println!("foo");
+        }
+
+        fn bar() {
+            println!("bar");
+        }
+
+        struct Sample {
+            a: i32,
+            b: i32,
+        }
+    }
+
+Burada ``mymodule`` isimli bir modül oluşturulmuştur. Bu modülün içerisine iki fonksiyon ve bir yapı yerleştirilmiştir.
+Tabii aynı faaliyet alanında aynı isimli birden fazla modül tanımlanamamaktadır.
+
+Bir modüldeki isimler o modülün ismi ve ``::`` operatörü ile kullanılabilmektedir. Yani örneğin biz modülün
+dışından o modüldeki isimleri doğrudan kullanamayız:
+
+.. code-block:: rust
+
+    fn main() {
+        foo();                              // error!
+        bar();                              // error!
+        let s = Sample { a: 10, b: 20};     // error!
+    }
+
+    mod mymodule {
+        fn foo() {
+            println!("foo");
+        }
+
+        fn bar() {
+            println!("bar");
+        }
+
+        struct Sample {
+            a: i32,
+            b: i32,
+        }
+    }
+
+Biz modüldeki isimleri modül ismiyle niteliklendirerek kullanmayız. Ancak burada da başka bir sorunla karşılaşırız:
+
+.. code-block:: rust
+
+    fn main() {
+        mymodule::foo();                              // error!
+        mymodule::bar();                              // error!
+        let s = mymodule::Sample { a: 10, b: 20};     // error!
+    }
+
+Burada niteliklendirme doğru yapılmıştır. Sorun modül içerisindeki isimlerin dışarıya kapalı (private) olmasıdır.
+Bu isimleri dışarıya açmak görünürlük belirten anahtar sözcükleri isimlerin önüne getiririz. Bu görünürlük belirten
+anahtar sözcüklerin işlevlerini ileride ayrı bir paragrafta ele alacağız. Ancak ``pub`` görünürlüğü modüldeki elemanın
+dışarıdan istenildiği gibi kullanılabileceğini belirtmektedir. Örneğin:
+
+.. code-block:: rust
+
+    mod mymodule {
+        pub fn foo() {              // fonksiyonun başına pub getirildiğine dikkat ediniz
+            println!("foo");
+        }
+
+        pub fn bar() {              // fonksiyonun başına pub getirildiğine dikkat ediniz
+            println!("bar");
+        }
+
+        pub struct Sample {         // yapının başına pub getirildiğine dikkat ediniz
+            a: i32,
+            b: i32,
+        }
+    }
+
+Şimdi biz sorunun önemli kısmını çözdük. Ancak yine bir error oluşturan bir durum vardır:
+
+.. code-block:: rust
+
+    fn main() {
+        mymodule::foo();                              // geçerli
+        mymodule::bar();                              // geçerli
+        let s = mymodule::Sample { a: 10, b: 20};     // error!
+    }
+
+Buradaki ``foo`` ve ``bar`` çağrıları artık geçerlidir. Hem niteliklendirilmiştir hem de artık modülde ``pub``
+yapılmıştır. ``Sample`` ismine erişimde de bir sorun yoktur. Ancak ``Sample`` içerisindeki ``a`` ve ``b`` alan
+isimleri ``private`` olduğu için modül dışından erişim mümkün değildir. Burada bir çözüm ``Sample`` türünden nesneyi
+yaratan ``new`` ilişkili fonksiyonunun ``pub`` olarak tanımlanması ve yaratımın bununla yapılmasıdır. Örneğin:
+
+.. code-block:: rust
+
+    mod mymodule {
+        pub fn foo() {
+            println!("foo");
+        }
+
+        pub fn bar() {
+            println!("bar");
+        }
+
+        pub struct Sample {
+            a: i32,
+            b: i32,
+        }
+
+        impl Sample {
+            pub fn new(a: i32, b: i32) -> Self {
+                Sample { a, b}
+            }
+        }
+    }
+
+Burada ``Sample`` yapısının ``a`` ve ``b`` alanları dışarısı için ``private`` durumdadır. Ancak bu yaratımı yapan
+``new`` ilişkili fonksiyonu ``pub`` olduğu için artık modül dışından kullanılabilecektir:
+
+.. code-block:: rust
+
+    fn main() {
+        mymodule::foo();                                // geçerli
+        mymodule::bar();                                // geçerli
+        let s = mymodule::Sample::new(10, 20);          // geçerli
+    }
+
+Aynı modül içerisindeki isimlerin o modülde kullanımı için bir kısıtlama yoktur. Yani örneğin ``mymodule``
+modülündeki ``foo`` ``private`` olsa bile ``bar`` tarafından çağrılabilir. Örneğimizde ``Sample`` yapısının ``a`` ve
+``b`` alanları ``private`` olduğu halde aynı modülden kullanılabilmiştir. Bir modüldeki tüm isimler aynı modüldeki
+fonksiyonlar ve metotlar tarafından doğrudan kullanılabilirler. Görünürlük (visibility) modül dışından erişimleri
+kısıtlama ya da mümkün hale getirme işlevini yerine getirmektedir.
+
+Biz şimdilik modül içerisindeki isimlerin dışarıdan kullanılabilmesi için onları ``pub`` yapacağız.
+
+İç İçe Modüller ve crate Modülü
+-------------------------------
+
+Rust'ta diğer dillerde olduğu gibi iç içe modüller tanımlanabilmektedir. Aslında Rust'ta en dış bölge de bir modül
+kabul edilmektedir. (C++, C# gibi dillerde bu en dışarıdaki isim alanına *global isim alanı (global namespace)*
+dendiğini anımsayınız.) Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        foo();
+        let s = Sample { a: 10, b: 20 };
+    }
+
+    fn foo() {
+        println!("foo");
+    }
+
+    struct Sample {
+        a: i32,
+        b: i32,
+    }
+
+Burada ``main`` ve ``foo`` fonksiyonları ve ``Sample`` yapısı da aslında bir modül içerisindedir. Rust'taki en dış
+bölgenin oluşturduğu modüle *crate modülü* denilmektedir. Biz ``crate`` modül ismini kullanarak da bu isimleri
+kullanabiliriz:
+
+.. code-block:: rust
+
+    fn main() {
+        crate::foo();
+        let s = crate::Sample { a: 10, b: 20 };
+    }
+
+Tabii yukarıda da belirttiğimiz gibi aynı modül içerisindeki isimler hiç niteliklendirilmeden doğrudan
+kullanılabilmektedir. Aynı modül içerisinde tüm isimler sanki ``pub`` gibi düşünülmelidir.
+
+İç Modüllere Erişim
+-------------------
+
+Bir modülün içerisinde başka bir modülün tanımlanması da aynı biçimde yapılmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    mod x {
+        pub fn foo() {
+            println!("x::foo");
+        }
+
+        mod y {
+            pub fn bar() {
+                println!("x::bar");
+            }
+        }
+    }
+
+Buradaki ``foo``, ``x`` modülünün içerisinde, ``bar`` ise ``x::y`` modülünün içerisindedir. Normal olarak biz iç
+modüle dış modülün ismini de niteliklendirerek erişiriz. Örneğin biz ``x`` içerisindeki ``foo`` fonksiyonunu şöyle
+çağırırız:
+
+.. code-block:: rust
+
+    x::foo();       // geçerli
+
+O halde ``bar`` fonksiyonunu da şöyle çağırmalıyız:
+
+.. code-block:: rust
+
+    x::y::bar();    // error!
+
+Ancak burada yine bir erişim sorunu vardır. Modüller de birer öğe (items) olduğu için onlara da görünürlük
+iliştirilebilmektedir. Biz yukarıda bir modül içerisindeki bir fonksiyon ya da metotta aynı modüldeki öğeleri doğrudan
+kullanabileceğimizi ve bu kullanımlarda bir erişim sorunu yaşamayacağımızı belirtmiştik. Şimdi koda bir bütün olarak
+yeniden bakınız:
+
+.. code-block:: rust
+
+    fn main() {
+        x::foo();           // geçerli
+        x::y::bar();        // error!
+    }
+
+    mod x {
+        pub fn foo() {
+            println!("x::foo");
+        }
+
+        mod y {
+            pub fn bar() {
+                println!("x::bar");
+            }
+        }
+    }
+
+Burada ``main`` de ``x`` de aynı modüldedir. Bu nedenle ``x`` modülünün ``pub`` yapılmasına gerek yoktur. Ancak ``x``
+modülünün içerisinde ``y`` modülü ``main`` ile aynı modülde değildir. Bu durumda ona dışarıdan erişmek için onu
+``pub`` yapabiliriz:
+
+.. code-block:: rust
+
+    fn main() {
+        x::foo();           // geçerli
+        x::y::bar();        // geçerli
+    }
+
+    mod x {
+        pub fn foo() {
+            println!("x::foo");
+        }
+
+        pub mod y {
+            pub fn bar() {
+                println!("x::bar");
+            }
+        }
+    }
+
+Özetle erişimin yapıldığı yer ile erişilen öğe (item) aynı modüldeyse görünürlük ne olursa olsun erişim yapılır. Ancak
+farklı bir modüldeyse hem o modül hem de modülün içerisindeki öğeler ``pub`` olmalıdır. (Bu konuda bazı ayrıntılar
+vardır.)
+
+==============================================================
+Rust'ta Modüllerde İsim Araması, Dosya Modülleri ve Görünürlük
+==============================================================
+
+Modüllerde İsim Araması: crate ve super
+=======================================
+
+Rust'taki modüllerde isim araması (name lookup) C++, C# gibi dillerdeki isim alanlarındaki (namespaces) isim
+aramalarına benzememektedir. Örneğin C++'da içteki isim alanında bir isim niteliksiz (yani ``::`` operatörü olmadan)
+dış isim alanlarında da arama yapılmaktadır. Oysa Rust'ta iç modülde niteliksiz (yani ``::`` operatörü olmadan)
+biçimde kullanılan bir isim dış modülde aranmamaktadır. Örneğin:
+
+.. code-block:: rust
+
+    pub mod x {
+        pub fn foo() {
+            println!("foo");
+        }
+
+        pub mod y {
+            pub fn bar() {
+                println!("bar");
+                foo();          // error!
+                x::foo();       // error!
+            }
+        }
+    }
+
+Burada ``x`` modülünün içerisindeki ``y`` modülünde bulunan ``bar`` fonksiyonunda dış modüldeki ``foo`` ismi ve ``x``
+ismi doğrudan kullanılamamaktadır. Bu tür durumlarda *mutlak yol ifadesi ile (absolute path)* isimler belirtilmelidir.
+Mutlak yol ifadesi demekle ismin en dıştan itibaren (yani ``crate`` modülünden itibaren) belirtilmesi gerektiğini
+kastediyoruz. Örneğin:
+
+.. code-block:: rust
+
+    pub mod x {
+        pub fn foo() {
+            println!("foo");
+        }
+
+        pub mod y {
+            pub fn bar() {
+                println!("bar");
+                crate::x::foo();          // geçerli
+            }
+        }
+    }
+
+Burada erişim en dıştan itibaren yol ifadesi ``crate`` anahtar sözcüğü ile başlatılarak yapılmıştır. Ancak Rust'ta üst
+modül ismine mutlak yol ifadesi dışında ``super`` anahtar sözcüğü ile de erişilebilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    pub mod x {
+        pub fn foo() {
+            println!("foo");
+        }
+
+        pub mod y {
+            pub fn bar() {
+                println!("bar");
+                super::foo();          // geçerli
+            }
+        }
+    }
+
+Burada ``y`` modülünde kullanılan ``super`` anahtar sözcüğü aslında ``x`` modülünü belirtmektedir. Tabii yol
+ifadesinde ``super`` anahtar sözcüğü birden fazla kez de kullanılabilir. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        x::y::z::tar();
+    }
+
+    mod x {
+        pub fn foo() {
+            println!("foo");
+        }
+
+        pub mod y {
+            pub fn bar() {
+                println!("bar");
+            }
+
+            pub mod z {
+                pub fn tar() {
+                    println!("tar");
+
+                    super::bar();                   // geçerli
+                    super::super::foo();            // geçerli
+                }
+            }
+        }
+    }
+
+Burada ``super::super::foo();`` çağrısı ile ``x`` modülündeki ``foo`` fonksiyonu çağrılmıştır. ``super`` ifadesini
+mutlak bir yol ifadesi olarak düşünebilirsiniz.
+
+Kardeş Modüllerdeki İsimlere Erişim
+===================================
+
+Kardeş modüllerdeki isimlere niteliksiz bir biçimde erişilememektedir. Örneğin:
+
+.. code-block:: rust
+
+    pub mod x {
+        pub fn foo() {
+            println!("foo");
+            y::bar();       // error!
+        }
+    }
+
+    pub mod y {
+        pub fn bar() {
+            println!("bar");
+        }
+    }
+
+Buradaki ``y::bar`` ifadesine dikkat ediniz. Erişim ``x`` modülünde yapılmaktadır. ``y`` ismi ise ``crate``
+modülünün içerisindedir. Yani ``x`` ile aynı modülde değildir. Dolayısıyla ``x`` modülündeki ``y::bar()`` çağrısı
+error ile sonuçlanacaktır. Buradaki sorunun görünürlük ile ilgili olmadığına isim araması ile ilgili olduğuna dikkat
+ediniz. Burada erişim mutlak yol ifadesi ile ya da ``super`` anahtar sözcüğü ile yapılabilir. Örneğin:
+
+.. code-block:: rust
+
+    mod x {
+        pub fn foo() {
+            println!("foo");
+            super::y::bar();       // geçerli
+            crate::y::bar();       // geçerli
+        }
+    }
+
+    pub mod y {
+        pub fn bar() {
+            println!("bar");
+        }
+    }
+
+self Anahtar Sözcüğü
+====================
+
+Üst modülün ``super`` anahtar sözcüğü ile temsil edildiğini gördük. İşte ``self`` anahtar sözcüğü de ``::``
+operatörü ile kullanıldığında *erişimin yapıldığı modül* anlamına gelmektedir. Örneğin:
+
+.. code-block:: rust
+
+    pub mod x {
+        pub fn foo() {
+            println!("foo");
+            bar();          // geçerli
+            self::bar();    // geçerli
+        }
+
+        pub fn bar() {
+            println!("bar");
+        }
+    }
+
+Burada ``bar()`` çağrısı ile ``self::bar()`` çağrısı tamamen aynı anlama gelmektedir. ``self`` anahtar sözcüğü bu
+bağlamda yalnızca vurgulama yapmak amacıyla kullanılmaktadır. Yoksa zaten aynı modüldeki isimler doğrudan
+kullanılabilmektedir.
+
+*inline* Modüller
+=================
+
+Bir fonksiyon içerisinde de bir modül oluşturulabilmektedir. Böyle modüllere *inline modüller* denilmektedir. Inline
+modüllerin sentaks ve semantiği hemen hemen normal modüllerle aynıdır. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        x::foo();       // geçerli
+
+        mod x {
+            pub fn foo() {
+                println!("foo");
+            }
+        }
+    }
+
+Burada eğer ``foo`` tanımlamasında ``pub`` görünürlüğü kullanılmasaydı yine erişim yapılamazdı. *inline*
+modüllerin kullanım yerinden aşağıda tanımlanmış olması bir sorun oluşturmamaktadır.
+
+*inline* modüller yalnızca tanımlandıkları fonksiyon içerisinde kullanılabilirler. Bu nedenle *inline* modüllerin
+başına ``pub`` gibi bir görünürlük getirilmesinin bir anlamı yoktur. Ancak derleyici bu durumda error
+oluşturmamaktadır. Ancak *inline* modülün alt modüllerinin ``private`` olmaktan çıkartılması gerekebilmektedir.
+Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        x::y::bar();
+
+        mod x {
+            pub fn foo() {
+                println!("foo");
+            }
+
+            pub mod y {
+                pub fn bar() {
+                    super::foo();       // geçerli
+                }
+            }
+        }
+    }
+
+Burada ``x`` modülünün ``private`` olmasında bir sakınca yoktur. Ancak ``x`` içerisindeki ``y`` modülüne
+erişilebilmesi için onun ``private`` olmaması gerekir.
+
+Dosya Modülleri
+===============
+
+Biz şimdiye kadarki örneklerimizde modülleri hep aynı kaynak dosya içerisinde oluşturduk. Aslında modüller farklı
+kaynak dosyalara dağılmış olarak da bulunabilmektedir. Rust'ta kaynak dosyalar zaten modül olarak kabul edilmektedir.
+Buna Rust dünyasında *dosya modülü (file module)* da denilmektedir. Örneğin aşağıdaki gibi bir Rust kaynak dosyamız
+olsun:
+
+.. code-block:: rust
+
+    // mymodule.rs
+
+    pub fn foo() {
+        println!("foo");
+    }
+
+Şimdi biz aynı dizindeki `main.rs` kaynak dosyasından `mymodule.rs` dosyasındaki ``foo`` fonksiyonunu
+çağırabiliriz. Çünkü `mymodule.rs` zaten bir modül gibi kullanılabilmektedir. Tabii derleyicinin bu durumda kaynak
+dosyayı belirlemesi gerekmektedir. İşte bu işlem ``mod`` bildirimi ile yapılmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    // main.rs
+
+    mod mymodule;
+
+    fn main() {
+        mymodule::foo();        // geçerli
+    }
+
+``mod`` bildiriminin genel biçimi şöyledir:
+
+.. code-block:: rust
+
+    mod <modül_ismi>;
+
+Modül isminde dosya uzantısının kullanılmadığına dikkat ediniz. Derleyici yukarıdaki modül bildirimini gördüğünde
+zaten aynı dizinde `mymodule.rs` dosyasını aramaktadır. Örneğimizde `mymodule.rs` dosyasının içerisinde modül
+tanımlamasının yapılmadığına dikkat ediniz. Zaten kaynak dosyalar bir modül gibi ele alınmaktadır. (Burada modül
+kavramı Python'daki modül kavramına, modül bildirimi de Python'daki ``import`` bildirimine benzemektedir.)
+
+``mod`` bildiriminde derleyici modülü default durumda kullanılan modülün bulunduğu dizinde aramaktadır. Eğer modül
+başka bir dizindeyse modülün yeri ``#[path = "yol ifadesi"]`` özniteliği ile belirtilmek zorundadır. Bu öznitelikte
+modül dosyasının yol ifadesi uzantıyla birlikte belirtilir. Yol ifadesi mutlak ya da göreli olabilir. Örneğin:
+
+.. code-block:: rust
+
+    #[path = "../../Modules/yourmodule.rs"]
+    mod yourmodule;
+
+Burada `yourmodule.rs` dosyası artık bulunulan modülde değil üst dizinin üst dizini içerisindeki `Modules`
+dizininin içerisinde aranacaktır.
+
+Bir Rust kaynak dosyası içerisinde de modüller olabilir. Örneğin:
+
+.. code-block:: rust
+
+    // mymodule.rs
+
+    pub fn foo() {
+        println!("foo");
+    }
+
+    pub mod util {
+        pub fn bar() {
+            println!("bar");
+        }
+    }
+
+Burada ``foo`` fonksiyonu ``mymodule`` içerisindedir, ancak ``bar`` fonksiyonu ``mymodule::util`` modülü
+içerisindedir. Kullanım şöyle olabilir:
+
+.. code-block:: rust
+
+    // main.rs
+
+    mod mymodule;
+
+    fn main() {
+        mymodule::foo();
+        mymodule::util::bar();
+    }
+
+Görünürlük Belirten Anahtar Sözcükler
+=====================================
+
+Şimdi de görünürlük belirten anahtar sözcüklerin işlevlerini ele alalım. Bu konu *The Rust Reference* dokümanlarında
+*12. Names* bölümünün altındaki *12.6 Visibility and Privacy* başlığında ele alınmıştır. Rust'ta görünürlük
+*öğelerin (items)* büyük çoğunluğunda ve yapıların alanlarında kullanılabilmektedir. Rust'ta görünürlük belirten
+anahtar sözcükler şunlardır:
+
+.. code-block:: rust
+
+    pub
+    pub(crate)
+    pub(super)
+    pub(self)
+    pub(in <path>)
+
+Buradaki ``<path>`` modülün yol ifadesini belirtmektedir. Eğer tanımlama sırasında bu görünürlük belirten anahtar
+sözcüklerin hiçbiri kullanılmamışsa default görünürlük ``private`` kabul edilmektedir. ``private`` görünürlük
+default durumdur ve bir anahtar sözcükle temsil edilmemiştir.
+
+Yukarıda hiçbir görünürlük belirten anahtar sözcüğün kullanılmadığı durumda default görünürlüğün ``private``
+olduğunu belirtmiştik. Ancak bunun iki istisnası vardır:
+
+1) ``pub`` bir ``trait``'teki elemanlar (associated items) ``pub`` durumdadır. Yani başka bir modülden bunlar
+   kullanılabilirler. Örneğin:
+
+.. code-block:: rust
+
+    pub mod x {
+        pub trait Test {
+            type Item;
+
+            fn foo(&self) -> Self::Item;
+        }
+    }
+
+Buradaki ``Test`` trait'i ``pub`` durumdadır. İşte ``Test::Item`` ilişkili türü ve ``foo`` metodu da otomatik olarak
+``pub`` kabul edilmektedir. Örneğin biz bu trait'i başka bir modülden aşağıdaki gibi kullanabiliriz:
+
+.. code-block:: rust
+
+    mod mymodule;
+
+    struct Sample {
+        //...
+    }
+
+    impl mymodule::Test for Sample {
+        type Item = i32;                    // geçerli
+
+        fn foo(&self) -> Self::Item {       // geçerli
+            0
+        }
+    }
+
+Zaten trait elemanlarına görünürlük iliştirilememektedir.
+
+2) ``pub`` bir ``enum`` türünün varyantları da default olarak ``pub`` durumdadır. Örneğin:
+
+.. code-block:: rust
+
+    pub enum Fruit {
+        Banana,
+        Cherry,
+        Orange
+    }
+
+Bu ``enum`` türü ``pub`` yapılmıştır. Bu durumda bunların varyantları olan ``Banana``, ``Cherry`` ve ``Orange``
+``pub`` durumdadır. Zaten ``enum`` varyantlarının önüne görünürlük getirilememektedir. Örneğin biz ``enum`` türünü
+başka bir modülden şöyle kullanabiliriz:
+
+.. code-block:: rust
+
+    let f = mymodule::Fruit::Orange;        // geçerli
+
+Burada ``Fruit`` ``enum`` türü ``pub`` olduğundan zaten ``Orange`` da ``pub`` gibi ele alınmaktadır.
+
+==========================================================
+Rust'ta Görünürlük (Visibility) Belirten Anahtar Sözcükler
+==========================================================
+
+private Görünürlüğü
+===================
+
+Şimdi de görünürlük (visibility) belirten anahtar sözcüklerin işlevleri üzerinde duralım.
+
+``private`` görünürlüğünün herhangi bir anahtar sözcükle temsil edilmediğini belirtmiştik. ``private`` görünürlüğü
+ilgili modülle aynı modülden ve onun alt modüllerinden (descendants) erişilebilirlik anlamına gelmektedir. Yani bir öğe
+``private`` görünürlüğe sahipse o öğeye aynı modül içerisinden ya da onun tanımlandığı modülün alt modüllerinden
+erişebiliriz. Ancak başka bir modülden erişemeyiz. Görünürlükle isim araması arasında bir bağlantı yoktur. Üst
+modüldeki ``private`` öğeler alt modülden görünebildiği halde biz yine onlara nitelikli bir biçimde erişiriz.
+Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        //...
+    }
+
+    fn foo() {
+        println!("foo");
+    }
+
+    mod x {
+        fn bar() {
+            println!("bar");
+        }
+
+        mod y {
+            fn tar() {
+                println!("tar");
+            }
+
+            mod z {
+                fn zar() {
+                    println!("ztar");
+
+                    crate::foo();           // geçerli
+                    crate::x::bar();        // geçerli
+                    crate::x::y::tar();     // geçerli
+                }
+            }
+        }
+    }
+
+Buradaki erişimler geçerlidir. Çünkü ``private`` görünürlüğü *alt modüllerden erişimi* mümkün hale getirmektedir.
+Ancak bunun tersi geçerli değildir. Yani yukarıdaki örnekte ``main`` içerisinden biz ``x::y::z::tar`` fonksiyonuna
+erişemeyiz. Burada ``x`` erişimi geçerlidir, ancak ``y`` erişiminde sorun çıkacaktır. Çünkü ``y`` modülünün
+görünürlüğü ``private`` durumdadır.
+
+Yapı alanları yine default durumda ``private`` görünürlüğe sahiptir. Dolayısıyla bunlara kendi modülü içerisinden ve
+alt modüllerden erişilebilir. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        //...
+    }
+
+    fn foo() {
+        println!("foo");
+    }
+
+    struct Sample {
+        a: i32,             // private
+        b: i32,             // private
+    }
+
+    mod x {
+        fn bar() {
+            println!("bar");
+        }
+
+        mod y {
+            fn tar() {
+                println!("tar");
+            }
+
+            mod z {
+                fn zar() {
+                    let s = crate::Sample {a: 10, b: 20};       // geçerli
+                    println!("{}, {}", s.a, s.b);               // geçerli
+                }
+            }
+        }
+    }
+
+Burada ``z`` alt modülünden ``crate`` üst modülündeki ``Sample`` yapısına ve onun alanlarına erişilebilmektedir.
+``private`` görünürlük için aşağıdaki durumları vurgulamak istiyoruz:
+
+- Default görünürlüktür.
+- Bir kod kendi modülündeki ``private`` öğelere erişebilir.
+- Bir kod üst modüldeki ``private`` öğelere erişebilir.
+- ``private`` görünürlükte alt modül üst modüle erişebilmektedir, üst modül alt modüle erişememektedir.
+- Görünürlükle isim araması farklıdır. Alt modülün üst modülün ``private`` elemanlarına erişebiliyor olması oradaki
+  ismin doğrudan kullanılabileceği anlamına gelmemektedir. Üst modüldeki isimler her zaman nitelikli bir biçimde
+  kullanılmaktadır.
+- Yapı alanları da default ``private`` görünürlüğüne sahiptir ve alt modülden bunlara erişim mümkündür.
+
+pub Görünürlüğü
+===============
+
+``pub`` görünürlüğü *her yerden erişilebilir* anlamına gelmektedir. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        foo();              // foo private ama aynı modülde
+        x::bar();           // x private ama aynı modülde, bar pub, o zaman erişim geçerli
+        x::y::z::zar();     // geçerli
+    }
+
+    fn foo() {
+        println!("foo");
+    }
+
+    struct Sample {
+        a: i32,             // private
+        b: i32,             // private
+    }
+
+    mod x {
+        pub fn bar() {
+            println!("bar");
+        }
+
+        pub mod y {
+            fn tar() {
+                println!("tar");
+            }
+
+            pub mod z {
+                pub fn zar() {
+                    crate::foo();                               // geçerli
+                    crate::x::bar();                            // geçerli
+                    crate::x::y::tar();                         // geçerli
+
+                    let s = crate::Sample {a: 10, b: 20};       // geçerli
+                    println!("{}, {}", s.a, s.b);               // geçerli
+                }
+            }
+        }
+    }
+
+Başka bir dosyada bulunan modül (dosya modülü) içerisindeki öğeler ``pub`` ise biz onlara erişebiliriz, ancak
+``private`` ise erişemeyiz. Örneğin:
+
+.. code-block:: rust
+
+    // main.rs
+
+    mod mymodule;
+
+    fn main() {
+        mymodule::foo();        // geçerli
+    }
+
+    // mymodule.rs
+
+    pub fn foo() {
+        println!("foo");
+    }
+
+pub(crate) Görünürlüğü
+======================
+
+``pub(crate)`` görünürlüğü yalnızca içinde bulunulan ``crate``'in tüm modüllerinden görünebilirlik anlamına
+gelmektedir. Anımsanacağı gibi ``crate`` terimi Rust çalıştırılabilen programın ya da bir kütüphanenin tamamını
+temsil etmektedir. Örneğin bir kütüphane ``crate``'imiz birden fazla dosyadan oluşabilir, bu dosyalarda farklı
+modüller olabilir. İşte bu kütüphane içerisindeki bir öğeye ``pub(crate)`` görünürlüğünü verirsek bu öğeye
+kütüphanenin her yerinden kullanabiliriz. Ancak dışarıdan kullanamayız. Kütüphane ``crate``'lerinin nasıl
+oluşturulduğunu izleyen paragraflarda ele alacağız. Örneğin:
+
+.. code-block:: rust
+
+    pub(crate) fn foo() {
+        //...
+    }
+
+Eğer bu fonksiyon bir kütüphane ``crate``'inin içerisindeyse bu kütüphanenin her yerinden erişilebilir ancak bu
+kütüphanenin dışından erişilemez.
+
+``pub(crate)`` görünürlüğü anlaşıldığı üzere kütüphane ``crate``'lerinde kullanılmaktadır. Binary ``crate``'lerde bu
+kullanımının bazı durumlarda okunabilirlik sağlamasının dışında anlamlı bir işlevi yoktur.
+
+pub(super) Görünürlüğü
+======================
+
+``pub(super)`` görünürlüğü üst modülden erişimi mümkün hale getirmektedir. ``private`` görünürlüğünde alt modül üst
+modüle erişebilmekteydi, ancak üst modül alt modüle erişememekteydi. İşte ``pub(super)`` *bu öğe üst modülden
+erişebilir ancak başka modüllerden erişilemez* anlamına gelmektedir. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        x::foo();           // geçerli
+    }
+
+    pub mod x {
+        pub(super) fn foo() {
+            println!("foo");
+        }
+    }
+
+Burada ``x`` modülünün içerisindeki ``foo`` fonksiyonuna ``x`` modülünün üst modülü olan ``crate`` modülü tarafından
+erişilebilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        x::y::foo();       // error!
+    }
+
+    pub mod x {
+        pub mod y {
+            pub(super) fn foo() {
+                println!("foo");
+            }
+        }
+
+        fn bar() {
+            y::foo();       // geçerli
+        }
+    }
+
+``pub(super)`` görünürlüğü yalnızca üst modülü etkilemektedir, üst modülün üst modüllerini etkilememektedir. Yukarıda
+örnekte ``bar`` fonksiyonundaki erişim geçerli olduğu halde ``main`` fonksiyonundaki erişim error oluşturmaktadır.
+
+Tabii ``pub(super)`` görünürlüğü ``private`` görünürlüğünün sağladığı *aşağıdaki modüllerden erişilebilme*
+yeteneğine de sahiptir. Örneğin:
+
+.. code-block:: rust
+
+    pub mod x {
+        pub mod y {
+            pub(super) fn foo() {
+                println!("foo");
+            }
+
+            pub mod z {
+                fn tar() {
+                    super::foo();       // geçerli
+                }
+            }
+        }
+
+        fn bar() {
+            y::foo();       // geçerli
+        }
+    }
+
+Burada görüldüğü gibi ``y`` modülünün içerisindeki ``z`` modülünün içerisinde bulunan ``tar`` fonksiyonundan ``y``
+modülündeki ``foo`` fonksiyonu çağrılmıştır.
+
+pub(self) Görünürlüğü
+=====================
+
+``pub(self)`` görünürlüğü ilgili öğeye yalnızca kendisinin bulunduğu modülden erişilebileceği anlamına gelmektedir.
+Tabii yine ``private`` görünürlüğünde olduğu gibi alt modüllerden ilgili öğeye erişim sağlanabilmektedir. Aslında
+``pub(self)`` ile ``private`` arasında erişim bakımından bir farklılık yoktur. Ancak makrolar söz konusu olduğunda
+``pub(self)`` farklı işlevselliğe yol açabilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        x::foo();       // error
+    }
+
+    pub mod x {
+        pub(self) fn foo() {
+            println!("foo");
+        }
+
+        mod y {
+            fn bar() {
+                super::foo();       // geçerli
+            }
+        }
+    }
+
+Burada ``foo`` fonksiyonunun önündeki ``pub(self)`` görünürlüğü kaldırılsaydı da bir farklılık oluşmayacaktı.
+
+pub(in <path>) Görünürlüğü
+==========================
+
+``pub(in <path>)`` görünürlüğü belli bir üst modülden erişilebilirliği sağlamaktadır. Buradaki üst modülün göreli yol
+ifadesi de olabilir, mutlak yol ifadesi de olabilir. Örneğin:
+
+.. code-block:: rust
+
+    pub mod x {
+        fn foo() {
+            println!("foo");
+            y::z::tar();        // geçerli
+        }
+
+        pub mod y {
+            fn bar() {
+                println!("bar");
+            }
+
+            pub mod z {
+                pub (in crate::x) fn tar() {
+                    println!("tar");
+                }
+            }
+        }
+    }
+
+Burada ``x`` modülünün ``y::z::tar`` fonksiyonuna özel bir erişim ayrıcalığı vardır. Buradaki ``tar`` fonksiyonunun
+tanımlamasına dikkat ediniz:
+
+.. code-block:: rust
+
+    pub(in crate::x) fn tar() {
+        println!("tar");
+    }
+
+``in`` anahtar sözcüğünün yanında ``crate::x`` yol ifadesi vardır. Yani en tepedeki ``x`` modülü kastedilmektedir.
+Örneğin:
+
+.. code-block:: rust
+
+    pub(in super::super) fn tar() {
+        println!("tar");
+    }
+
+Burada ``tar`` fonksiyonuna üst modülün üst modülü erişebilmektedir. Burada önemli bir nokta daha vardır.
+``pub(in <path>)`` görünürlüğü ile üst modüldeki ``x``'e erişim ayrıcalığı verildiği zaman onun altındaki ağacın tüm
+modüllerine de bu ayrıcalığı verilmektedir. Aşağıdaki örneğe dikkat ediniz:
+
+.. code-block:: rust
+
+    pub mod x {
+        fn foo() {
+            println!("foo");
+            y::z::tar();        // geçerli
+        }
+
+        pub mod y {
+            fn bar() {
+                println!("bar");
+                z::tar();       // geçerli
+            }
+
+            pub mod z {
+                pub(in crate::x) fn tar() {
+                    println!("tar");
+                }
+            }
+        }
+
+        mod z {
+            fn zar() {
+                crate::x::y::z::tar();       // geçerli
+            }
+        }
+    }
+
+Burada ``z`` modülünün içerisindeki ``tar`` fonksiyonu ``x`` modülüne erişim ayrıcalığı vermiştir. Ancak ayrıcalık
+yalnızca ``x`` modülünü değil ağaçta ``x`` modülünün altındaki modülleri de içermektedir. Dolayısıyla ``y``
+modülünün içerisindeki ``bar`` fonksiyonundan da ``tar`` fonksiyonuna erişim sağlanabilmektedir.
+
+``pub(in <path>)`` görünürlüğünde kullanılan yol ifadesinin öğenin içinde bulunduğu modülün herhangi bir üst modülü
+olması zorunludur.
+
+``pub(crate)`` ile ``pub(in crate)`` arasında işlevsel bir farklılık yoktur.
+
+=========================================================
+Kütüphane Crate'leri, cargo Kullanımı ve Çalışma Alanları
+=========================================================
+
+Kursumuzun bu bölümünde kütüphane crate'lerinin nasıl oluşturulduğu ve nasıl kullanıldığı üzerinde duracağız.
+
+rlib Kütüphane Formatı
+======================
+
+Rust'ın kendine özgü ``rlib`` denilen bir kütüphane sistemi vardır. Ancak Rust'ta C ile uyumlu statik ve dinamik
+kütüphaneler de oluşturulabilmektedir. ``rlib`` kütüphaneleri yalnızca derlenmiş kodları değil aynı zamanda
+kütüphanenin Rust'tan kullanımına ilişkin metadata bilgilerini de içermektedir. Aslında ``rlib`` dosyaları Unix
+türevi sistemlerde kullanılan statik kütüphane formatı olan *ar* archive formatına sahiptir. Ancak ``rlib``
+dosyalarında Rust meta bilgileri için *ar* formatına bir bölüm de eklenmiştir. ``rlib`` formatının içeriği
+aşağıdaki gibidir:
+
+.. image:: _static/rlib-yapisi.png
+   :alt: rlib dosyasının ar arşivi içindeki yapısı
+   :align: center
+
+Buradaki Rust metadata bölümünde aşağıdaki bilgiler bulunmaktadır:
+
+.. image:: _static/rust-metadata-icerigi.png
+   :alt: rust.metadata.bin bölümünün içeriği
+   :align: center
+
+Görüldüğü gibi aslında ``rlib`` statik bir kütüphanedir. Yani kütüphane çağrısı yapıldığında kütüphane içerisindeki
+kod çalıştırılabilen dosyaya gömülmektedir.
+
+Binary Crate Oluşturma
+======================
+
+Binary ve kütüphane crate'leri RustRover gibi IDE'lerle oluşturulabilmektedir. Ancak bu crate'ler ``cargo``
+programıyla komut satırında da oluşturulmaktadır. Zaten IDE'ler de arka planda aslında ``cargo`` programını
+kullanmaktadır.
+
+``cargo`` ile binary crate oluşturmayı kursumuzun başında da görmüştük:
+
+.. code-block:: shell
+
+    cargo new <isim> --bin
+
+Örneğin:
+
+.. code-block:: shell
+
+    cargo new myapp --bin
+
+*--bin* seçeneği kullanılmasa da zaten default crate binary crate biçimindedir. Bu komut uygulandığında oluşturulan
+``myapp`` dizininin içeriği şöyledir:
+
+.. code-block:: text
+
+    my_app/
+    ├── .gitignore
+    ├── Cargo.toml
+    └── src/
+        └── main.rs          ← crate root
+
+Crate'in bütün konfigürasyon bilgileri `Cargo.toml` dosyası içerisindedir. Yani yaratılmış binary crate'teki bu dosya
+aşağıdaki içeriğe sahiptir:
+
+.. code-block:: toml
+
+    [package]
+    name = "myapp"
+    version = "0.1.0"
+    edition = "2024"
+
+    [dependencies]
+
+Buradaki `.gitignore` dosyası *git* denilen versiyon takip sisteminde yer almayacak öğeleri belirtmek için
+kullanılmaktadır. Bu dosyanın başlangıçtaki içeriği de şöyledir:
+
+.. code-block:: text
+
+    /target
+
+Derlenerek crate'i oluşturacak olan kaynak dosya ise `src` dizininin altındaki `main.rs` dosyasıdır. ``cargo``
+dosyaya aşağıdaki gibi sembolik bir kod eklemektedir:
+
+.. code-block:: rust
+
+    fn main() {
+        println!("Hello, world!");
+    }
+
+Crate'i derlemek için crate'in bulunduğu dizine geçip "*cargo build*" komutunu uygulamak gerekir:
+
+.. code-block:: shell
+
+    cargo build
+
+Binary crate derlendikten sonra çalıştırılabilen dosya `target/debug` dizininde oluşturulmaktadır. Biz doğrudan onu
+çalıştırabiliriz ya da çalıştırmayı "*cargo run*" komutuyla yapabiliriz:
+
+.. code-block:: shell
+
+    cargo run
+
+Default derleme debug derlemesidir. ``release`` derlemesi için ``--release`` seçeneği kullanılmaktadır:
+
+.. code-block:: shell
+
+    cargo build --release
+
+``release`` derlemesi uygulandığında çalıştırılabilen dosya `target/release` dizininde oluşturulmaktadır.
+
+Kütüphane Crate'i Oluşturma
+===========================
+
+Kütüphane crate'i (yani ``rlib`` kütüphanesi) oluşturmak için "*cargo new*" ile ``--lib`` seçeneği kullanılır.
+Örneğin:
+
+.. code-block:: shell
+
+    cargo new mylib --lib
+
+Burada ``mylib`` isimli bir dizin oluşturulmaktadır. Dizinin içeriği şöyledir:
+
+.. code-block:: text
+
+    mylib/
+    ├── .gitignore
+    ├── Cargo.toml
+    └── src/
+        └── lib.rs           ← crate root
+
+Buradaki `Cargo.toml` dosyasının içeriği şöyledir:
+
+.. code-block:: toml
+
+    [package]
+    name = "mylib"
+    version = "0.1.0"
+    edition = "2024"
+
+    [dependencies]
+
+Kütüphaneyi oluşturacak olan ana dosya `src` dizininin altındaki `lib.rs` isimli dosyadır. ``cargo`` bu dosyaya
+aşağıdaki gibi sembolik bir içerik eklemektedir:
+
+.. code-block:: rust
+
+    pub fn add(left: u64, right: u64) -> u64 {
+        left + right
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn it_works() {
+            let result = add(2, 2);
+            assert_eq!(result, 4);
+        }
+    }
+
+Kütüphane crate'i de yine "*cargo build*" komutuyla derlenmektedir:
+
+.. code-block:: shell
+
+    cargo build
+
+Default derleme yine debug derlemesidir. Derleme sonucunda `target/debug` dizini altında `libmylib.rlib` dosyası
+oluşmaktadır. Kütüphane dosyasının başına UNIX/Linux sistemlerinde bir gelenek olan *lib* önekinin getirildiğine
+dikkat ediniz.
+
+Ana Dosyanın Değiştirilmesi
+===========================
+
+Bir binary crate oluşturulduğunda ana dosya `src/main.rs` isimli dosyadır. Eğer başka bir dosyayı ana dosya haline
+getirmek istiyorsanız `Cargo.toml` dosyasında ``[[bin]]`` bölümüne ``name`` ve ``path`` satırını eklemelisiniz.
+Örneğin:
+
+.. code-block:: toml
+
+    [package]
+    name = "myapp"
+    version = "0.1.0"
+    edition = "2024"
+
+    [[bin]]
+    name="myapp"
+    path="src/xmain.rs"
+
+    [dependencies]
+
+Aynı durum kütüphane crate'inde de benzerdir. Kütüphane crate'indeki default ana dosya `src/lib.rs` dosyasıdır.
+``[lib]`` bölümüne ``name`` ve ``path`` eklenebilir. Örneğin:
+
+.. code-block:: toml
+
+    [package]
+    name = "mylib"
+    version = "0.1.0"
+    edition = "2024"
+
+    [lib]
+    name="mylib"
+    path="src/xlib.rs"
+
+    [dependencies]
+
+Aslında binary crate ile kütüphane crate'i birlikte de oluşturulabilir. Bunun için `src` dizinine hem `main.rs`
+dosyası hem de `lib.rs` dosyası yerleştirilir. Daha sonra "*cargo build*" yapıldığında her iki crate de oluşturulur.
+`Cargo.toml` dosyası hem ``[[bin]]`` hem de ``[lib]`` bölümünü içerebilmektedir.
+
+.. code-block:: text
+
+    my_combined/
+    ├── .gitignore
+    ├── Cargo.toml
+    └── src/
+        ├── main.rs          ← binary crate root
+        └── lib.rs           ← library crate root
+
+Paketler ve Çalışma Alanları
+============================
+
+Rust terminolojisinde "*cargo new*" ile yaratılan dizinlere *paket (package)* denilmektedir. Birden fazla paket
+*çalışma alanı (workspace)* adı altında toplanabilmektedir. Çalışma alanlarını (workspaces) projelerden oluşan daha
+büyük bir kap gibi düşünebilirsiniz. Bir çalışma alanı *cargo* programıyla yaratılamamaktadır. Çalışma alanlarının
+yaratılması manuel bir biçimde yapılmaktadır. Çalışma alanlarının kök dizininde yine bir `Cargo.toml` dosyası
+bulunmalıdır. Bu dosyada çalışma alanı içerisindeki paketler belirtilmektedir. Örneğin ``myworkspace`` isminde bir
+çalışma alanı şu adımlardan geçilerek oluşturulabilir:
+
+1) Önce çalışma alanı için bir dizin yaratılır:
+
+.. code-block:: shell
+
+    mkdir myworkspace
+    cd myworkspace
+
+2) Çalışma alanı dizininin içerisinde `Cargo.toml` dosyası oluşturulur. Bu dosyada çalışma alanı içerisindeki
+   paketler ``members`` satırı ile belirtilir:
+
+.. code-block:: toml
+
+    [workspace]
+    members = [
+        "myapp",
+        "mylib",
+    ]
+    resolver = "2"   # Rust 2021 edition için önerilen
+
+Burada çalışma alanı ``mylib`` ve ``myapp`` isimli iki crate'i barındırmaktadır.
+
+3) Çalışma alanı içerisinde "*cargo new*" ile binary ve kütüphane crate'leri yaratılır:
+
+.. code-block:: shell
+
+    cargo new myapp
+    cargo new mylib --lib
+
+4) Artık "*cargo build*" yaptığımızda her iki paket de derlenecektir.
+
+.. code-block:: shell
+
+    cargo build
+
+5) Artık "*cargo run*" yapılırsa *binary crate* çalıştırılmaktadır. Eğer çalışma alanında birden fazla
+   *binary crate* varsa *--bin* seçeneği ile binary crate'in ismi belirtilmek zorundadır. Örneğin:
+
+.. code-block:: shell
+
+    cargo run --bin myapp
+
+Bu işlemlerle aşağıdaki gibi bir dizin yapısı oluşturulacaktır:
+
+.. code-block:: text
+
+    myworkspace/
+    ├── Cargo.toml          ← workspace root
+    ├── myapp/
+    │   ├── Cargo.toml
+    │   └── src/main.rs
+    └── mylib/
+        ├── Cargo.toml
+        └── src/lib.rs
+
+Kütüphane Crate'inin Binary Crate İçerisinden Kullanılması
+==========================================================
+
+Peki oluşturduğumuz bir kütüphaneyi (yani kütüphane crate'ini) binary crate içerisinden nasıl kullanabiliriz? İşte
+bunun için binary crate'in `Cargo.toml` dosyasının içerisindeki ``[dependencies]`` bölümüne kütüphaneye ilişkin satır
+eklenmektedir. Bu satırın sentaksı şöyledir:
+
+.. code-block:: toml
+
+    [dependencies]
+    mylib = { path = "../mylib" }         # göreli yol, myapp/Cargo.toml'a göre
+
+Buradaki ``path`` ifadesinde *rlib* dosyasının bulunduğu dizin değil, kütüphane crate'inin bulunduğu dizin (yani
+`Cargo.toml` dosyasının bulunduğu dizin) belirtilmektedir. Tabii yol ifadesi mutlak ya da göreli olabilir. Biz daha
+önce Rust'ın deposundan (*crates.io*) belli bir paketi indirip kullanmıştık. Eğer Rust deposundan paket indirip
+kullanacaksanız bu durumda ``path`` belirtmeye gerek yoktur. Örneğin:
+
+.. code-block:: toml
+
+    [dependencies]
+    num="0.4.2"
+
+Paket build edildiğinde zaten ``cargo`` *crates.io* deposundan ilgili paketi indirip kullanıma hazır hale
+getirmektedir.
+
+Peki bir kütüphane içerisindeki öğeleri nasıl kullanırız? Kütüphane crate'i zaten `Cargo.toml` dosyasında
+belirtilmiştir. Dolayısıyla biz onu doğrudan crate ismi ve ``::`` operatörüyle kullanabiliriz. Bunun için ayrıca
+``mod`` bildirimi yapmaya gerek yoktur. Örneğin ``myapp`` paketindeki `main.rs` içerisinden ``mylib`` crate'indeki
+``add`` fonksiyonunu şöyle kullanabiliriz:
+
+.. code-block:: rust
+
+    fn main() {
+        let result: u64;
+
+        result = mylib::add(10, 20);
+        println!("{}", result);
+    }
+
+Tabii ``use`` öğesi sayesinde biz ``::`` operatörü olmadan da fonksiyon ismini kullanabiliriz:
+
+.. code-block:: rust
+
+    use mylib::add;
+
+    fn main() {
+        let result: u64;
+
+        result = add(10, 20);
+        println!("{}", result);
+    }
+
+Kütüphane crate'inin içerisinde de ayrıca modül oluşturabiliriz. Örneğin ``mylib`` crate'inin içindeki `lib.rs`
+dosyasını şöyle düzenleyelim:
+
+.. code-block:: rust
+
+    pub fn add(left: u64, right: u64) -> u64 {
+        left + right
+    }
+
+    pub mod x {
+        pub fn foo() {
+            println!("foo");
+        }
+    }
+
+Burada kütüphane içerisindeki ``x`` modülüne crate dışından erişilmesi için ``pub`` görünürlüğünün kullanıldığına
+dikkat ediniz. Aynı zamanda ``x`` modülü içerisindeki ``foo`` fonksiyonuna da ``pub`` görünürlüğü iliştirilmiştir.
+Kullanım şöyle olabilir:
+
+.. code-block:: rust
+
+    fn main() {
+        let result: u64;
+
+        result = mylib::add(10, 20);
+        println!("{}", result);
+
+        mylib::x::foo();
+    }
+
+Binary crate'te kütüphane crate'ini ``[dependencies]`` bölümünde ``package`` belirlemesi ile farklı bir isimde de
+kullanabiliriz. Örneğin:
+
+.. code-block:: toml
+
+    [dependencies]
+    testlib = {path = "../mylib", package="testlib"}
+
+Artık biz kod içerisinde ``mylib`` yerine ``testlib`` diyebiliriz. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let result: u64;
+
+        result = testlib::add(10, 20);
+        println!("{}", result);
+
+        testlib::x::foo();
+    }
+
+RustRover IDE'sinde Kütüphane Crate'leri
+========================================
+
+Yukarıda komut satırında yaptığımız işlemleri RustRover IDE'sinde görsel olarak da yapabiliriz.
+
+Notların ReadTheDocs Platformunda Yayınlanması
+==============================================
+
+Dersin ilk iki saatinde Rust kurs notlarının *ReadTheDocs* platformuna nasıl e-kitap olarak aktarılabileceği
+üzerinde durulmuştur.
+
+Rust'ta Dinamik Kütüphaneler
+============================
+
+Şimdi de Rust'ta dinamik kütüphane oluşturalım. Rust'ın dinamik kütüphanelerine *dylib* denilmektedir. Ancak Rust'ta
+*dylib* kütüphanesi oluşturulduğunda bu kütüphane Rust'a hatta Rust derleyicisinin sürümüne bağlı hale
+gelebilmektedir. Bu nedenle Rust dünyasında statik kütüphaneler dinamik kütüphanelerden çok daha fazla
+kullanılmaktadır. Tabii statik kütüphanelerin kodları ve verileri işletim sistemi düzeyinde prosesler arasında sayfa
+tabanlı bir biçimde paylaştırılamamaktadır. Ancak dinamik kütüphanelerde *ABI (Application Binary Interface)*
+uyumluluğunun sağlanması sorunlu bir konudur. Rust bazı dezavantajlarına rağmen statik kütüphane kullanımını ön
+planda tutmaktadır.
+
+======================================================
+Rust'ta Dinamik Kütüphaneler ve C ile Birlikte Çalışma
+======================================================
+
+dylib Dinamik Kütüphanesi Oluşturma
+===================================
+
+.. code-block:: shell
+
+    cargo new mydylib --lib
+
+Sonra `Cargo.toml` dosyasının ``[lib]`` bölümünde ``crate-type`` özelliği ``dylib`` biçiminde set edilmelidir.
+Örneğin:
+
+.. code-block:: toml
+
+    [lib]
+    name = "mydylib"
+    crate-type = ["dylib"]
+
+Artık "*cargo build*" yapıldığında Windows sistemlerinde `.dll` dosyası Linux ve macOS sistemlerinde `.so` dosyası
+oluşturulacaktır.
+
+Aslında aynı build işleminde hem statik kütüphane hem de dinamik kütüphane birlikte de oluşturulabilir. Örneğin:
+
+.. code-block:: toml
+
+    [lib]
+    name = "mydylib"
+    crate-type = ["dylib", "staticlib"]
+
+Windows sistemlerinde dinamik kütüphaneler `.dll` dosyaları biçimindedir. Ancak dinamik kütüphaneleri kullanabilmek
+için onlara ilişkin *import kütüphanesi* denilen `.lib` uzantılı bir dosyanın da bulundurulması gerekmektedir.
+DLL'lerin import kütüphaneleri de her ne kadar `.lib` uzantılıysa da bunlar statik kütüphane değildir. Rust'taki
+``dylib`` projesini build yaptığımızda zaten ürün olarak `.dll.lib` dosyasının yanı sıra `.d.lib` biçiminde DLL'in
+import kütüphanesi de oluşturulmaktadır. Örneğin yukarıdaki ``mydylib`` projesini build ettiğimizde `target/debug`
+dizininde şu dosyalar yaratılacaktır:
+
+.. code-block:: text
+
+    mydylib.dll         (asıl DLL dosyası)
+    mydylib.dll.lib     (DLL'in import kütüphanesi)
+
+Linux ve macOS sistemlerinde import kütüphanesi biçiminde bir kavram yoktur. Orada `.so` dosyaları tek başına yeterli
+olmaktadır.
+
+dylib Kütüphanelerinin Kullanımı
+================================
+
+``dylib`` dinamik kütüphane dosyaları diğer programlama dillerinden kullanılamamaktadır. Hatta Rust'ta bile derleyici
+sürümleri arasında uyumsuzluklar oluşabilmektedir. (Yani örneğin önceki sürümlerden birine ilişkin ``dylib``
+derlemesinden elde edilen dinamik kütüphane sonraki derleyici sürümlerinden kullanılırken bile sorun oluşma
+potansiyeli vardır.)
+
+``dylib`` kütüphanelerinin Rust'tan kullanılması oldukça kolaydır. Tıpkı statik kütüphanelerde olduğu gibi
+``[dependencies]`` bölümünde ``dylib`` projesinin kök dizini belirtilir. Örneğin:
+
+.. code-block:: toml
+
+    [dependencies]
+    mydylib = { path = "../mydylib" }
+
+Testi "*cargo new --bin*" ile bir binary projesi yaratarak yapabilirsiniz. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        mydylib::foo();
+        mydylib::bar();
+    }
+
+cdylib Dinamik Kütüphanesi
+==========================
+
+Yukarıda da belirttiğimiz gibi ``dylib`` dinamik kütüphaneleri C ile uyumlu değildir. Eğer Rust'ta yazdığımız
+kütüphaneyi C'den kullanmak istersek ``cdylib`` dinamik kütüphanesi oluşturmalıyız. ``cdylib`` kütüphanesindeki ABI
+(Application Binary Interface) belirlemeleri C derleyicileri ile uyumludur.
+
+Rust'ta ``cdylib`` oluşturmak için yine "*cargo new*" ile *--lib* seçeneği kullanılır. Sonra da `Cargo.toml`
+dosyasının ``[lib]`` bölümünde ``crate-type`` özelliği ``cdylib`` biçiminde set edilir. Örneğin:
+
+.. code-block:: toml
+
+    [package]
+    name = "mydylib"
+    version = "0.1.0"
+    edition = "2024"
+
+    [lib]
+    name = "mycdylib"
+    crate-type = ["cdylib"]
+
+    [dependencies]
+
+``cdylib`` dinamik kütüphanelerinde Rust'ta yazılan fonksiyonların C'den kullanılması için fonksiyonlara
+``#[unsafe(no_mangle)]`` özniteliğinin iliştirilmesi gerekmektedir. Ayrıca fonksiyon tanımlamasında ``extern "C"``
+belirlemesinin de yapılması gerekir. Örneğin:
+
+.. code-block:: rust
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn foo() {
+        println!("foo");
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn bar() {
+        println!("bar");
+    }
+
+Windows'ta elde edilen `.dll` dosyasının ve `.dll.lib` dosyasının kullanılabilmesi için `.dll` dosyasının
+çalıştırılabilir dosyayla aynı dizinde olması ya da standart bazı dizinlerin içerisinde olması gerekir. Import
+kütüphanesi statik kütüphane gibi link işlemine dahil edilmelidir. Bunun için Windows'ta Microsoft'un *cl* isimli C
+derleyicisini komut satırında şöyle kullanabiliriz:
+
+.. code-block:: shell
+
+    cl sample.c ..\mycdylib\target\debug\mycdylib.dll.lib
+
+Burada DLL'in import kütüphanesinin komut satırında belirtildiğine dikkat ediniz. Windows sistemlerinde 32 bit ve 64
+bit derleme yapan C derleyicileri aynı isimde fakat farklı dizinlerde bulunmaktadır. İlgili dizinlere ``PATH``
+oluşturmak için *X64 Native Tools Command Prompt* ile komut satırına geçiniz. Programı yukarıdaki gibi derledikten
+sonra programın çalışabilmesi için DLL dosyasının da `.exe` dosyayla aynı dizinde bulunması gerekmektedir. Bunun için
+`mycdylib.dll` dosyasını derleme yaptığınız dizine kopyalamalısınız. Windows'ta C'den DLL çağrısı yaparken zorunlu
+olmasa da ``__declspec(dllimport)`` belirleyicisini fonksiyon prototipinin önüne yerleştiriniz. Örneğin:
+
+.. code-block:: c
+
+    /* sample.c */
+
+    #include <stdio.h>
+
+    __declspec(dllimport) void foo(void);
+    __declspec(dllimport) void bar(void);
+
+    int main(void)
+    {
+        foo();
+        bar();
+
+        return 0;
+    }
+
+Linux sistemlerindeki dinamik kütüphanelerin uzantısı `.so` biçiminde macOS sistemlerindeki dinamik kütüphanelerin
+uzantısı ise `.dylib` biçimindedir. (macOS sistemlerindeki dinamik kütüphanelerin uzantısının `.dylib` olması sizi
+yanlış bir düşünceye sevk etmesin. macOS sistemlerindeki doğal dinamik kütüphanelerin Rust dinamik kütüphaneleriyle
+hiçbir ilgisi yoktur.)
+
+Linux ve macOS sistemlerinde import kütüphanesi biçiminde ayrı bir kütüphane yoktur. Zaten `.so` ve `.dylib`
+dosyalarının kendisi bu amaçla kullanılabilmektedir. Biz bu sistemlerde ``mycdylib`` dinamik kütüphanesi
+oluşturduğumuzda `.so` ve `.dylib` dosya isimlerinin başına fazladan bir *lib* getirilmektedir. Yani isim
+`libmycdylib.so` ya da `libmycdylib.dylib` biçiminde olmaktadır. Bu *lib* öneki gelenekseldir. Linux ve macOS
+sistemlerinde dinamik kütüphaneden çağrı yapmak için prototipin önüne bir belirleyici getirilmez. Örneğin:
+
+.. code-block:: c
+
+    /* sample.c */
+
+    #include <stdio.h>
+
+    void foo(void);
+    void bar(void);
+
+    int main(void)
+    {
+        foo();
+        bar();
+
+        return 0;
+    }
+
+Derleme ve bağlama işleminde `.so` dosyası komut satırında belirtilmelidir. Örneğin Linux sistemlerinde derleme şöyle
+yapılabilir:
+
+.. code-block:: shell
+
+    $ gcc -o sample sample.c ../mycdylib/target/debug/libmycdylib.so
+
+Buna alternatif olarak önce *-L* ile dizin belirtilip sonra *-l* ile başındaki *lib* öneki olmaksızın dosya da
+belirtilebilmektedir. Örneğin:
+
+.. code-block:: shell
+
+    $ gcc -o sample sample.c -L ../mycdylib/target/debug -l mycdylib
+
+Linux ve macOS sistemlerinde dinamik kütüphane kullanan programın çalışabilmesi için ``LD_LIBRARY_PATH`` çevre
+değişkeninde `.so` dosyasının bulunduğu dizinin belirtilmesi gerekir. (Windows'taki gibi dinamik kütüphane dosyası
+çalıştırılabilen dosyanın bulunduğu dizine kopyalansa bile ``LD_LIBRARY_PATH`` ayarlanmadıktan sonra dinamik
+kütüphane yüklenemeyecektir.) Kabuk üzerinde bu çevre değişkeni aşağıdaki gibi ayarlanabilir:
+
+.. code-block:: shell
+
+    $ export LD_LIBRARY_PATH=../mycdylib/target/debug
+
+Artık programı aşağıdaki gibi çalıştırabiliriz:
+
+.. code-block:: shell
+
+    $ ./sample
+
+``LD_LIBRARY_PATH`` ile dizini yukarıdaki gibi oluşturmak aslında iyi bir fikir değildir. Çünkü çalıştırılabilen
+dosyanın yeri değişirse bu göreli yol ifadesi hatalı hale gelir. Ayrıca Linux sistemlerinde dinamik bağlayıcı her
+zaman `/lib`, `/usr/lib` dizinlerine bakmaktadır. Dinamik kütüphane dosyasını bu dizinlere kopyalarsanız
+``LD_LIBRARY_PATH`` ayarlamasını yapmanıza gerek kalmaz.
+
+C ve Rust Arasında Tür Uyumluluğu
+=================================
+
+Bir dilde yazılmış olan fonksiyonun başka bir dilden kullanılması konusundaki en önemli sorunlardan biri tür
+uyumluluğunun sağlanmasıdır. Rust'taki türlerle C'deki türler farklıdır. Bu konuda uyumsuzluk olmamalıdır. Örneğin
+Rust'ın ``i32`` türünü biz C'de ``int`` olarak kullanabiliriz. Ancak ``long`` olarak kullanmaya çalışırsak 64 bit
+sistemlerde uyumsuzluk oluşur. C'deki yazıların sonunda null karakter bulunmaktadır. Oysa Rust'ta yazılar başlangıç
+adresleri ve uzunluklarıyla (``&str`` türünü anımsayınız) fonksiyonlara aktarılmaktadır. Aşağıda C türlerinin Rust
+karşılığı bir tablo halinde verilmiştir:
+
+.. image:: _static/c-rust-tur-tablosu.png
+   :alt: C türlerinin Rust karşılıklarını gösteren tablo
+   :align: center
+
+Aslında bu türler eskiden ``std::os::raw`` modülünde bulunuyordu. Ancak Rust'ın 1.64 versiyonundan itibaren
+``std::os::raw`` modülündeki bu isimler aynı zamanda ``std::ffi`` modülüne de taşınmıştır. Örneğin biz C uyumlu
+``char`` türünü ``std::ffi::c_char`` olarak da ``std::os::raw::c_char`` olarak da kullanabiliriz.
+
+``char`` türünün Rust'ta 2 byte uzunluğunda olduğunu anımsayınız. Halbuki C'deki ``char`` türü 1 byte uzunluktadır.
+C'deki yazıları gösteren ``const char *`` türünden gösterici Rust'ta ``*const c_char`` ile temsil edilmektedir.
+
+C Fonksiyonlarının Rust'ta Yazılması
+====================================
+
+Örneğin aşağıdaki C fonksiyonunu Rust'ta yazmaya çalışalım:
+
+.. code-block:: c
+
+    int add(int a, int b)
+    {
+        return a + b;
+    }
+
+Burada C'nin ``int`` türü kullanılmıştır. Her ne kadar C'nin ``int`` türü yaygın derleyicilerin hemen hepsinde 4 byte
+ise de biz bu türü Rust'ta ``std::ffi::c_int`` türüyle temsil etmeliyiz. Bu tür için Rust'ta ``i32`` türünü kullansak
+da bir sorun oluşmayacaktır:
+
+.. code-block:: rust
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn add(a: c_int, b: c_int) -> c_int {
+        a + b
+    }
+
+Kütüphane ``cdylib`` olarak derlendikten sonra C'den bu fonksiyonu şöyle kullanabiliriz:
+
+.. code-block:: c
+
+    #include <stdio.h>
+
+    int add(int a, int b);
+
+    int main(void)
+    {
+        int result;
+
+        result = add(10, 20);
+        printf("%d\n", result);
+
+        return 0;
+    }
+
+Rust ile C arasındaki çağrılarda en sorunlu konulardan biri C tarzı string'lerin Rust'tan kullanılmasıdır. Örneğin
+aşağıdaki C fonksiyonunun eşdeğerini Rust'ta yazmak isteyelim:
+
+.. code-block:: c
+
+    void putmsg(const char *str)
+    {
+        puts(str);
+    }
+
+Bu fonksiyonu Rust'ta C'den çağrılacak biçimde şöyle yazabiliriz:
+
+.. code-block:: rust
+
+    use std::ffi::{c_char, CStr};
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn putmsg(msg: *const c_char) {
+        if msg.is_null() {
+            return;
+        }
+
+        let cstr: &CStr = unsafe { CStr::from_ptr(msg)};
+        let s: &str = cstr.to_str().unwrap();
+
+        println!("{}", s);
+    }
+
+Burada önce bir ``NULL`` adres kontrolü yaptık:
+
+.. code-block:: rust
+
+    if msg.is_null() {
+        return;
+    }
+
+Daha sonra ``*const c_char`` türünü null karakter uyumlu olan ``CStr`` türüne dönüştürdük. ``CStr`` türü adeta
+``str`` türünün C uyumlu hali gibidir. ``CStr`` türünden ancak referanslar bildirilebilir. Bu referanslar şişman
+gösterici gibidir. Yani adres ve uzunluk tutmaktadır:
+
+.. code-block:: rust
+
+    let cstr: &CStr = unsafe { CStr::from_ptr(msg)};
+
+Biz ``&CStr`` türünü string dilim referansına dönüştürerek kullanırız. Bu işlem de ``CStr`` türünün ``to_str``
+metoduyla yapılmaktadır. ``to_str`` metodu ``Result`` türüne geri dönmektedir. Bu nedenle ``unwrap`` edilmelidir:
+
+.. code-block:: rust
+
+    let s: &str = cstr.to_str().unwrap();
+
+Fonksiyonu C'den şöyle kullanabiliriz:
+
+.. code-block:: c
+
+    #include <stdio.h>
+
+    void putmsg(const char *str);
+
+    int main(void)
+    {
+        putmsg("ankara");
+
+        return 0;
+    }
+
+Yapıların C ile Uyumu
+=====================
+
+Rust'taki yapılarla C'deki yapılar uyumlu değildir. Eğer bir yapıyı Rust'ta tanımlayıp C'den kullanacaksak bunun C
+uyumlu olduğunu ``#[repr(C)]`` özniteliği ile belirtmeliyiz. Örneğin aşağıdaki C fonksiyonunu Rust'ta yazmak
+isteyelim:
+
+.. code-block:: c
+
+    struct complex {
+        double real;
+        double imag;
+    };
+
+    void disp_complex(const struct complex *z)
+    {
+        printf("%f+%fi\n", z->real, z->imag);
+    }
+
+Bu fonksiyonu Rust'ta şöyle yazabiliriz:
+
+.. code-block:: rust
+
+    use std::ffi::{c_double};
+
+    #[repr(C)]
+    pub struct complex {
+        pub real: c_double,
+        pub imag: c_double,
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn disp_complex(z: *const complex) {
+        if z.is_null() {
+            return;
+        }
+
+        let real = unsafe { (*z).real };
+        let imag = unsafe { (*z).imag };
+
+        println!("{}+{}i", real, imag);
+    }
+
+Yapının ``#[repr(C)]`` ile özniteliklendirildiğine dikkat ediniz. Yapının kendisinin ve elemanlarının ``pub`` olması
+gerekir. Fonksiyonu C'den şöyle kullanabiliriz:
+
+.. code-block:: c
+
+    #include <stdio.h>
+
+    struct complex {
+        double real;
+        double imag;
+    };
+
+    void disp_complex(const struct complex *z);
+
+    int main(void)
+    {
+        struct complex z = {3, 2};
+
+        disp_complex(&z);
+
+        return 0;
+    }
+
+Demetlerin C'den kullanımına yönelik resmi bir açıklama bulunmamaktadır. Her ne kadar açıkça söylenmemiş olsa da
+Rust'ta demetler C'deki yapılarla uyumlu gözükmektedir.
+
+C'de Yazılmış Fonksiyonların Rust'tan Çağrılması (Statik Kütüphane)
+===================================================================
+
+Şimdi de yukarıdakilerin tam tersini yapalım. Yani C'de yazdığımız fonksiyonları Rust'tan çağıralım. Bunun için
+kullanılan klasik yöntem proje dizinine `build.rs` isimli bir Rust programı yerleştirip bu programda bağlama
+bilgilerini oluşturmaktadır. Örneğin Linux'ta aşağıdaki fonksiyonlara sahip bir statik kütüphane oluşturmuş olalım:
+
+.. code-block:: c
+
+    /* mylib.c */
+
+    #include <stdio.h>
+
+    int add(int a, int b)
+    {
+        return a + b;
+    }
+
+    int multiply(int a, int b)
+    {
+        return a * b;
+    }
+
+Linux'ta bu dosyadan `.a` uzantılı statik kütüphaneyi şöyle oluşturabiliriz:
+
+.. code-block:: shell
+
+    $ gcc -c mylib.c
+    $ ar r libmylib.a mylib.o
+
+Burada biz `libmylib.a` statik kütüphane dosyasını oluşturmuş olduk. Bu kütüphaneyi `build.rs` yöntemi ile Rust'un
+kullanabilmek için Rust binary crate'inin bulunduğu ana dizinde `build.rs` dosyası oluşturulur. Bu program derleme
+aşamasında çalıştırılıp bu programın ``stdout`` dosyasına yazdırdıklarını derleyici ve bağlayıcı kullanmaktadır. Bu
+durumda tipik olarak Rust'taki binary crate'imiz şu yapıda olacaktır:
+
+.. code-block:: text
+
+    rust-app/
+    ├── Cargo.toml
+    ├── build.rs          ← link direktifleri burada
+    └── src/
+        └── main.rs       ← extern "C" bildirimleri ve kullanım
+
+Statik kütüphane için `build.rs` dosyası şöyle oluşturulmalıdır:
+
+.. code-block:: rust
+
+    fn main() {
+        // Linker'a kütüphanenin aranacağı dizini bildirir
+        println!("cargo:rustc-link-search=native=../clib");
+
+        // libmylib.a dosyasının statik olarak bağlanmasını sağlar
+        println!("cargo:rustc-link-lib=static=mylib");
+    }
+
+Burada birinci ``println!`` çağrısı kütüphanenin aranacağı dizini, ikinci ``println!`` çağrısı ise kütüphanenin
+ismini belirtmektedir. Görüldüğü gibi statik kütüphane örneğimiz `../cymylib` dizini içerisindedir. İsimde kütüphane
+dosyasının başında bulunan *lib* öneki kullanılmamaktadır.
+
+C'de yazılmış fonksiyonların Rust'tan kullanılması için fonksiyonların parametrik yapılarının ``unsafe extern "C"``
+bloğu içerisinde belirtilmiş olması gerekir. Örneğin:
+
+.. code-block:: rust
+
+    use std::ffi::{c_int};
+
+    unsafe extern "C" {
+        fn add(a: c_int, b: c_int) -> c_int;
+        fn multiply(a: c_int, b: c_int) -> c_int;
+    }
+
+Fonksiyonların tanımlamasının yapılmadığına yalnızca prototip gibi parametrik yapının bildirildiğine dikkat ediniz.
+Buradaki Rust'ın `main.rs` programı da şöyle olabilir:
+
+.. code-block:: rust
+
+    use std::ffi::{c_int};
+
+    unsafe extern "C" {
+        fn add(a: c_int, b: c_int) -> c_int;
+        fn multiply(a: c_int, b: c_int) -> c_int;
+    }
+
+    fn main() {
+        let mut result: i32;
+
+        result = unsafe { add(10, 20)};
+        println!("{}", result);
+
+        result = unsafe { multiply(10, 20)};
+        println!("{}", result);
+    }
+
+Tabii aslında kütüphanelerin binary crate içerisinde `libs` gibi bir dizine taşınması daha uygun olur. Örneğin:
+
+.. code-block:: text
+
+    rust-app/
+    ├── Cargo.toml
+    ├── build.rs          ← link direktifleri burada
+    ├── libs/
+    │   └── libmylib.a    ← C statik kütüphanesi
+    └── src/
+        └── main.rs       ← extern "C" bildirimleri ve kullanım
+
+Tabii bu durumda `build.rs` dosyasını da şöyle düzeltmemiz gerekir:
+
+.. code-block:: rust
+
+    fn main() {
+        // Linker'a kütüphanenin aranacağı dizini bildirir
+        println!("cargo:rustc-link-search=native=libs");
+
+        // libmylib.a dosyasının statik olarak linklenmesini sağlar
+        println!("cargo:rustc-link-lib=static=mylib");
+    }
+
+C'de Yazılmış Dinamik Kütüphanelerin Rust'tan Kullanılması
+===========================================================
+
+C'de oluşturulan dinamik kütüphaneler de benzer biçimde kullanılabilmektedir. Şimdi yukarıdaki `mylib.c` dosyasını
+Linux'ta dinamik kütüphane haline getirelim:
+
+.. code-block:: shell
+
+    $ gcc -shared -fPIC -o libmylib.so mylib.c
+
+Buradan `libmylib.so` dosyası elde edilmiştir. Bu durumda bizim `build.rs` dosyasını şöyle oluşturmamız gerekir:
+
+.. code-block:: rust
+
+    fn main() {
+        println!("cargo:rustc-link-search=native=libs");
+        println!("cargo:rustc-link-lib=dylib=mylib");
+    }
+
+Burada `libmylib.so` dosyası `libs` dizininin altında bulunmaktadır. Tabii aslında orada bulunmak zorunda değildir.
+Biz "*cargo build*" işlemini yaptıktan sonra "*cargo run*" işlemini yapmadan önce Linux sistemlerinde
+``LD_LIBRARY_PATH`` çevre değişkenini `.so` dosyasının bulunduğu dizine ayarlamalıyız. Örneğin:
+
+.. code-block:: shell
+
+    $ export LD_LIBRARY_PATH=libs
+
+Peki aynı işlemi Windows'ta nasıl yapabilirdik? Windows'ta dinamik kütüphaneyi Visual Studio IDE'sini kullanarak kolay
+bir biçimde oluşturabilirsiniz. Komut satırından DLL oluşturmanın iki yolu vardır. Birinci yol önce dosyayı */C*
+seçeneği ile yalnızca derlemek. Sonra da Microsoft'un *link.exe* isimli bağlayıcı programını */DLL* seçeneği ile
+çalıştırmak. Örneğin:
+
+.. code-block:: shell
+
+    cl /c mylib.c
+    link /OUT:mydll.dll /DLL mylib.obj
+
+Bu işlemlerden sonra `mydll.dll` dosyasının yanı sıra `mydll.lib` biçiminde DLL'in import kütüphanesi de
+oluşturulacaktır. İkinci yöntemde bu iki işlem komut satırında aşağıdaki gibi tek hamlede de yapılabilmektedir:
+
+.. code-block:: shell
+
+    cl /LD /Fe:mydll.dll mylib.c
+
+Artık DLL'i ve import kütüphanesini oluşturduk. Benzer biçimde Rust'tan bunu kullanacağız. Burada `build.rs` dosyası
+şöyle oluşturulmalıdır:
+
+.. code-block:: rust
+
+    fn main() {
+        println!("cargo:rustc-link-search=native=../mydll");
+        println!("cargo:rustc-link-lib=dylib=mydll");
+    }
+
+Burada DLL dosyası ve import kütüphanesi `../mydll` dizinindedir. Tabii yine bu iki dosyayı `libs` dizini açarak onun
+içerisine yerleştirebiliriz. Windows'ta program çalıştırılırken DLL'lerin çalıştırılabilir dosyanın bulunduğu yerde
+ya da belli dizinlerde bulunması gerektiğini anımsayınız.
+
+=====================================
+C ile Uyumlu Yapılar ve use Bildirimi
+=====================================
+
+#[repr(C)] ile C Uyumlu Yapılar
+===============================
+
+C'deki yapıların Rust'tan kullanılabilmesi, Rust'taki yapının da C'den kullanılması için Rust'ta C uyumlu yapı
+oluşturmak gerekir. Bunun için Rust'ta yapı tanımlamasının başına ``#[repr(C)]`` özniteliği iliştirilmektedir.
+Örneğin:
+
+.. code-block:: rust
+
+    #[repr(C)]
+    pub struct Point {
+        pub x: i32,
+        pub y: i32,
+    }
+
+C'de yapı elemanlarının yapı içerisindeki yerleşimi oldukça belirlidir. Bildirimde ilk belirtilen eleman düşük adreste
+bulunacak biçimde ardışıl yerleştirme yapılmaktadır. Ancak derleyiciler yapı elemanları arasında hizalama biçimine
+bağlı olarak boşluklar bırakılabilmektedir. Halbuki *The Rust Reference* dokümanlarında yapı elemanlarının yerleşimi
+konusunda açık bir belirleme yapılmamıştır. İşte Rust'taki yapıların başında ``#[repr(C)]`` özniteliği
+getirildiğinde Rust derleyicisi yerleşimi C'nin kurallarına göre yapmaktadır. Böylece iki dil arasında uyum
+sağlanabilmektedir. Peki yukarıdaki yapı elemanlarındaki hizalama (alignment) ne olacaktır? İşte hizalama konusunda
+bir belirleme yapılmamışsa Rust derleyicisinin çalıştığı sistemdeki C derleyicilerinin kullandığı default hizalama
+esas alınmaktadır. Default hizalamada her tür adres bakımından kendi uzunluğunun katlarında olacak biçimde
+yerleştirme yapılmaktadır. Aradaki boşluklar da padding olarak bırakılmaktadır.
+
+Şimdi Windows'ta aşağıdaki gibi bir DLL'i Rust'tan kullanmak isteyelim:
+
+.. code-block:: c
+
+    /* mylib.c */
+
+    #include <stdio.h>
+
+    struct Point {
+        int x;
+        int y;
+    };
+
+    __declspec(dllexport) void add_point(const struct Point *pt1, const struct Point *pt2, struct Point *pt3)
+    {
+        pt3->x = pt1->x + pt2->x;
+        pt3->y = pt1->y + pt2->y;
+    }
+
+Microsoft C derleyicisi ile bu dosyayı aşağıdaki gibi `MyDll.dll` dosyası haline getirebiliriz:
+
+.. code-block:: shell
+
+    cl /LD /Fe:mydll.dll mylib.c
+
+Rust'tan kullanan program da şöyle olabilir:
+
+.. code-block:: rust
+
+    use std::ffi::{c_int};
+
+    #[repr(C)]
+    struct Point {
+        x: c_int,
+        y: c_int
+    }
+
+    impl Point {
+        fn new(x: c_int, y: c_int) -> Point {
+            Point {x, y}
+        }
+    }
+
+    unsafe extern "C" {
+        fn add_point(pt1: *const Point, pt2: *const Point, pt3: *mut Point);
+    }
+
+    fn main() {
+        let p1 = Point::new(1, 2);
+        let p2 = Point::new(3, 4);
+        let mut p3 = Point::new(0, 0);
+
+        unsafe { add_point(&p1, &p2, &mut p3); }
+        println!("{}, {}", p3.x, p3.y);
+    }
+
+C'deki yapıda özel bir hizalama kullandıysanız Rust'ta bu hizalamayı oluşturmak için ``#[repr(C)]`` özniteliğine
+``align`` parametresi ekleyebilirsiniz. Örneğin:
+
+.. code-block:: rust
+
+    use std::ffi::{c_char};
+
+    #[repr(C, align(2))]
+    struct Sample {
+        a: c_char,
+        b: i16,
+        c: c_char,
+        d: i16
+    }
+
+Elemanlar arasında hiç padding bırakmamakla hizalama uygulamamak aynı anlamdadır. Bu durumda ``#[repr(C, packed)]``
+ile sağlanmaktadır.
+
+use Bildirimi
+=============
+
+Bu bölümde zaten daha önce kullanmış olduğumuz Rust'un ``use`` öğesini ayrıntılarıyla yeniden gözden geçireceğiz.
+
+Rust'ta ``use`` bir *öğe (item)* olarak gramerde bulunmaktadır. *The Rust Reference* dokümanlarında ``use`` ile
+oluşturulan ifadelere *use bildirimi (use declaration)* denilmektedir. ``use`` bildirimleri öğelerin
+bulundurulabileceği yerlerde bulundurulabilmektedir. ``use`` bildirimlerinde *yol (path)* denilen bir terim
+kullanılmaktadır. Yol belli öğeye, değere, türe, makroya ve özniteliğe referans eden ifadelerdir. Yol ifadeleri yol
+bileşenlerinden (path segments) oluşmaktadır. Yol bileşenleri ``::`` atomu ile birbirine bağlanmaktadır. Örneğin
+``std::io::stdout`` yol ifadesindeki ``std``, ``io`` ve ``stdout`` birer yol bileşenidir.
+
+``use`` bildiriminin çeşitli sentaktik biçimleri vardır. ``use`` bildiriminden amaç başka bir faaliyet alanındaki
+ismi hiç ``::`` atomunu kullanmadan ya da daha az kullanarak kullanabilmektir. Örneğin:
+
+.. code-block:: rust
+
+    use std::collections::HashMap;
+
+Biz bu ``use`` bildirimi sayesinde her defasında ``std::collections::HashMap`` yerine yalnızca ``HashMap`` ismini
+kullanabiliriz.
+
+``use`` bildiriminde her zaman bildirimin sonundaki isme referans edilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    use std::collections;
+
+Burada ``use`` bildirimi ``collections`` ismine referans etmektedir. Yani bu sayede ``std::collections`` yerine
+yalnızca ``collections`` ismini kullanabiliriz. Tabii bu durumda ``HashMap`` gibi bir yapıyı
+``collections::HashMap`` biçiminde kullanmalıyız. Bu yönüyle ``use`` bildirimi Python'daki ``import`` deyimine
+benzemektedir.
+
+``use`` bildirimi faaliyet alanına bir isim sokmaktadır. Bu isim o faaliyet alanındaki başka bir isimle çakışırsa
+ismin ne belirttiğine ve hangi bağlamda kullanıldığına bakılarak geçerlilik kontrolü yapılmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    use std::collections::HashMap;
+
+    fn main() {
+        let HashMap = 0;                // geçerli
+        let hm: HashMap<i32, i32>;      // geçerli
+        let x = HashMap + 10;           // geçerli
+    }
+
+Burada ``HashMap`` isimli yerel bir değişken de oluşturulmuştur. Buradaki çakışma yukarıda kullanımlar için bir sorun
+oluşturmamaktadır.
+
+Belli bir faaliyet alanında aynı isimli birden fazla öğe bir arada bulunamamaktadır. Örneğin:
+
+.. code-block:: rust
+
+    use std::collections::HashMap;
+
+    struct HashMap {        // error[E0255]: the name `HashMap` is defined multiple times
+        //...
+    }
+
+Ancak farklı faaliyet alanlarında aynı isimli öğeler bulunuyor olabilir. Bu durumda C'deki gibi dar faaliyet alanına
+sahip ismin kullanıldığı kabul edilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    use std::collections::HashMap;
+
+    fn main() {
+        struct HashMap {
+            //...
+        }
+        let s = HashMap {};      // geçerli bu yerel bloktaki HashMap
+    }
+
+``use`` bildirimleri genellikle global düzeyde yapılmaktadır. Tüm öğelerde (items) olduğu gibi ``use`` bildiriminde
+de bildirimin faaliyet alanı içerisinde yerinin bir önemi yoktur. Yani bildirim aşağıda yapıldığı halde yukarıda
+kullanılabilir. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let hm = HashMap::<i32, i32>::new();
+        //...
+    }
+
+    use std::collections::HashMap;
+
+``use`` bildirimleri genellikle ilgili modülün başında yapılmaktadır.
+
+as ile Yeniden İsimlendirme
+===========================
+
+``use`` bildirimindeki referans edilen isim yerine başka bir ismin de faaliyet alanına sokulması sağlanabilir. Bunun
+için ``as`` anahtar sözcüğü kullanılmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    use std::collections::HashMap as HM;
+
+Biz artık ``HashMap`` ismini değil ``HM`` ismini kullanabiliriz. ``as`` anahtar sözcüğü Python ``import`` deyiminde
+de benzer işlevde bulunmaktadır. ``as`` ile yeniden isimlendirme genellikle isimleri kısaltma ya da isim
+çakışmasında çözümleme yapmak amacıyla kullanılmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    use std::fmt::Result as FmtResult;
+    use std::io::Result as IoResult;
+
+Burada hem ``std::fmt`` modülünde hem de ``std::io`` modülünde ``Result`` isimli bir tür bulunmaktadır. Bu iki tür
+aynı faaliyet alanına ``Result`` ismiyle çıkaramayız.
+
+as _ Kullanımı
+==============
+
+``as`` anahtar sözcüğünün yanına bir isim yerine ``_`` karakteri getirilirse bu özel bir anlama gelmektedir. Rust'ta
+başka bir faaliyet alanındaki trait destekleniyorsa o trait fonksiyonun çağrılabilmesi için onu destekleyen türün
+yanı sıra o trait'in de faaliyet alanında bulunması gerekir. Örneğin:
+
+.. code-block:: rust
+
+    pub mod test {
+        pub trait Test {
+            fn foo(&self);
+        }
+    }
+
+    struct Sample;
+
+    impl test::Test for Sample {
+        fn foo(&self) {
+            println!("foo")
+        }
+    }
+
+    fn main() {
+        let s = Sample;
+        s.foo();            // error!
+    }
+
+Burada ``s.foo`` çağrısındaki ``foo`` ismi bulunamayacaktır. Çünkü ``foo`` ``Test`` trait'indedir. ``Test`` trait'i
+de ``foo`` çağrısının yapıldığı faaliyet alanında değildir. Bu durumda biz onu da faaliyet alanına sokmak zorunda
+kalırız:
+
+.. code-block:: rust
+
+    //...
+    use test::Test;
+
+    fn main() {
+        let s = Sample {};
+        s.foo();
+    }
+
+Ancak burada gereksiz bir biçimde ``Test`` trait'i de isim olarak faaliyet alanına girmiştir. İşte bunu engellemek
+için ``as _`` kullanılmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    //...
+    use test::Test as _;
+
+    fn main() {
+        let s = Sample {};
+        s.foo();
+    }
+
+Burada hem biz sanki faaliyet alanı koşulunu yerine getirmiş gibi oluruz hem de aslında faaliyet alanına bir değişken
+sokmayız.
+
+Aslında biz bu problemle daha önce karşılaşmıştık. Örneğin klavyeden (``stdin`` dosyasından) alınan bir değerin
+karesini yazdıran ya da benzeri bir programı şöyle yazmıştık:
+
+.. code-block:: rust
+
+    use std::io::Write;
+
+    fn main() {
+        let mut val: f64;
+        let mut s = String::new();
+
+        loop {
+            print!("Bir değer giriniz:");
+            std::io::stdout().flush().unwrap();
+
+            std::io::stdin().read_line(&mut s).unwrap();
+            val = s.trim().parse().unwrap();
+            if val == 0. {
+                break;
+            }
+            println!("{}", val * val);
+            s.clear();
+        }
+    }
+
+Burada biz aşağıdaki ``use`` bildirimini yapmak zorunda kalıyorduk:
+
+.. code-block:: rust
+
+    use std::io::Write;
+
+Peki ama neden? İşte aslında ``stdout`` fonksiyonu ``Stdout`` yapısı türünden bir değer geri döndürmektedir.
+``flush`` ise ``Write`` isimli trait'in ``Stdout`` tarafından desteklenmesi ile oluşturulmuş bir metottur. İşte bu
+``Write`` trait'inin de faaliyet alanı içerisinde bulunması gerekmektedir. Tabii bu yeni bilgimizle biz bildirimi
+artık şöyle de yapabiliriz:
+
+.. code-block:: rust
+
+    use std::io::Write as _;
+
+Bu tür durumlarda ``as _`` yerine ``as`` ile herhangi bir isim versek de sorun oluşmayacaktır. Yani ismin orijinal
+isim biçiminde faaliyet alanına sokulması gerekmemektedir.
+
+===============================================
+use Bildiriminin Ayrıntıları ve Makrolara Giriş
+===============================================
+
+Küme Parantezleriyle Birden Fazla İsmin Faaliyet Alanına Sokulması
+==================================================================
+
+``use`` bildiriminde birden fazla isim küme parantezleri kullanılarak faaliyet alanına sokulabilir. Biz aslında bu
+sentaksı daha önce kullanmıştık. Örneğin:
+
+.. code-block:: rust
+
+    use std::collections::{HashMap, LinkedList};
+
+Burada biz hem ``HashMap`` ismini hem de ``LinkedList`` ismini ``use`` etmiş olduk. Artık onları doğrudan
+kullanabiliriz:
+
+.. code-block:: rust
+
+    fn main() {
+        let hm = HashMap::<i32, i32>::new();
+        let ll = LinkedList::<i32>::new();
+        //...
+    }
+
+Küme parantezlerinin içerisinde ayrıca ``self`` anahtar sözcüğü de kullanılabilir. Buradaki ``self`` anahtar sözcüğü
+küme parantezi öncesindeki isme referans etmektedir. Örneğin:
+
+.. code-block:: rust
+
+    use std::collections::{self, HashMap, LinkedList};
+
+Bu ``use`` bildirimi aşağıdakiyle tamamen eşdeğerdir:
+
+.. code-block:: rust
+
+    use std::collections::{HashMap, LinkedList};
+    use std::collections;
+
+Biz şimdi hem ``HashMap`` ismini, hem ``LinkedList`` ismini hem de ``collections`` ismini doğrudan kullanabiliriz.
+Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let hm = HashMap::<i32, i32>::new();
+        let ll = LinkedList::<i32>::new();
+        let hs = collections::HashSet::<i32>::new();
+        //...
+    }
+
+Küme parantezleri içerisindeki isimlerde de ``as`` cümleciği bulundurulabilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    use std::collections::{HashMap as HM, LinkedList as LL};
+
+Burada ``HashMap`` ismi ``HM`` olarak, ``LinkedList`` ismi ise ``LL`` olarak dışarıya çıkartılmıştır.
+
+Küme parantezleri isimleri dışarı çıkartırken iç içe de kullanılabilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    use std::{
+        collections::{HashMap, LinkedList},
+        io::{Read, Write},
+    };
+
+Burada biz tek hamlede ``HashMap``, ``LinkedList``, ``Read`` ve ``Write`` isimlerini dışarı çıkartmış olduk. Ancak
+``collections`` ve ``io`` isimleri burada dışarı çıkartılmamaktadır. Bu isimleri de dışarı çıkartmak isterseniz
+ayrıca ``self`` kullanabilirsiniz. Örneğin:
+
+.. code-block:: rust
+
+    use std::{
+        collections::{self, HashMap, LinkedList},
+        io::{self, Read, Write},
+    };
+
+Artık biz örneğin ``collections::HashSet`` gibi bir yol ifadesini de kullanabiliriz.
+
+``*`` ile Tüm İsimlerin Faaliyet Alanına Sokulması
+==================================================
+
+``use`` bildiriminde son öğe ``*`` atomunu içerirse *ilgili modüldeki tüm isimler* faaliyet alanına sokulmuş olur.
+Örneğin:
+
+.. code-block:: rust
+
+    use std::collections::*;
+
+Burada ``std::collections`` modülündeki tüm isimler faaliyet alanına sokulmuştur. Benzer bir sentaksın Python'da
+bulunduğunu anımsayınız. (Python'da ``from modül_ismi import *`` ile bir modüldeki tüm isimler faaliyet alanına
+sokulabilmektedir.)
+
+Buradaki ``*`` küme parantezlerinin içine alınabilirse de bir anlamı yoktur:
+
+.. code-block:: rust
+
+    use std::collections::{*, HashMap};     // gerek yok! zaten * ile HashMap de faaliyet alanına sokulmaktadır
+
+``*`` ile modülün tüm isimleri dışarıya aktarıldığında isim çakışmalarına dikkat etmek gerekir. ``*`` aktarımı düşük
+bir önceliğe sahiptir. O faaliyet alanında aynı isimler varsa o isimler ``*`` ile faaliyet alanına sokulan isimleri
+ezip gölgelemektedir. Örneğin:
+
+.. code-block:: rust
+
+    pub mod mymodule {
+        pub fn foo() {
+            println!("mymodule::foo");
+        }
+
+        pub fn bar() {
+            println!("mymodule::bar");
+        }
+
+        pub const SIZE: i32 = 10;
+    }
+
+    use mymodule::*;
+
+    fn foo() {
+        println!("crate::foo");
+    }
+
+    fn main() {
+        foo();              // crate::foo
+        mymodule::foo();    // mymodule::foo
+        //...
+    }
+
+Burada ``*`` ile ``mymodule`` içerisindeki tüm isimler dışarıya aktarılmıştır. Ancak dışarıda açıkça bir ``foo``
+ismi de bulunmaktadır. İşte bu durum error oluşturmaz, açıkça oluşturulmuş olan isim ``*`` ile çıkartılmış ismi
+gölgeler. Örneğimizde ``foo`` çağrıldığında ``mymodule::foo`` değil, ``crate::foo`` çağrılmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    pub mod mymodule {
+        pub fn foo() {
+            println!("mymodule::foo");
+        }
+
+        pub fn bar() {
+            println!("mymodule::bar");
+        }
+
+        pub const SIZE: i32 = 10;
+    }
+
+    pub mod yourmodule {
+        pub fn foo() {
+            println!("yourmodule::foo");
+        }
+    }
+
+    use mymodule::*;
+    use yourmodule::foo;
+
+    fn main() {
+        foo();              // yourmodule::foo
+        //...
+    }
+
+Burada iki ``use`` bildirimi yapılmıştır:
+
+.. code-block:: rust
+
+    use mymodule::*;
+    use yourmodule::foo;
+
+``*`` ile çıkartılan isim açıkça belirtilen ismi ezmektedir.
+
+Ezip gölgeleme durumu yalnızca ``*`` ile çıkartılan isimler için söz konusudur. Farklı modüllerdeki aynı isimler
+çıkartılamazlar ve bu isimlerle aynı faaliyet alanında çakışan isimler bulundurulamamaktadır. Örneğin:
+
+.. code-block:: rust
+
+    use mymodule::foo;
+    use yourmodule::foo;    // error!
+
+Örneğin:
+
+.. code-block:: rust
+
+    //...
+    use mymodule::*;
+    use yourmodule::*;
+
+    fn main() {
+        foo();              // error! ambiguous
+        //...
+    }
+
+Bu örnekte iki modüldeki isimler de ``*`` ile çıkartılmıştır. Buradaki çakışmalar çakışan isim kullanılmadıktan
+sonra bir soruna yol açmamaktadır. Örneğimizde çakışan isim kullanıldığı için error oluşmaktadır. Tabii tıpkı
+C++'ta olduğu gibi bu tür durumlarda çakışan isimler için açıkça niteliklendirme yapmak gerekir:
+
+.. code-block:: rust
+
+    //...
+    use mymodule::*;
+    use yourmodule::*;
+
+    fn main() {
+        mymodule::foo();                // mymodule::foo
+        yourmodule::foo();              // yourmodule::foo
+        //...
+    }
+
+Örneğin:
+
+.. code-block:: rust
+
+    use mymodule::foo;
+
+    fn foo() {          // error!
+        //...
+    }
+
+Burada iki ayrı ``foo`` ismi aynı faaliyet alanına sokulmak istenmiştir. Bu durum error oluşturacaktır.
+
+use Bildiriminin Kullanılabileceği Yerler
+=========================================
+
+``use`` bildirimi (yani ``use`` öğesi) şuralarda kullanılabilir:
+
+- Global alanda (yani crate içerisinde, şimdiye kadar biz genellikle böyle yaptık)
+- Modüllerin içerisinde
+- Fonksiyonların ya da metotların içerisinde
+
+``use`` bildirimi nerede yapılıyorsa yalnızca o faaliyet alanında kullanılabilmektedir. Örneğin biz şimdiye kadar
+``use`` bildirimlerini global alanda yaptık. ``use`` ile çıkarttığımız isimleri de her fonksiyonda kullanabildik:
+
+.. code-block:: rust
+
+    use std::collections::LinkedList;
+
+    fn main() {
+        let ll = LinkedList::<i32>::new();      // geçerli
+        //...
+    }
+
+    fn foo() {
+        let ll = LinkedList::<i32>::new();      // geçerli
+        //
+    }
+
+Burada global bölge aslında en dıştaki modül yani ``crate`` modülüdür. Bir modül içerisindeki isimler o modülün
+öğeleri (items) içerisinden kullanılabilmektedir.
+
+``use`` bildirimi bir modül içerisinde yapılırsa yalnızca o modülün öğeleri tarafından kullanılabilmektedir.
+Örneğin:
+
+.. code-block:: rust
+
+    mod mymodule {
+        use std::collections::LinkedList;
+
+        fn foo() {
+            let ll = LinkedList::<i32>::new();      // geçerli
+            //
+        }
+    }
+
+    fn main() {
+        let ll = LinkedList::<i32>::new();      // error!
+        //...
+    }
+
+Bu örnekte ``mymodule`` içerisinde bulunan ``use`` bildirimi o modülde etkili olmaktadır. Rust'ta iç modülün dış
+modülün isimlerine erişemediğini modüller konusunda belirtmiştik. Örneğin:
+
+.. code-block:: rust
+
+    use std::collections::LinkedList;
+
+    mod mymodule {
+        fn foo() {
+            let ll = LinkedList::<i32>::new();      // error!
+            //
+        }
+    }
+
+    fn main() {
+        let ll = LinkedList::<i32>::new();      // geçerli
+        //...
+    }
+
+Burada ``mymodule`` içerisinden ``crate``'teki ``LinkedList`` ismini kullanamayız. Anımsayacağınız gibi bunun için
+yol ifadesini ``crate`` ile ya da ``super`` ile niteliklendirmek gerekiyordu. Örneğin:
+
+.. code-block:: rust
+
+    use std::collections::LinkedList;
+
+    mod mymodule {
+        fn foo() {
+            let ll = super::LinkedList::<i32>::new();      // geçerli
+            //
+        }
+    }
+
+    fn main() {
+        let ll = LinkedList::<i32>::new();      // geçerli
+        //...
+    }
+
+Modüller konusunda *bir alt modülün üst modüllerin private elemanlarına erişebildiğini* söylemiştik. Dolayısıyla
+yukarıdaki örnekte ``use`` bildiriminde ``pub`` anahtar sözcüğüne gerek kalmamıştır. Ancak üst modüllerin alt
+modüllerin ``private`` elemanlarına erişemediğini anımsayınız. Bu tür durumlarda ``use`` ile çıkartılan isimlerin
+dışarıdan da kullanılmasını sağlamak için ``use`` bildirimine ayrıca ``pub`` görünürlüğünün verilmesi gerekir.
+Örneğin:
+
+.. code-block:: rust
+
+    mod mymodule {
+        use std::collections::LinkedList;
+
+        pub fn bar() {
+            let ll = LinkedList::<i32>::new();
+            //...
+        }
+    }
+
+    fn main() {
+        let ll = mymodule::LinkedList::<i32>::new();        // mymodule::LinkedList private!
+        //...
+    }
+
+Burada ``LinkedList`` ismi ``mymodule`` isimli modüle çıkartılmıştır. Ancak bu ``private`` durumdadır. İşte bu ismin
+dışarıdan da niteliklendirme yapılarak kullanılmasını sağlamak için ``use`` bildiriminde ``pub`` görünürlüğünü
+eklemek gerekir:
+
+.. code-block:: rust
+
+    mod mymodule {
+        pub use std::collections::LinkedList;
+
+        pub fn bar() {
+            let ll = LinkedList::<i32>::new();
+            //...
+        }
+    }
+
+    fn main() {
+        let ll = mymodule::LinkedList::<i32>::new();        // geçerli
+        //...
+    }
+
+Tabii biz başka modüldeki ismi eğer ``pub`` ise yine ``use`` ile kendi modülümüze çıkartabiliriz. Örneğin:
+
+.. code-block:: rust
+
+    mod mymodule {
+        pub use std::collections::LinkedList;
+
+        pub fn bar() {
+            let ll = LinkedList::<i32>::new();
+            //...
+        }
+    }
+
+    use mymodule::LinkedList;
+
+    fn main() {
+        let ll = LinkedList::<i32>::new();        // geçerli
+        //...
+    }
+
+``use`` bildirimi (diğer öğelerde (items) olduğu gibi) bir fonksiyon içerisinde yapılırsa çıkartılan isimler ancak o
+fonksiyon içerisinde kullanılabilir. Örneğin:
+
+.. code-block:: rust
+
+    fn foo() {
+        use std::collections::LinkedList;
+
+        let ll = LinkedList::<i32>::new();      // geçerli!
+        //...
+    }
+
+    fn main() {
+        let ll = LinkedList::<i32>::new();      // error!
+        //...
+    }
+
+Öğelerin (items) bildirim sırasının önemli olmadığını anımsayınız:
+
+.. code-block:: rust
+
+    fn foo() {
+        let ll = LinkedList::<i32>::new();      // geçerli!
+        //...
+
+        use std::collections::LinkedList;
+    }
+
+``use`` bildirimi ``impl`` bloğu içerisinde yapılırsa o ``impl`` bloğu içerisinde tanımlanmış olan metotların hepsi
+çıkartılmış olan isimleri doğrudan kullanabilmektedir. Örneğin:
+
+Dosya Modülleri, Kütüphane Crate'leri ve use
+============================================
+
+Anımsanacağı gibi Rust'ta her `.rs` dosyası zaten aynı zamanda bir modül anlamına da geliyordu. Biz bunlara
+*dosya modülleri (file modules)* de diyorduk. Dosya modüllerinin kullanılabilmesi için kullanılacak modülde ``mod``
+bildiriminin yapılması gerekiyordu. Örneğin:
+
+.. code-block:: rust
+
+    // util.rs
+
+    pub fn foo() {
+        println!("foo");
+    }
+
+    // main.rs
+
+    mod util;
+
+    fn main() {
+        util::foo();
+    }
+
+İşte biz dosya modülleri için de ``use`` bildirimi yapabiliriz. Örneğin:
+
+.. code-block:: rust
+
+    mod util;
+
+    use util::*;
+
+    fn main() {
+        foo();
+    }
+
+Burada yine ``mod`` bildiriminin gerektiğine dikkat ediniz.
+
+Kütüphane crate'lerinde ayrıca ``mod`` bildiriminin gerekmediğini anımsayınız. (Eskiden ``extern`` bildirimi
+gerekiyordu, artık bir süredir o da gerekmiyor). Kütüphane crate'leri zaten `Cargo.toml` dosyasının
+``[dependencies]`` bölümünde belirtildiği için ayrıca bir bildirim gerekmemektedir. Örneğin `Cargo.toml` dosyamız
+şöyle olsun:
+
+.. code-block:: toml
+
+    [package]
+    name = "RustRover-Project"
+    version = "0.1.0"
+    edition = "2024"
+
+    [dependencies]
+    utillib = { path = "../utillib" }
+
+Burada artık biz doğrudan programımız içerisinde ``utillib`` ismini kullanabiliriz. Örneğin:
+
+.. code-block:: rust
+
+    use utillib::*;
+
+    fn main() {
+        foo();
+        bar();
+    }
+
+Rust'ta Makrolar
+================
+
+Bu bölümde Rust'ta makrolar konusunu ele alacağız. Biz şimdiye kadar aslında bazı makroları kullanmıştık. Örneğin
+``print!`` ve ``println!`` birer makroydu. Şimdi bu konuyu ayrıntılarıyla inceleyeceğiz.
+
+Makro (macro) sözcüğü yazılımda *bir çağrıya karşılık bir kodun programa dahil edilmesi* anlamına gelmektedir.
+C'deki makroların ``#define`` önişlemci direktifiyle oluşturulduğunu anımsayınız. Makrolar pek çok dilde temel
+özellikleri aynı olmak üzere o dile özgü bir biçimde bulunmaktadır. Rust'ın makroları C'nin makrolarına kavram olarak
+benzemekle birlikte Rust'a özgüdür. Makrolar şu amaçlarla kullanılmaktadır:
+
+- Yinelenen kodların kolay biçimde oluşturulması için
+- Kısa kodlardaki fonksiyon çağırma maliyetinin (function call overhead) ortadan kaldırılması için
+- Meta programlama (metaprogramming) yapabilmek için
+
+Makrolar bazen fonksiyonlara benzeyebilmektedir. Çünkü hem fonksiyonlar hem de makrolar tekrarı engellemek amacıyla
+kullanılmaktadır. Ancak bir fonksiyon çağrıldığında makine dilinde ``CALL`` işlemi yapılırken, bir makro
+çağrıldığında bir kod yerleştirmesi yapılmaktadır. Yani makro çağrıları gerçek bir fonksiyon çağrısı gibi değildir.
+Makrolar fonksiyon etkisi dışında bazı kod bloklarının oluşturulmasını kolaylaştırmak amacıyla da kullanılmaktadır.
+Örneğin C'de biz içerisinde 1 değeri olan 1000 elemanlı ``int`` türden diziyi ilkdeğer vererek tanımlamak
+isteyelim. Aşağıdaki işlem çok yorucudur:
+
+.. code-block:: c
+
+    int a[1000] = {1, 1, 1, .....};
+
+Biz bu işlemi daha basit bir biçimde örneğin şöyle yapabiliriz:
+
+.. code-block:: c
+
+    #define TEN_ONE 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+    #define TEN_HUNDRED TEN_ONE, TEN_ONE, TEN_ONE, TEN_ONE, TEN_ONE, TEN_ONE, TEN_ONE, TEN_ONE, TEN_ONE
+    #define TEN_THOUSAND TEN_HUNDRED, TEN_HUNDRED, TEN_HUNDRED, TEN_HUNDRED, TEN_HUNDRED, \
+                         TEN_HUNDRED, TEN_HUNDRED, TEN_HUNDRED, TEN_HUNDRED
+
+    int main(void)
+    {
+        int a[1000] = {TEN_THOUSAND};
+        //...
+
+        return 0;
+    }
+
+Görüldüğü gibi makrolar yalnızca fonksiyon etkisi sağlamak için değil kod parçaları oluşturmak için de
+kullanılmaktadır.
