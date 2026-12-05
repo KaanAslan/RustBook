@@ -36745,3 +36745,5311 @@ değeri ``len() + additional`` değerinden küçük ya da ona eşitse bir şey y
     }
 
 Burada vektörde 5 eleman vardı ve vektörün kapasitesi de 5'ti. Biz 3 eleman daha talep ettik. Yeni kapasite 8 oldu.
+
+================================================================
+``Vec`` Yapısının Boyut ve Kapasite Metotları, Elemanlara Erişim
+================================================================
+
+``resize`` Metodu
+=================
+
+``Vec`` yapısının ``resize`` metodu vektörün eleman sayısını büyütmek ya da küçültmek için kullanılmaktadır.
+Metodun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn resize(&mut self, new_len: usize, value: T)
+
+Metodun ikinci parametresi vektörün yeni uzunluğunu, üçüncü parametresi ise vektörün büyütülmesi durumunda
+doldurulacak değeri belirtmektedir. Örneğin vektörde 5 eleman bulunuyor olsun. Biz ``resize`` ile sanki vektörde
+10 eleman varmış gibi bir durum oluşturabiliriz. Peki buradaki fazladan 5 elemanın değeri ne olacaktır? İşte
+``resize`` metodu doldurulacak değeri de parametre yoluyla almaktadır. ``resize`` metodu eleman sayısını düşürmek
+için de kullanılabilir. Örneğin biz 5 elemanın bulunduğu bir vektörü 3 eleman olacak biçimde küçültebiliriz. Bu
+durumda sondaki 2 eleman silinecektir. Vektör ``resize`` ile büyütüldüğünde yeniden tahsisat yapılabilir. Her ne
+kadar dokümanlarda standart biçimde belirtilmediyse de büyütme yine eskisinin iki katı olacak biçimde
+yapılmaktadır. Genel olarak programlama dillerindeki ``Vec`` gibi dinamik dizilerde eleman sayısı
+düşürüldüğünde kapasite bundan etkilenmemektedir. (Yani kapasite düşürülmemektedir.) *Rust Standard Library*
+dokümanlarında vektör ``resize`` ile küçültüldüğünde kapasite düşümünün yapılmayacağı açıkça belirtilmemiştir.
+(Bu durum muhtemelen unutulmuş olabilir. Çünkü ``truncate`` metodunda kapasite düşümünün yapılmayacağı açıkça
+belirtilmiştir.) Ancak mevcut Rust kütüphanesinde kapasite düşümü yapılmamaktadır. Örneğin:
+
+.. code-block:: rust
+
+   fn main() {
+       let mut v: Vec<i32> = vec![10, 20, 30, 40, 50];
+
+       println!("len: {}, capacity: {}", v.len(), v.capacity());       // len: 5, capacity: 5
+       println!("{:?}", v);
+
+       v.resize(8, 0);
+
+       println!("len: {}, capacity: {}", v.len(), v.capacity());       // len: 8, capacity: 10
+       println!("{:?}", v);
+
+       v.resize(3, 0);
+
+       println!("len: {}, capacity: {}", v.len(), v.capacity());       // len: 3, capacity: 10
+       println!("{:?}", v);
+   }
+
+Burada ekranda (stdout dosyasında) şu çıktıları göreceksiniz:
+
+.. code-block:: text
+
+   len: 5, capacity: 5
+   [10, 20, 30, 40, 50]
+   len: 8, capacity: 10
+   [10, 20, 30, 40, 50, 0, 0, 0]
+   len: 3, capacity: 10
+   [10, 20, 30]
+
+``resize`` metodunun kullanılabilmesi için ``T`` türünün ``Clone`` trait'ini destekliyor olması gerekmektedir.
+Çünkü bizim metoda verdiğimiz değer clone edilerek vektöre yerleştirilmektedir. ``Copy`` türlerinin zaten
+``Clone`` trait'ini de desteklediğini anımsayınız.
+
+.. code-block:: rust
+
+   fn main() {
+       let mut v: Vec<i32> = vec![10, 20, 30, 40, 50];
+
+       println!("len: {}, capacity: {}", v.len(), v.capacity());       // len: 5, capacity: 5
+       println!("{:?}", v);
+
+       v.resize(8, 0);
+
+       println!("len: {}, capacity: {}", v.len(), v.capacity());       // len: 8, capacity: 10
+       println!("{:?}", v);
+
+       v.resize(3, 0);
+
+       println!("len: {}, capacity: {}", v.len(), v.capacity());       // len: 3, capacity: 10
+       println!("{:?}", v);
+   }
+
+``resize_with`` Metodu
+======================
+
+``resize`` metodunun ``resize_with`` isminde bir benzeri de vardır. Bu metot vektörün büyütülmesi durumunda
+eklenecek elemanları fonksiyonun geri dönüş değerinden elde edilmektedir. Ancak doldurma yapılırken her değer
+için callback fonksiyon yeniden çağrılmamaktadır. Callback fonksiyon yalnızca bir kez çağrılıp oradan elde
+edilen değerle doldurma yapılmaktadır. Örneğin:
+
+.. code-block:: rust
+
+   let mut v: Vec<i32> = vec![10, 20, 30, 40, 50];
+
+   println!("len: {}, capacity: {}", v.len(), v.capacity());       // len: 5, capacity: 5
+   println!("{:?}", v);
+
+   v.resize_with(8, i32::default);
+
+   println!("len: {}, capacity: {}", v.len(), v.capacity());       // len: 8, capacity: 10
+   println!("{:?}", v);
+
+   v.resize(3, 0);
+
+   println!("len: {}, capacity: {}", v.len(), v.capacity());       // len: 3, capacity: 10
+   println!("{:?}", v);
+
+Burada ekranda (stdout dosyasında) şu çıktıyı göreceksiniz:
+
+.. code-block:: text
+
+   len: 5, capacity: 5
+   [10, 20, 30, 40, 50]
+   len: 8, capacity: 10
+   [10, 20, 30, 40, 50, 0, 0, 0]
+   len: 3, capacity: 10
+   [10, 20, 30]
+
+Görüldüğü gibi eklenen elemanlar ``i32::default`` metodu ile doldurulmuştur. ``i32::default`` metodunun 0 değeri
+verdiğini anımsayınız.
+
+.. code-block:: rust
+
+   fn main() {
+       let mut v: Vec<i32> = vec![10, 20, 30, 40, 50];
+
+       println!("len: {}, capacity: {}", v.len(), v.capacity());       // len: 5, capacity: 5
+       println!("{:?}", v);
+
+       v.resize_with(8, i32::default);
+
+       println!("len: {}, capacity: {}", v.len(), v.capacity());       // len: 8, capacity: 10
+       println!("{:?}", v);
+
+       v.resize(3, 0);
+
+       println!("len: {}, capacity: {}", v.len(), v.capacity());       // len: 3, capacity: 10
+       println!("{:?}", v);
+   }
+
+``resize`` ile Küçültme ve Elemanların Drop Edilmesi
+====================================================
+
+``resize`` ile küçültme yapılırken eğer ``T`` türü ``Copy`` türünden değilse küçültme sırasında vektörden atılan
+elemanlar düz sırada drop edilmektedir. Örneğin:
+
+.. code-block:: rust
+
+   #[derive(Debug)]
+   struct Sample {
+       val: i32,
+   }
+
+   impl Sample {
+       fn new(val: i32) -> Sample {
+           Sample { val  }
+       }
+   }
+
+   impl Clone for Sample {
+       fn clone(&self) -> Sample {
+           Sample {val: self.val}
+       }
+   }
+
+   fn main() {
+       let mut v: Vec<Sample> = vec![
+           Sample::new(10), Sample::new(20), Sample::new(30), Sample::new(40), Sample::new(50)
+       ];
+
+       println!("{:?}", v);
+
+       v.resize(3, Sample::new(0));
+
+       println!("{:?}", v);
+   }
+
+Burada ``v.resize(3, Sample::new(0))`` çağrısı ile vektörün eleman sayısı 3'e düşürülmüştür. Ancak vektörden atılan
+2 eleman da drop edilmektedir. Tabii ``resize`` çağrısında yaratılan ``Sample`` değeri de metot çağrısından sonra
+drop edilecektir. Bu programı çalıştırdığınızda ekranda (stdout dosyasında) şöyle bir çıktı göreceksiniz:
+
+.. code-block:: text
+
+   [Sample { val: 10 }, Sample { val: 20 }, Sample { val: 30 }, Sample { val: 40 }, Sample { val: 50 }]
+   Dropping: 40
+   Dropping: 50
+   Dropping: 0
+   [Sample { val: 10 }, Sample { val: 20 }, Sample { val: 30 }]
+   Dropping: 10
+   Dropping: 20
+   Dropping: 30
+
+.. code-block:: rust
+
+   fn main() {
+       let mut v: Vec<Sample> = vec![
+           Sample::new(10), Sample::new(20), Sample::new(30), Sample::new(40), Sample::new(50)
+       ];
+
+       println!("{:?}", v);
+       v.resize(3, Sample::new(0));
+       println!("{:?}", v);
+   }
+
+   #[derive(Debug)]
+   struct Sample {
+       val: i32,
+   }
+
+   impl Sample {
+       fn new(val: i32) -> Sample {
+           Sample { val  }
+       }
+   }
+
+   impl Clone for Sample {
+       fn clone(&self) -> Sample {
+           Sample {val: self.val}
+       }
+   }
+
+   impl Drop for Sample {
+       fn drop(&mut self) {
+           println!("Dropping: {}", self.val);
+       }
+   }
+
+``shrink_to_fit`` Metodu
+========================
+
+``Vec`` yapısının ``shrink_to_fit`` metodu kapasiteyi düşürmek için kullanılmaktadır. Genellikle bu metotla
+kapasite ``len()`` değerine çekilmektedir. Ancak standartlar bunu garanti etmemektedir. Vektöre sürekli eleman
+eklendiğini düşünelim. Bir süre sonra kapasite ``len()`` değerinden oldukça büyük bir hale gelebilecektir. İşte
+artık vektöre eleman eklenmeyecekse programcı bu fazla kapasiteden ``shrink_to_fit`` metoduyla kurtulmak
+isteyebilir. Metodun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn shrink_to_fit(&mut self)
+
+Görüldüğü gibi metot ek bir parametre almamaktadır. Örneğin:
+
+.. code-block:: rust
+
+   let mut v: Vec<i32> = Vec::new();
+
+   for i in 0..100 {
+       v.push(i);
+   }
+   println!("len: {}, capacity: {}", v.len(), v.capacity());       // len: 100, capacity: 128
+
+   v.shrink_to_fit();
+   println!("len: {}, capacity: {}", v.len(), v.capacity());       // len: 100, capacity: 100
+
+Burada boş bir vektöre 100 eleman eklenmiştir. Elemanlar eklendikten sonra ``len()`` değeri 100, ``capacity()``
+değeri ise 128 olmuştur. İşte ``shrink_to_fit`` metodu kapasitenin 100'e çekilerek fazla alanın serbest
+bırakılmasına yol açmıştır.
+
+.. code-block:: rust
+
+   fn main() {
+       let mut v: Vec<i32> = Vec::new();
+
+       for i in 0..100 {
+           v.push(i);
+       }
+       println!("len: {}, capacity: {}", v.len(), v.capacity());
+
+       v.shrink_to_fit();
+       println!("len: {}, capacity: {}", v.len(), v.capacity());
+   }
+
+``shrink_to`` Metodu
+====================
+
+``shrink_to_fit`` metodunun ``shrink_to`` isminde bir benzeri de vardır. Bu metot kapasiteyi parametresiyle aldığı
+değere çekmeye çalışmaktadır. Metodun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn shrink_to(&mut self, min_capacity: usize)
+
+Metodun ikinci parametresi ``len()`` değerinden küçük ya da ona eşit girilirse kapasite ``len()`` değerine, büyük
+girilirse parametrede belirtilen değere çekilmeye çalışılmaktadır. Ancak standartlar işlem sonrasında kapasitenin
+``len()`` ya da ikinci parametrede belirtilen değerden daha büyük de bırakılabileceğini belirtmektedir. Örneğin:
+
+.. code-block:: rust
+
+   let mut v: Vec<i32> = Vec::new();
+
+   for i in 0..10 {
+       v.push(i);
+   }
+   println!("len: {}, capacity: {}", v.len(), v.capacity());       // len: 10, capacity: 16
+
+   v.shrink_to(12);
+   println!("len: {}, capacity: {}", v.len(), v.capacity());       // len: 10, capacity: 12
+
+   v.shrink_to(5);
+   println!("len: {}, capacity: {}", v.len(), v.capacity());       // len: 10, capacity: 10
+
+Burada boş bir vektöre 10 eleman eklenmiştir. Bu elemanlar eklendikten sonra ``len()`` değeri 10, ``capacity``
+değeri 16 olmuştur. Sonra ``shrink_to`` metodu ile kapasite 12'ye düşürülmüştür. ``shrink_to`` ile kapasitenin
+10'un aşağısına düşürülemediğine dikkat ediniz.
+
+.. code-block:: rust
+
+   fn main() {
+       let mut v: Vec<i32> = Vec::new();
+
+       for i in 0..10 {
+           v.push(i);
+       }
+       println!("len: {}, capacity: {}", v.len(), v.capacity());       // len: 10, capacity: 16
+
+       v.shrink_to(12);
+       println!("len: {}, capacity: {}", v.len(), v.capacity());       // len: 10, capacity: 12
+
+       v.shrink_to(5);
+       println!("len: {}, capacity: {}", v.len(), v.capacity());       // len: 10, capacity: 10
+   }
+
+``truncate`` Metodu
+===================
+
+Bizim amacımız vektörü küçültmekse ``resize`` metoduna aslında kullanılmayacak bir parametre geçiyor durumda
+oluruz. İşte bunu engellemek için ``Vec`` yapısının ``truncate`` metodu bulundurulmuştur. ``truncate`` metodu
+yalnızca vektörün hangi uzunluğa küçültüleceğini bizden istemektedir. Parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn truncate(&mut self, len: usize)
+
+Metodun ikinci parametresi vektörün yeni uzunluğunu belirtmektedir. Eğer bu parametre vektörün o anki uzunluğuna
+eşit ya da ondan büyükse metot hiçbir şey yapmamaktadır. Metodun kapasite değişikliği yapmadığı dokümanlarda
+açıkça belirtilmiştir. ``truncate`` metodu da vektörden atılan elemanları düz sırada drop etmektedir.
+
+.. code-block:: rust
+
+   fn main() {
+       let mut v: Vec<Sample> = vec![
+           Sample::new(10), Sample::new(20), Sample::new(30), Sample::new(40), Sample::new(50)
+       ];
+
+       println!("{:?}", v);
+       v.truncate(3);
+       println!("{:?}", v);
+   }
+
+   #[derive(Debug)]
+   struct Sample {
+       val: i32,
+   }
+
+   impl Sample {
+       fn new(val: i32) -> Sample {
+           Sample { val  }
+       }
+   }
+
+   impl Clone for Sample {
+       fn clone(&self) -> Sample {
+           Sample {val: self.val}
+       }
+   }
+
+   impl Drop for Sample {
+       fn drop(&mut self) {
+           println!("Dropping: {}", self.val);
+       }
+   }
+
+``drain`` Metodu
+================
+
+``Vec`` yapısının ``drain`` isimli metodu vektörden yine eleman silmek için kullanılmaktadır. Ancak silinecek
+elemanları ``drain`` bir range biçiminde istemektedir. ``drain`` metodu elemanları taşıyarak bize ``Drain`` isimli
+bir yapı türüyle vermektedir. ``Drain`` yapısı dolaşılabilir (iterable) bir yapıdır. Biz metodun geri dönüş
+değerinden elde ettiğimiz ``Drain`` değerini ``collect`` metoduna sokarak onlardan yeniden bir vektör
+oluşturabiliriz. ``drain`` metodunun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn drain<R>(&mut self, range: R) -> Drain<'_, T, A>
+   where
+       R: RangeBounds<usize>,
+
+Burada metodun generic olduğuna ve ikinci parametresinin de bu generic türden olduğuna dikkat ediniz. Bu generic
+türün ``RangeBounds`` isimli trait'i desteklemesi gerekmektedir. Bizim daha önce gördüğümüz range yapıları bu
+trait'i desteklemektedir. Yani biz metodun ikinci parametresine bir range değeri geçebiliriz. Metodun ``Drain``
+isimli bir yapı türünden bir değerle geri döndüğünü belirtmiştik. Örneğin:
+
+.. code-block:: rust
+
+   let mut v: Vec<Sample> = vec![Sample::new(10), Sample::new(20), Sample::new(30), Sample::new(40), Sample::new(50)];
+   let vd: Vec<Sample>;
+
+   vd = v.drain(1..3).collect();
+
+   println!("{:?}", v);
+   println!("{:?}", vd);
+
+Burada ``drain`` metodu ile vektördeki 1'inci ve 2'inci indeksteki elemanlar vektörden taşınıp başka bir vektöre
+aktarılmıştır. Bu kod parçası çalıştırıldığında ekranda (stdout dosyasında) şunlar görünecektir:
+
+.. code-block:: text
+
+   [Sample { val: 10 }, Sample { val: 40 }, Sample { val: 50 }]
+   [Sample { val: 20 }, Sample { val: 30 }]
+   Dropping: 20
+   Dropping: 30
+   Dropping: 10
+   Dropping: 40
+   Dropping: 50
+
+.. code-block:: rust
+
+   fn main() {
+       let mut v: Vec<Sample> = vec![
+           Sample::new(10), Sample::new(20), Sample::new(30), Sample::new(40), Sample::new(50)
+       ];
+       let vd: Vec<Sample>;
+
+       vd = v.drain(1..3).collect();
+
+       println!("{:?}", v);
+       println!("{:?}", vd);
+   }
+
+   #[derive(Debug)]
+   struct Sample {
+       val: i32,
+   }
+
+   impl Sample {
+       fn new(val: i32) -> Sample {
+           Sample { val  }
+       }
+   }
+
+   impl Clone for Sample {
+       fn clone(&self) -> Sample {
+           Sample {val: self.val}
+       }
+   }
+
+   impl Drop for Sample {
+       fn drop(&mut self) {
+           println!("Dropping: {}", self.val);
+       }
+   }
+
+``dedup`` Metodu
+================
+
+``Vec`` yapısının ``dedup`` isimli metodu yan yana aynı elemanlardan varsa yinelenen elemanları silmektedir.
+Metodun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn dedup(&mut self)
+
+Örneğin:
+
+.. code-block:: rust
+
+   let mut v: Vec<i32> = vec![1, 1, 2, 3, 3, 4, 4, 5, 5, 5, 2, 3];
+
+   println!("{:?}", v);            // [1, 1, 2, 3, 3, 4, 4, 5, 5, 5, 2, 3]
+   v.dedup();
+   println!("{:?}", v);           //  [1, 2, 3, 4, 5, 2, 3]
+
+Tüm yinelenen (mükerrer) elemanların vektörden silinmesi için vektörün önce sort edilip sonra ``dedup`` işlemi
+uygulanabilir. ``dedup`` işlemi ile peşi sıra giden aynı elemanlardan hangisinin bırakılacağı konusunda bir
+belirlemede bulunulmamıştır.
+
+.. code-block:: rust
+
+   fn main() {
+       let mut v: Vec<i32> = vec![1, 1, 2, 3, 3, 4, 4, 5, 5, 5, 2, 3];
+
+       println!("{:?}", v);            // [1, 1, 2, 3, 3, 4, 4, 5, 5, 5, 2, 3]
+       v.dedup();
+       println!("{:?}", v);           //  [1, 2, 3, 4, 5, 2, 3]
+   }
+
+``[]`` Operatörü ve ``get``, ``get_mut`` Metotları
+==================================================
+
+Şimdi de vektör içerisindeki elemanlara erişim üzerinde duralım. Biz daha önce dizide olduğu gibi vektör
+elemanlarını ``[]`` operatörü ile elde etmiştik. ``Vec`` yapısının ``Index`` ve ``IndexMut`` trait'lerini
+desteklediğini belirtmiştik. ``[]`` operatörü ile vektörün elemanlarına erişirken eğer index geçerli değilse
+panic oluşmaktadır. Örneğin:
+
+.. code-block:: rust
+
+   let mut v: Vec<i32> = vec![10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+
+   println!("{}", v[20]);          // panic!
+
+Eğer panic oluşması istenmiyorsa dilimlerin ``get`` ve ``get_mut`` metotları kullanılabilir. Dilimlerin bu
+metotlarının parametrik yapısına dikkat ediniz:
+
+.. code-block:: rust
+
+   pub fn get<I>(&self, index: I) -> Option<&<I as SliceIndex<[T]>>::Output>
+   where
+       I: SliceIndex<[T]>,
+
+   pub fn get_mut<I>(&mut self, index: I) -> Option<&mut <I as SliceIndex<[T]>>::Output>
+   where
+       I: SliceIndex<[T]>,
+
+Burada metodun ikinci parametresinin generic bir türden olduğuna dikkat ediniz. Bu türün ``SliceIndex<[T]>``
+trait'ini destekliyor olması gerekmektedir. Metodun geri dönüş değeri ``Option`` türündendir. Yukarıdaki
+parametrik yapı size karmaşık gelebilir. Ancak buradaki öz basittir: Eğer index geçerli bir indeks ise
+vektördeki erişilen elemanın referansı ``Some`` varyantı olarak elde edilmektedir. Eğer index geçersizse
+``None`` varyantı elde edilmektedir. Örneğin:
+
+.. code-block:: rust
+
+   let mut v: Vec<i32> = vec![10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+   let i = 20;
+   let valr: &i32;
+
+   valr = match v.get(i) {
+       Some(valr) => valr,
+       None => {
+           println!("invalid index!..");
+           std::process::exit(0)
+       }
+   };
+   println!("{}", *valr);
+
+Bu metotların ``Vec`` yapısına ait olmadığına dilimlerin metotları olduğuna dikkat ediniz.
+
+Aşağıdaki programda klavyeden (stdin dosyasından) bir indeks okunmuştur. Vektörün bu indeksli elemanına erişim
+yapılmıştır.
+
+.. code-block:: rust
+
+   use std::io::Write;
+
+   fn main() {
+       let mut v: Vec<i32> = vec![10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+       let valr: &i32;
+       let index: usize;
+       let mut s: String = String::new();
+
+       print!("Erişilecek indeksi giriniz:");
+       std::io::stdout().flush().unwrap();
+       std::io::stdin().read_line(&mut s).expect("cannot read line!..");
+       index = s.trim().parse().expect("cannot parse!..");
+
+       valr = match v.get(index) {
+           Some(valr) => valr,
+           None => {
+               println!("invalid index!..");
+               std::process::exit(0)
+           }
+       };
+       println!("{}", *valr);
+   }
+
+Range ile Dilim Elde Etme
+=========================
+
+``[]`` operatörünün içerisine range değerleri de yerleştirebiliriz. Bu durumda biz dizi dilimi elde ederiz.
+Örneğin:
+
+.. code-block:: rust
+
+   let mut v: Vec<i32> = vec![10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+   let rs: &[i32];
+
+   rs = &v[2..6];
+
+   for valr in rs {
+       print!("{} ", *valr);
+   }
+   println!();
+
+Tabii range geçerli değilse yine panic oluşmaktadır.
+
+``first`` ve ``last`` Metotları
+===============================
+
+Vektörün ilk elemanına ve son elemanına erişmek için dilimlerin ``first()``, ``last()``, ``first_mut()`` ve
+``last_mut()`` metotları kullanılabilmektedir. Bu metotların parametrik yapıları şöyledir:
+
+.. code-block:: rust
+
+   pub fn first(&self) -> Option<&T>
+   pub fn first_mut(&mut self) -> Option<&mut T>
+   pub fn last(&self) -> Option<&T>
+   pub fn last_mut(&mut self) -> Option<&mut T>
+
+Metotların geri dönüş değerlerinin ``Option`` türünden referans olduğuna dikkat ediniz. Eğer vektör boşsa vektörün
+ilk ve son elemanı bulunmayacaktır. Örneğin:
+
+.. code-block:: rust
+
+   let v: Vec<i32> = vec![10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+
+   println!("{}", *v.first().unwrap());            // 10
+   println!("{}", *v.last().unwrap());             // 100
+
+``first`` ve ``last`` metotlarının referans verdiğine dikkat ediniz. Örneğin biz vektörün ilk elemanını şöyle
+değiştirebiliriz:
+
+.. code-block:: rust
+
+   let mut v: Vec<i32> = vec![10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+
+   *v.first_mut().unwrap() = 1000;
+   println!("{:?}", v);            // [1000, 20, 30, 40, 50, 60, 70, 80, 90, 100]
+
+Bu metotların ``Vec`` yapısına ait olmadığına dilimlerin metotları olduğuna dikkat ediniz.
+
+.. code-block:: rust
+
+   fn main() {
+       let v: Vec<i32> = vec![10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+
+       println!("{}", *v.first().unwrap());            // 10
+       println!("{}", *v.last().unwrap());             // 100
+   }
+
+``split_at`` ve ``split_at_mut`` Metotları
+==========================================
+
+``Vec`` yapısının elemanlarını belli bir indeksten bölmek için dilimlerin ``split_at`` ve ``split_at_mut``
+metotları kullanılabilir. Metotlar bize dizi dilim referanslarından oluşan ikili bir demet verir. Metotların
+parametrik yapıları şöyledir:
+
+.. code-block:: rust
+
+   pub fn split_at(&self, mid: usize) -> (&[T], &[T])
+   pub fn split_at_mut(&mut self, mid: usize) -> (&mut [T], &mut [T])
+
+Örneğin:
+
+.. code-block:: rust
+
+   let v: Vec<i32> = vec![10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+
+   let (v1, v2): (&[i32], &[i32]) = v.split_at(5);
+
+   println!("{:?}", v1);
+   println!("{:?}", v2);
+
+Tabii burada biz demetin türünü açıkça belirtmek zorunda değildik. Eğer bölme indeksi geçerli değilse metot panik
+oluşturmaktadır. Ancak ilk 0 ve ``len()`` indeksleri için parçaların biri boş dilim referansı oluşturabilmektedir.
+
+``split_at`` ve ``split_at_mut`` metotlarının ``unchecked``'li biçimleri de vardır:
+
+.. code-block:: rust
+
+   pub unsafe fn split_at_unchecked(&self, mid: usize) -> (&[T], &[T])
+   pub unsafe fn split_at_mut_unchecked(&mut self, mid: usize) -> (&mut [T], &mut [T])
+
+Bu metotlar indeks'te sınır kontrolü uygulamamaktadır. Metotların ``unsafe`` olduğuna dikkat ediniz.
+
+.. code-block:: rust
+
+   fn main() {
+       let v: Vec<i32> = vec![10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+
+       let (v1, v2): (&[i32], &[i32]) = v.split_at(11);
+
+       println!("{:?}", v1);
+       println!("{:?}", v2);
+   }
+
+=======================
+Vektörlerin Dolaşılması
+=======================
+
+Vektörün İndeksli Dolaşımı ve ``for`` ile Dolaşım
+=================================================
+
+Vektörü dolaşmak için tipik yollardan biri daha önceden de yaptığımız gibi indeksli dolaşımdır. Örneğin:
+
+.. code-block:: rust
+
+   let v: Vec<i32> = vec![10, 20, 30, 40, 50];
+
+   for i in 0..v.len() {
+       print!("{} ", v[i]);
+   }
+   println!();
+
+Ancak ``Vec`` yapısı ``IntoIterator`` trait'ini desteklediği için ``for`` döngüsüyle dolaşılabilir. Ancak bu
+dolaşımda vektörün elemanları taşınmaktadır. Dolayısıyla vektör de tüketilmektedir. Başka bir deyişle dolaşım
+sırasında vektörün elemanları ``for`` döngüsündeki döngü değişkenine taşınmaktadır. Örneğin:
+
+.. code-block:: rust
+
+   let v: Vec<i32> = vec![10, 20, 30, 40, 50];
+
+   for val in v {
+       print!("{} ", val);
+   }
+   println!();
+
+   println!("{:?}", v);        // error!
+
+Burada vektör tüketildiği için artık kullanılamamaktadır.
+
+``iter``, ``iter_mut`` ve Referans Yoluyla Dolaşım
+==================================================
+
+``Vec`` türünde bir değişken ile ``iter`` metodunu kullandığımızda aslında (dizilerde de görmüştük) dilim (slice)
+türünün ``iter`` metodu çağrılmaktadır. Bu ``iter`` metodunun da dilimdeki elemanları referans yoluyla dolaşan bir
+iteratör verdiğini de diziler konusunda belirtmiştik. Dolayısıyla biz bu ``iter`` metoduyla yine vektördeki
+elemanları referans yoluyla dolaşabiliriz. Örneğin:
+
+.. code-block:: rust
+
+   let v: Vec<i32> = vec![10, 20, 30, 40, 50];
+
+   for rval in v.iter() {
+       print!("{} ", *rval);
+   }
+   println!();
+
+   println!("{:?}", v);        // geçerli
+
+Burada ``for`` döngüsündeki ``rval`` değişkeni artık ``&i32`` türündendir. Burada dolaşım ödünç alma yoluyla
+yapıldığı için vektör tüketilmemektedir. Yani dolaşımdan sonra biz vektörü yine kullanabiliriz.
+
+Benzer biçimde biz ``Vec`` türünden bir değişkenle ``iter_mut`` metodunu çağırdığımızda yine dilim türünün
+``iter_mut`` metodu çağrılmaktadır. Böylece vektör elemanları ``mut`` referans yoluyla dolaşılmaktadır. Örneğin:
+
+.. code-block:: rust
+
+   let mut v: Vec<i32> = vec![10, 20, 30, 40, 50];
+
+   for rval in v.iter_mut() {
+       *rval += 1;
+   }
+   println!();
+
+   println!("{:?}", v);        // [11, 21, 31, 41, 51]
+
+Burada artık ``rval`` değişkeni ``&mut i32`` türündendir. Döngü içerisinde vektörün tüm elemanlarına 1
+toplanmıştır.
+
+Aslında vektörü referans yoluyla dolaşırken ``iter`` metodunu çağırmak yerine doğrudan vektör değişkenin adresini
+de alabiliriz. Örneğin:
+
+.. code-block:: rust
+
+   let v: Vec<i32> = vec![10, 20, 30, 40, 50];
+
+   for val in &v {
+       print!("{} ", *val);
+   }
+   println!();
+
+Burada aslında ``v.iter()`` ifadesi ile ``&v`` ifadesi aynı sonuçlara yol açmaktadır. Bu konunun ayrıntıları ayrı
+bir başlık altında iteratör konusunda ele alınacaktır. Yukarıdaki işlemin diğer bir eşdeğeri de şudur:
+
+.. code-block:: rust
+
+   let v: Vec<i32> = vec![10, 20, 30, 40, 50];
+
+   let rv = &v;
+   for val in rv.into_iter() {
+       print!("{} ", *val);
+   }
+
+Benzer biçimde biz ``Vec`` türünden bir değişkenle ``iter_mut`` metodunu çağırarak dolaşmakla vektör değişkenin
+adresini ``&mut`` ile alarak dolaşmak arasında işlevsel fark yoktur. Örneğin:
+
+.. code-block:: rust
+
+   let mut v: Vec<i32> = vec![10, 20, 30, 40, 50];
+
+   for rval in &mut v {
+       *rval += 1;
+   }
+   println!();
+
+   println!("{:?}", v);        // [11, 21, 31, 41, 51]
+
+Klavyeden Alınan İsimlerin ``Vec<String>`` İçinde Tutulması
+===========================================================
+
+Şimdi de klavyeden (stdin dosyasından) alınan isimleri ``Vec<String>`` türünden bir vektöre yerleştirelim. Bu
+işlemi şöyle yapabiliriz:
+
+.. code-block:: rust
+
+   use std::io::{stdin, stdout};
+   use std::io::Write;
+
+   let mut names: Vec<String> = Vec::new();
+
+   loop {
+       let mut name: String = String::new();
+       print!("Bir isim giriniz:");
+       stdout().flush().unwrap();
+
+       std::io::stdin().read_line(&mut name).expect("cannot read_line");
+       name = name.trim().to_string();
+       if name == "quit" {
+           break;
+       }
+       names.push(name);
+   }
+
+Burada her defasında yeni bir ``String`` yaratılıp o ``String`` vektöre yerleştirilmiştir. Klavyeden *quit*
+girildiğinde döngüden çıkılmıştır. Bu kodda dikkat edilmesi gereken noktalar şunlardır:
+
+- Maalesef Rust'ta inplace biçimde ``trim`` işlemi yapan hazır bir metot yoktur. ``String`` üzerinde ``trim``
+  yapıldığında ``&str`` biçiminde string dilimi elde edilmektedir. Bu dilim de aslında asıl ``String``
+  değişkeninde bir aralık belirtmektedir. Dolayısıyla bu string diliminin yeniden ``String`` türüne
+  dönüştürülmesi gerekmektedir. Aşağıdaki işlemde eski ``String`` değerinin drop edildiğine dikkat ediniz:
+
+  .. code-block:: rust
+
+     name = name.trim().to_string();
+
+- ``read_line`` metodu Windows sistemlerinde yazının sonunda ``\r\n`` karakterlerinin her ikisini de
+  bırakmaktadır. Oysa Linux ve macOS sistemlerinde bu metot yazının sonunda yalnızca ``\n`` bırakmaktadır.
+  ``\r`` ve ``\n`` karakterleri boşluk karakteri olduğu için ``trim`` metodu bunları da ortadan kaldırmaktadır.
+
+- Biz buradaki vektörü aşağıdaki gibi alamazdık:
+
+  .. code-block:: rust
+
+     let mut names: Vec<&str>;
+
+  Çünkü bu durumda string dilimi ``String`` değeri içerisinde bir aralık belirttiği için o ``String``
+  nesnesinin yaşıyor olması gerekecektir. Bu da Rust'un taşıma kurallarına aykırılık oluşturacaktır.
+
+- Örneğimizde döngünün her yinelenmesinde yeniden farklı bir ``String`` nesnesinin yaratıldığına dikkat
+  ediniz:
+
+  .. code-block:: rust
+
+     loop {
+         let mut name: String = String::new();
+         //...
+     }
+
+  Burada izleyen paragraflarda da ele alacağımız gibi aslında döngünün her yinelenmesinde aynı değişkene atanan
+  farklı bir ``String`` nesnesi heap'te oluşturulmaktadır.
+
+.. code-block:: rust
+
+   use std::io::{stdin, stdout};
+   use std::io::Write;
+
+   fn main() {
+       let mut names: Vec<String> = Vec::new();
+
+       loop {
+           let mut name: String = String::new();
+           print!("Bir isim giriniz:");
+           stdout().flush().unwrap();
+
+           std::io::stdin().read_line(&mut name).expect("cannot read_line");
+           name = name.trim().to_string();
+
+           if name == "quit" {
+               break;
+           }
+           names.push(name);
+       }
+
+       for name in &names {
+           println!("{}", *name);
+       }
+   }
+
+======================================================
+Vektörlerin Fonksiyonlara Aktarılması ve String Yapısı
+======================================================
+
+Vektörlerin Fonksiyonlara Aktarılması
+=====================================
+
+Bir vektör bir fonksiyona yine sahipliği devredilerek ya da ödünç alma yoluyla (yani adresiyle)
+geçirilebilmektedir. Örneğin:
+
+.. code-block:: rust
+
+   fn main() {
+       let v: Vec<String> = vec!["ali".to_string(),
+                                 "veli".to_string(),
+                                 "selami".to_string(),
+                                 "ayşe".to_string(),
+                                 "fatma".to_string()];
+       disp(v);
+   }
+
+   fn disp(v: Vec<String>) {
+       for val in v {
+           print!("{} ", val);
+       }
+       println!("");
+   }
+
+Burada vektör sahipliği devredilerek fonksiyona aktarılmıştır. Ancak örneğin:
+
+.. code-block:: rust
+
+   fn main() {
+       let v: Vec<String> = vec!["ali".to_string(),
+                                 "veli".to_string(),
+                                 "selami".to_string(),
+                                 "ayşe".to_string(),
+                                 "fatma".to_string()];
+       disp(&v);
+   }
+
+
+   fn disp(v: &Vec<String>) {
+       for val in v {
+           print!("{} ", val);
+       }
+       println!("");
+   }
+
+Burada vektör ödünç alma yöntemiyle yani adresi alınarak fonksiyona aktarılmıştır.
+
+Vektör Elemanlarının Sahipliği
+==============================
+
+Anımsanacağı gibi bir yapının ``Copy`` türünden olmayan bir elemanının sahipliği devredildiği zaman artık o yapı
+bütünsel biçimde kullanılamaz. Çünkü sahiplik kısmen devredilmiştir. Yine anımsayacağınız gibi bir dizi ``Copy``
+türünden değilse dizinin herhangi bir elemanının sahipliğini devredemiyorduk. Yani dizilerde eleman türü ``Copy``
+türünden değilse kısmi sahiplik devri yoktur. İşte aynı durum vektörler için de geçerlidir. Örneğin:
+
+.. code-block:: rust
+
+   let v: Vec<String> = vec!["ali".to_string(),
+                             "veli".to_string(),
+                             "selami".to_string(),
+                             "ayşe".to_string(),
+                             "fatma".to_string()];
+
+   let s = v[2];       // error! vektör elemanlarının sahipliği devredilemez
+
+Vektörün sahipliğinin bütünsel olarak devredilebildiğine ancak belli bir elemanın kısmi bir biçimde sahipliğinin
+devredilemediğine dikkat ediniz.
+
+String Yapısı
+=============
+
+Şimdi de ``String`` yapısını ayrıntılı olarak inceleyelim. ``String`` yapısı Rust'ta en fazla kullanılan standart
+yapılardan biridir. Biz de örneklerimizde ``String`` türünü kullandık. Ancak bu tür hakkında ayrıntılı açıklamalar
+yapmadık.
+
+Rust'ta ``String`` türü aslında içsel olarak ``Vec<u8>`` türünden bir elemana sahip bir yapıdır. Aşağıdaki gibi
+tanımlanmıştır:
+
+.. code-block:: rust
+
+   pub struct String {
+       vec: Vec<u8>,
+   }
+
+``String`` yapısı ``std::string`` modülünde bulunmaktadır. Ancak standart prelude içerisinde use edildiği için
+doğrudan kullanılabilmektedir. Yukarıda ``String`` yapısının ``vec`` isimli bir elemanın olduğunu görüyorsunuz.
+Ancak bu eleman private durumdadır. Yani modül dışından bu elemana erişim yoktur. Bu konu izleyen bölümlerde
+ayrıntılarıyla ele alınacaktır. ``String`` yapısının bir vektör ile aynı uzunlukta yer kapladığına dikkat ediniz.
+``String`` için de ``len`` ve ``capacity`` değerleri söz konusudur. ``String`` için kapasite yine vektördeki
+prensiplerle (yani eskisinin iki katı olacak biçimde) tahsis edilmektedir. Örneğin:
+
+.. code-block:: rust
+
+   fn main() {
+       let s = String::new();
+
+       println!("{}", std::mem::size_of_val(&s));      // 24
+   }
+
+64 bit sistemde bir vektörün 3 * 8 = 24 byte yer kapladığını anımsayınız.
+
+``String`` yapısında da ``len`` ve ``capacity`` isimli metotlar ``usize`` türünden ``String`` içerisinde tutulan
+yazının byte uzunluğunu (karakter uzunluğunu değil) ve yazı için ayrılan kapasite değerini vermektedir.
+
+String Değerlerinin Oluşturulması
+=================================
+
+``String`` türünden değişkenler çeşitli biçimlerde oluşturulabilmektedir. ``String`` yapısının ``new`` ilişkili
+fonksiyonu içi boş bir ``String`` değeri oluşturmaktadır. Örneğin:
+
+.. code-block:: rust
+
+   let mut s = String::new();
+
+   println!("len: {}, capacity: {}", s.len(), s.capacity());       // len: 0, capacity: 0
+
+``new`` ilişkili fonksiyonuyla ``String`` değeri oluşturulduğunda ``len()`` ve ``capacity()`` değerlerinin 0
+olacağı resmi dokümanlarda belirtilmiştir. Yani kapasite için henüz bir tahsisat yapılamamaktadır.
+
+Bir ``String`` değeri ``String`` yapısının ``From`` trait'inden gelen ``from`` metodu ile string dilim referansı
+verilerek de oluşturulabilir. Zaten biz bu biçimde ``String`` değerleri oluşturmuştuk. Örneğin:
+
+.. code-block:: rust
+
+   let mut s = String::from("ankara");
+
+   println!("len: {}, capacity: {}", s.len(), s.capacity());       // len: 6, capacity: 6
+
+Bu biçimde ``String`` yaratıldığında ``len()`` ve ``capacity()`` değerleri string'in byte uzunluğu kadar
+olmaktadır. ``from`` metodunun ``From<T>`` trait'inden geldiğini anımsayınız. ``from`` metodunun ``String`` için
+yazımı şöyle yapılmış olmalıdır:
+
+.. code-block:: rust
+
+   impl From<&str> for String {
+       fn from(s: &str) -> String {
+           //...
+       }
+   }
+
+Anımsanacağı gibi bir tür ``From`` trait'ini ``T`` türü için destekliyorsa bu ``T`` türü de ``Into`` trait'ini o
+tür için desteklemektedir. Bu desteklemenin *kaplayıcı destekleme (blanket implementation)* yoluyla yapıldığını
+anımsayınız. O halde ``&str`` türünde de ``String`` türüne dönüştürme yapan bir ``into`` metodu olmalıdır:
+
+.. code-block:: rust
+
+   let mut s: String = "ankara".into();
+
+``into`` metodu ``Into`` trait'inden geldiği için ve ``Into`` trait'i başka türler için de desteklendiği için
+hedef türün açıkça belirtilmesi gerekmektedir.
+
+Elimizde bir string dilim referansı varsa (örneğin iki tırnak içerisinde bir yazı varsa) string dilimlerinin
+``to_string`` metoduyla da ``String`` değeri oluşturulabilmektedir. Zaten biz bu ``to_string`` metodunu daha önce
+çokça kullanmıştık. Örneğin:
+
+.. code-block:: rust
+
+   let mut s = "ankara".to_string();
+
+   println!("len: {}, capacity: {}", s.len(), s.capacity());       // len: 6, capacity: 6
+
+``to_string`` bize ``String`` verdiği için ayrıca tür belirtilmesine gerek yoktur.
+
+String dilimlerinin ``to_owned`` isimli metotları da benzer biçimde dilimden bir ``String`` oluşturabilmektedir.
+Bu metodun ``to_string`` metodundan çok küçük bir farkı vardır. Örneğin:
+
+.. code-block:: rust
+
+   let mut s = "ankara".to_owned();
+
+   println!("len: {}, capacity: {}", s.len(), s.capacity());       // len: 6, capacity: 6
+
+Tıpkı ``Vec`` yapısında olduğu gibi ``String`` yapısında da ``with_capacity`` isimli bir ilişkili fonksiyon
+vardır. Bu fonksiyon ``String`` değerini belli bir kapasiteyle oluşturmaktadır. Örneğin:
+
+.. code-block:: rust
+
+   let mut s = String::with_capacity(50);
+
+   println!("len: {}, capacity: {}", s.len(), s.capacity());       // len: 0, capacity: 50
+
+``format!`` isimli makro ``print!`` makrosu gibi kullanılmaktadır. Ancak ekrana (stdout dosyasına) yazdırmak yerine
+yazılacakları bir ``String`` olarak vermektedir. ``print!`` makrosunu C'deki ``printf`` fonksiyonuna benzetirseniz,
+``format!`` makrosunu da ``sprintf`` fonksiyonuna benzetebilirsiniz. Örneğin:
+
+.. code-block:: rust
+
+   fn main() {
+       let a = 10;
+       let b = 20;
+       let mut s: String;
+
+       s = format!("a = {}, b = {}", a, b);
+       println!("len: {}, capacity: {}", s.len(), s.capacity());       // len: 14, capacity: 20
+       println!("{}", s);      // a = 10, b = 20
+   }
+
+from_utf8 ve from_utf16 İlişkili Fonksiyonları
+==============================================
+
+``String`` yapısının ``from_utf8`` ilişkili fonksiyonu bizden UTF-8 formatında değerler barındıran ``Vec<u8>``
+değerini alır, ondan bir ``String`` oluşturur. Fonksiyonun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn from_utf8(vec: Vec<u8>) -> Result<String, FromUtf8Error>
+
+Görüldüğü gibi fonksiyon ``Result`` türüne geri dönmektedir. Çünkü her türlü byte dizilimi UTF-8 formatında geçerli
+bir Unicode yazı oluşturmamaktadır. Örneğin:
+
+.. code-block:: rust
+
+   fn main() {
+       let mut v: Vec<u8> = vec![0x61, 0xC4, 0x9F, 0x72, 0xC4, 0xB1, 0x20, 0x64, 0x61, 0xC4, 0x9F, 0xC4, 0xB1];
+       v.reserve(500);
+
+       let s = match String::from_utf8(v) {
+           Ok(s) => s,
+           Err(e) => {
+               println!("invalid UTF-8 format");
+               std::process::exit(1);
+           }
+       };
+
+       println!("{}", s);          // ağrı dağı
+   }
+
+Kütüphanenin kaynak kodlarına bakıldığında ``from_utf8`` ilişkili fonksiyonunun şöyle yazılmış olduğu
+görülmektedir:
+
+.. code-block:: rust
+
+   pub fn from_utf8(vec: Vec<u8>) -> Result<String, FromUtf8Error> {
+       match str::from_utf8(&vec) {
+           Ok(..) => Ok(String { vec }),
+           Err(e) => Err(FromUtf8Error { bytes: vec, error: e }),
+       }
+   }
+
+Burada önce ``str::from_utf8`` fonksiyonu ile vektörün içerisindeki byte'ların geçerli bir Unicode yazı oluşturup
+oluşturmadığına bakılmıştır. Eğer byte dizilimi geçerli bir Unicode yazı oluşturuyorsa doğrudan ``String``
+yapısının ``vec`` elemanına sahiplik devredilmiştir. Ancak Rust dokümanları bu ayrıntıda bir bilgi vermemektedir.
+
+``from_utf8`` ilişkili fonksiyonunun ``from_utf8_unchecked`` isimli ``unsafe`` bir biçimi de vardır:
+
+.. code-block:: rust
+
+   pub unsafe fn from_utf8_unchecked(bytes: Vec<u8>) -> String
+
+Fonksiyon başarılı geçerlilik sınaması yapmadığı için ``Result`` türüne değil doğrudan ``String`` türüne geri
+dönmektedir. Tabii ``Vec<u8>`` içerisindeki byte'lar geçerli bir Unicode yazı oluşturmuyorsa tanımsız davranış
+oluşacaktır.
+
+Ayrıca yapının UTF-16 word değerlerinden ``String`` yapan ``from_utf16`` isimli bir ilişkili fonksiyonu da vardır:
+
+.. code-block:: rust
+
+   pub fn from_utf16(v: &[u16]) -> Result<String, FromUtf16Error>
+
+Burada fonksiyonunun ``Vec<u16>`` değil ``u16`` türünden dilim referansı aldığına dikkat ediniz. Tabii zaten
+``Vec<u16>`` türünden bir değişkenin adresini aldığımızda ``&[u16]`` elde edebilmekteyiz. ``from_utf8``
+fonksiyonunun ``Vec<u8>`` almasının nedeni muhtemelen sahipli alarak doğrudan yapının içerisindeki ``vec``
+elemanına yerleştirme yapmaktır. Halbuki ``from_utf16`` fonksiyonu ödünç alma uygulamaktadır. Yani buradaki ``u16``
+değerlerinin kopyası ``String`` değişkenine aktarılmaktadır.
+
+String Değerlerinin Atanması ve clone
+=====================================
+
+``String`` bir yapı olduğuna göre bir ``String`` diğerine atandığı zaman hedef drop edilip sahiplik
+devredilmektedir. Örneğin:
+
+.. code-block:: rust
+
+   let s = String::from("ankara");
+   let mut k = String::from("istanbul");
+
+   k = s;
+
+   println!("{}", k);      // ankara
+   println!("{}", s);      // error!
+
+Burada ``k = s`` ataması ile önce ``k`` drop edilecektir. Bu sırada ``k`` için yapılmış olan tahsisat geri
+bırakılacaktır. Sonra da ``s``'nin sahipliği ``k``'ya devredilecektir. Artık ``s`` kullanılamayacaktır.
+
+Eğer biz bir ``String`` değişkeninin sahipliğini aktarmadan onun içerisindeki yazının yeni bir ``String``
+biçiminde kopyasını oluşturmak istiyorsak ``clone`` metodunu kullanmalıyız. Anımsanacağı gibi ``clone`` metodu
+``Clone`` isimli trait'ten gelmektedir. Örneğin:
+
+.. code-block:: rust
+
+   let s = String::from("ankara");
+   let mut k = String::from("istanbul");
+
+   k = s.clone();
+   println!("{}", k);      // ankara
+   println!("{}", s);      // ankara
+
+Burada ``s``'nin sahipliği devredilmemiştir. ``s``'nin içerisindeki yazıyı barındıran yeni bir ``String``
+oluşturulmuştur.
+
+String Değişkeninin Fonksiyona Aktarılması
+==========================================
+
+Bir ``String`` değişkenini ödünç alma yoluyla yani sahipliği devretmeden adres yoluyla fonksiyona
+aktarabiliriz. Bu durumda fonksiyonun parametre değişkeni ``&String`` ya da ``&mut String`` türünden olur.
+Örneğin:
+
+.. code-block:: rust
+
+   fn main() {
+       let s = String::from("ankara");
+
+       disp(&s);
+   }
+
+   fn disp(s: &String) {
+       println!("{}", *s);
+   }
+
+String Karakterlerine Erişim: chars ve nth
+==========================================
+
+Programlama dillerinin önemli bir bölümünde ``String`` nesnelerinin ``[]`` operatörüyle belli bir karakterine
+erişilebilmektedir. Çünkü o dillerde ``String`` nesneleri yazıyı UTF-8 formatında tutmamaktadır. Dolayısıyla
+yazının i'inci karakterine O(1) karmaşıklıkta erişim yapılabilmektedir. Ancak Rust'ta ``String`` türü yazıları
+UTF-8 formatında tuttuğu için yazının i'inci karakterine O(1) karmaşıklıkta erişilememektedir. ``[]`` operatörü
+O(1) karmaşıklığı çağrıştırdığı için ``String`` içerisindekileri yazının karakterine ``[]`` operatörüyle erişime
+Rust'ta izin verilmemiştir. Peki yazının i'inci karakterine erişmenin yolu nedir? İşte bu işlem tek adımda
+yapılmamaktadır. Önce ``String`` değişkeni üzerinde ``chars`` metodu uygulanıp ``Chars`` isimli bir yapı türünden
+değer elde edilmektedir. Bu ``Chars`` yapısı dolaşılabilir (iterable) bir yapıdır. Yani ``String`` içerisinde
+tutulan karakterleri adım adım dolaşabilme yeteneğine sahiptir. Aslında ``chars`` metodu ``String`` yapısının
+değil string diliminin (yani ``str`` türünün) bir metodudur. Ancak izleyen paragraflarda da ele alacağımız gibi
+``String`` türü ``Deref`` dönüştürmesiyle ``&str`` türüne dönüştürülebilmektedir. ``Chars`` yapısının ``nth``
+isimli metodu UTF-8 byte'ları üzerinde ilerleyerek yazının i'inci karakterini bize ``char`` türünden
+vermektedir. ``chars`` metodunun verdiği ``Chars`` değeri dolaşılabilir olduğu için yapının bazı elemanlarını
+güncellemektedir. Bu nedenle ``Chars`` yapısının metotları genellikle ``&mut self`` parametresi almaktadır.
+``nth`` metodu da ``&mut self`` parametresine sahiptir. Yani bizim alacağımız ``Chars`` değişkeninin ``mut``
+olması gerekmektedir. Örneğin:
+
+.. code-block:: rust
+
+   let s = String::from("ankara");
+   let c: char;
+
+   let mut cs = s.chars();
+   let c = cs.nth(2).unwrap();
+   println!("{}", c);  // k
+
+``nth`` metodu ``Option<char>`` türüne geri dönmektedir. Bu nedenle biz yukarıdaki kod parçasında ``unwrap``
+uyguladık. Rust'ta geçici yapı ve enum değişkenleri doğrudan ``mut`` metotları çağırmakta kullanılabilmektedir.
+Dolayısıyla yukarıdaki kod parçasını biz aşağıdaki gibi de yazabilirdik:
+
+.. code-block:: rust
+
+   let s = String::from("ankara");
+   let c: char;
+
+   c = s.chars().nth(3).unwrap();
+   println!("{}", c);  // k
+
+Tabii ``chars`` aslında string diliminin (yani ``str`` türünün) bir metodudur. Dolayısıyla biz benzer biçimde bir
+string'in de n'inci karakterini bu biçimde elde edebiliriz:
+
+.. code-block:: rust
+
+   let s: &str = "ankara";
+   let c: char;
+
+   c = s.chars().nth(2).unwrap();
+   println!("{}", c);      // k
+
+===================================================
+String Yapısı ve String Dilimleri Üzerinde İşlemler
+===================================================
+
+chars Metodu ile Dolaşım
+========================
+
+String diliminin ``chars`` metodunun ``Chars`` isimli türden dolaşılabilir bir değer verdiğini belirtmiştik. Bu
+durumda biz bir ``String`` değişkeni içerisindeki yazıyı ya da doğrudan iki tırnaklı bir string'i ``for``
+döngüsüyle dolaşabiliriz. Bu dolaşım sırasında yazının karakterleri ``char`` türü biçiminde elde edilecektir.
+Örneğin:
+
+.. code-block:: rust
+
+   fn main() {
+       let s = String::from("ağrı dağı");
+       let k = "uludağ";
+
+       for ch in s.chars() {
+           print!("{}", ch);
+       }
+       println!();
+
+       for ch in k.chars() {
+           print!("{}", ch);
+       }
+       println!();
+   }
+
+String --> &str Dönüştürmesi (Deref)
+====================================
+
+``String`` türünden bir değişkenin adresini aldığımızda eğer hedef ``&str`` türü ise otomatik olarak
+``Deref<Target=str>`` dönüştürmesi devreye girip  buradan ``String`` içerisindeki yazıya ilişkin string diliminin
+referansı elde edilmektedir. Örneğin:
+
+.. code-block:: rust
+
+   let s = String::from("ağrı dağı");
+   let sr: &str;
+
+   sr = &s;        // String --> &str
+
+Burada ``sr = &s`` işleminde hedef tür  ``&str`` olduğu için ``String`` içerisindeki yazıya ilişkin dilim referansı
+elde edilmiştir. Tabii biz ``String`` değişkeninin adresini alıp onu ``&String`` türünden bir referansa da
+yerleştirebiliriz. Örneğin:
+
+.. code-block:: rust
+
+   let s = String::from("ağrı dağı");
+   let sr: &String;
+
+   sr = &s;
+
+   println!("len: {}, capacity: {}", sr.len(), sr.capacity());
+
+Rust'ın kurallarına göre değişkenin adresi türü belirtilmemiş bir değişkene atanıyorsa ``Deref`` dönüştürmesi
+uygulanmamaktadır. Örneğin:
+
+.. code-block:: rust
+
+   let s = String::from("ağrı dağı");
+   let sr = &s;        // sr değişkeni &String türünden
+
+Burada ``let`` deyiminde değişkenin türü belirtilmediği için ``Deref`` dönüştürmesi uygulanmamıştır. O halde ``sr``
+değişkeni ``&String`` türünden olur. Örneğin:
+
+.. code-block:: rust
+
+   fn main() {
+       let s = String::from("ağrı dağı");
+
+       disp_msg(&s);       // String --> &str dönüştürmesi yapılacak
+   }
+
+   fn disp_msg(sr: &str) {
+       println!("{}", sr);
+   }
+
+Burada derleyici ``disp_msg`` fonksiyonunun parametresinin ``&str`` türünden olduğunu gördüğü için
+``Deref<Target=str>`` dönüştürmesi uygulamaktadır.
+
+bytes ve char_indices Metotları
+===============================
+
+String diliminin ``bytes`` isimli metodu da bize dilim içerisindeki byte'ları (karakterleri değil) dolaşan
+dolaşılabilir bir nesne vermektedir. Bu nesne dolaşıldığında string dilimi içerisindeki UTF-8 kodlamasına ilişkin
+byte'lar elde edilmektedir. Örneğin:
+
+.. code-block:: rust
+
+   fn main() {
+       let s = String::from("ağrı dağı");
+
+       for b in s.bytes() {
+           print!("{:02X} ", b);       // 61 C4 9F 72 C4 B1 20 64 61 C4 9F C4 B1
+       }
+       println!();
+   }
+
+Burada Türkçe karakterlerin 2 byte ile temsil edildiğine dikkat ediniz. Her ne kadar ``bytes`` metodu aslında
+string diliminin metoduysa da biz onu ``String`` türünden bir değerle de çağırabilmekteyiz. ``bytes`` metodu bize
+``Bytes`` türünden bir değer vermektedir:
+
+.. code-block:: rust
+
+   pub fn bytes(&self) -> Bytes<'_>
+
+String diliminin ``char_indices`` isimli metodu da bize bir dolaşılabilir ``CharIndices`` isimli yapı türünden
+dolaşılabilir bir nesne vermektedir. Bu nesne dolaşıldığında indeks ve Unicode karakterden oluşan ikili demetler
+elde edilmektedir. Bu demetin türü ``(usize, char)`` biçimindedir. Buradaki indeks ilgili Unicode karakterin UTF-8
+byte'larının neresinden başladığını belirtmektedir. Örneğin:
+
+.. code-block:: rust
+
+   fn main() {
+       let s = String::from("ağrı dağı");
+
+       for (index, ch) in s.char_indices() {
+           println!("index: {}, char: {}", index, ch);
+       }
+   }
+
+Burada ekrana (stdout dosyasına) şunlar basılacaktır:
+
+.. code-block:: text
+
+   index: 0, char: a
+   index: 1, char: ğ
+   index: 3, char: r
+   index: 4, char: ı
+   index: 6, char: <BURADA SPACE VAR>
+   index: 7, char: d
+   index: 8, char: a
+
+Index'lerin sırayla gitmediğine dikkat ediniz. Çünkü Türkçe karakterler UTF-8 kodlamasında iki byte yer
+kaplamaktadır.
+
+is_empty Metodu
+===============
+
+String diliminin ``is_empty`` metodu dilime ilişkin yazının boş olup olmadığına bakmaktadır. Örneğin:
+
+.. code-block:: rust
+
+   let s = String::new();
+
+   println!("{}", s.is_empty());       // true
+
+push ve push_str Metotları
+==========================
+
+Bir ``String``'in tuttuğu yazıya bir karakter eklemek için ``push`` metodu, bir yazı eklemek için ``push_str``
+metodu kullanılmaktadır. Bu metotların parametrik yapıları şöyledir:
+
+.. code-block:: rust
+
+   pub fn push(&mut self, ch: char)
+   pub fn push_str(&mut self, string: &str)
+
+Metotların ``&mut self`` aldığına dikkat ediniz. Örneğin klavyeden (stdin dosyasından) alınan yazıları bir
+``String`` değişkeninin sonuna ekleyen bir programı şöyle yazabiliriz:
+
+.. code-block:: rust
+
+   use std::io::{stdin, stdout, Write};
+
+   fn main() {
+       let mut text = String::new();
+       let mut s: String;
+
+       loop {
+           s = getstr("Bir yazı giriniz:");
+           if s == "quit" {
+               break;
+           }
+           text.push_str(&s);
+       }
+       println!("{}", text);
+   }
+
+   fn getstr(msg: &str) -> String {
+       let mut s = String::new();
+
+       print!("{}", msg);
+       stdout().flush().unwrap();
+       stdin().read_line(&mut s).expect("cannot read line!..");
+       s.trim().to_string()
+   }
+
+insert ve insert_str Metotları
+==============================
+
+``String`` ile tutulan yazının belli bir yerine karakter eklemek için ``insert`` metodu, başka bir yazı eklemek
+için ``insert_str`` metodu kullanılmaktadır. Metotların parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn insert(&mut self, idx: usize, ch: char)
+   pub fn insert_str(&mut self, idx: usize, string: &str)
+
+Metotların ikinci parametreleri insert işleminin yapılacağı indeksi belirtmektedir. Geçersiz indeks durumunda
+panic oluşmaktadır. Aşağıdaki programda klavyeden (stdin dosyasından) okunan yazı biriktirilen yazının başına
+insert edilmiştir:
+
+.. code-block:: rust
+
+   use std::io::{stdin, stdout, Write};
+
+   fn main() {
+       let mut text = String::new();
+       let mut s: String;
+
+       loop {
+           s = getstr("Bir yazı giriniz:");
+           if s == "quit" {
+               break;
+           }
+           text.insert_str(0, &s);
+       }
+       println!("{}", text);
+   }
+
+   fn getstr(msg: &str) -> String {
+       let mut s = String::new();
+
+       print!("{}", msg);
+       stdout().flush().unwrap();
+       stdin().read_line(&mut s).expect("cannot read line!..");
+       s.trim().to_string()
+   }
+
+replace ve replacen Metotları
+=============================
+
+Yazı içerisindeki alt yazıları başka yazılarla yer değiştirmek için string diliminin (yani ``str`` türünün)
+``replace`` ve ``replacen`` metotları kullanılmaktadır. Bu metotların parametrik yapıları şöyledir:
+
+.. code-block:: rust
+
+   pub fn replace<P>(&self, from: P, to: &str) -> String
+   where
+       P: Pattern,
+
+   pub fn replacen<P>(&self, pat: P, to: &str, count: usize) -> String
+   where
+       P: Pattern,
+
+Görüldüğü gibi metotlar değiştirilmiş ``String`` nesneleri vermektedir. ``replace`` metodu tüm uyuşan alt yazıları
+değiştirirken ``replacen`` metodu bunlardan ilk ``count`` tanesini değiştirmektedir. Örneğin:
+
+.. code-block:: rust
+
+   fn main() {
+       let text = "Ankara, Ankara güzel Ankara, seni görmek ister her bahtı kara";
+       let result_text: String;
+
+       result_text = text.replace("Ankara", "İstanbul");
+       println!("{}", result_text);
+   }
+
+remove ve pop Metotları
+=======================
+
+``String`` yapısının ``remove`` metodu belli bir byte indeksindeki karakteri silmek için, ``pop`` metodu ise
+yazının sonundaki karakteri silmek için kullanılmaktadır. Metotların parametrik yapıları şöyledir:
+
+.. code-block:: rust
+
+   pub fn remove(&mut self, idx: usize) -> char
+   pub fn pop(&mut self) -> Option<char>
+
+Metotlar silinen karakteri bize vermektedir. ``remove`` metodunun parametresi karakter indeksi değil UTF-8
+byte dizilimindeki byte indeksidir. Eğer verilen indeks yazıdan büyükse ya da belli bir UTF-8 karakterinin
+başlangıcında değilse panic oluşmaktadır. Örneğin:
+
+.. code-block:: rust
+
+   fn main() {
+       let mut s = "Türkçe".to_string();
+
+       s.remove(1);
+       println!("{}", s);      // Trkçe
+
+       let mut s = "Türkçe".to_string();
+
+       s.remove(2);
+       println!("{}", s);      // panic!
+   }
+
+truncate ve clear Metotları
+===========================
+
+``String`` yapısındaki ``truncate`` metodu yazıyı budamak için, ``clear`` metodu ise yazıyı tamamen silmek için
+kullanılmaktadır.
+
+.. code-block:: rust
+
+   pub fn truncate(&mut self, new_len: usize)
+   pub fn clear(&mut self)
+
+``truncate`` metodunun ikinci parametresi yazının yeni byte uzunluğunu (karakter uzunluğunu değil)
+belirtmektedir. Bu değer ``>= len()`` ise metot panic oluşturmaz ancak bir şey de yapmaz. Ancak ikinci parametrede
+belirtilen byte uzunluğu UTF-8 diziliminde bir karakterin başında değilse panic oluşmaktadır. Her iki metotun da
+kapasite üzerinde bir etkisi yoktur. Örneğin:
+
+.. code-block:: rust
+
+   fn main() {
+       let mut s = "Türkçe".to_string();
+
+       s.truncate(4);
+       println!("{}", s);      // Tür
+
+       let mut s = "Türkçe".to_string();
+
+       s.truncate(2);          // panic!
+       println!("{}", s);
+   }
+
+drain Metodu
+============
+
+``String`` yapısının ``drain`` metodu ``Vec`` yapısının ``drain`` metodu gibi çalışmaktadır. Bu metot bir range
+değerini parametre olarak alır o aralığı asıl ``String`` nesnesinden siler ve o aralığı bize ``Drain`` nesnesi
+biçiminde verir. ``Drain`` türünün dolaşılabilir olduğunu anımsayınız. Metodun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn drain<R>(&mut self, range: R) -> Drain<'_>
+   where
+       R: RangeBounds<usize>,
+
+Parametre olarak girilen range karakter değil byte indekslerini belirtmektedir. Eğer bu range içerisindeki byte
+indeksleri karakter sınırlarında olmazsa yine panic oluşmaktadır. Örneğin:
+
+.. code-block:: rust
+
+   fn main() {
+       let mut s = "Ağrı dağı çok yüksek".to_string();
+       let result: String;
+
+       result = s.drain(1..6).collect();
+       print!("string after removing: {}", s);             // string after removing: A dağı çok yüksek
+       print!("drained string: {}", result);               // drained string: ğrı
+   }
+
+split_off Metodu
+================
+
+``String`` yapısının ``split_off`` metodu belli bir byte indeksinden itibaren yazıyı ikiye böler. Yazının soldaki
+kısmı orijinal ``String`` nesnesinde kalır. Sağdaki kısmı ise yeni bir ``String`` nesnesi olarak geri döndürülür.
+Metodun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn split_off(&mut self, at: usize) -> String
+
+Burada bölme ``[0, at)`` ve ``[at, len()]`` biçiminde yapılmaktadır. Eğer ``usize`` UTF-8 byte diziliminde bir
+karakterin başında değilse ya da string'in byte uzunluğundan büyükse panic oluşmaktadır. Orijinal ``String``
+nesnesinin kapasitesinde herhangi bir küçültme yapılmamaktadır. Örneğin:
+
+.. code-block:: rust
+
+   fn main() {
+       let mut s = String::from("ankara");
+       let right_part: String;
+
+       right_part = s.split_off(3);
+       println!("original string: {}, right_part: {}", s, right_part);  // original string: ank, right_part: ara
+   }
+
+split Metodu
+============
+
+String diliminin ``split`` isimli metodu bir yazıyı belli ayıraçlardan parçalara ayırmaktadır. Metodun parametrik
+yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn split<P>(&self, pat: P) -> Split<'_, P>
+   where
+       P: Pattern,
+
+``split`` metodunun generic olduğuna dikkat ediniz. Metot bizden ayrışma için kullanılacak karakterleri
+istemektedir. Bize de ``Split`` isimli bir yapı türünden dolaşılabilir bir nesne vermektedir. Biz metodun geri
+döndürdüğü nesneyi ``for`` döngüsü ile dolaşabiliriz. Örneğin:
+
+.. code-block:: rust
+
+   fn main() {
+       let text = "ali, veli, selami";
+       let sp: std::str::Split<_>;
+
+       sp = text.split(',');
+
+       for sr in sp {
+           println!("{}", sr);
+       }
+   }
+
+``split`` metodu generic olduğu için biz parametre olarak başka türleri de kullanabiliriz. Örneğin ayrıştırma
+birden fazla karakterden oluşan bir yazı ile de yapılabilir:
+
+.. code-block:: rust
+
+   fn main() {
+       let text = "ali, veli, selami";
+       let sp: std::str::Split<_>;
+
+       sp = text.split(", ");
+
+       for sr in sp {
+           println!("{}", sr);
+       }
+   }
+
+``split`` metodunda kalıp belirten ``P`` generic parametresinin ``Pattern`` isimli trait'i desteklemek zorunda
+olduğuna dikkat ediniz. ``char`` türü ve ``String`` türü ``Pattern`` trait'ini desteklemektedir. Peki birden fazla
+karakterden ayrıştırma nasıl yapılmaktadır? İşte ``&[char]`` türü de ``Pattern`` trait'ini desteklemektedir.
+Dolayısıyla biz bu işlemi şöyle yapabiliriz:
+
+.. code-block:: rust
+
+   let text = "ali, veli, selami, ayşe, fatma";
+   let sp: std::str::Split<_>;
+
+   sp = text.split(&[',', ' ']);
+
+Burada ayrıştırma şöyle yapılmaktadır: İlk ``','`` karakteri görüldüğünde bunun solu ayrıştırılır. Sonra ``' '``
+görüldüğünde bunun bir şey olmadığı için boş bir string elde edilir. Yani ``split`` metodu burada hem virgül
+karakterini hem de boşluk karakterini ayıraç kabul etmektedir. Örneğin:
+
+.. code-block:: rust
+
+   text = "ali,,,,,---veli---,,,----selami---";
+
+Eğer biz burada *ali*, *veli*, *selami* elde etmek istiyorsak ya regex kullanmalıyız ya da boş olan string'leri
+``filter`` gibi bir metotla atmalıyız.
+
+.. code-block:: rust
+
+   let text = "ali,,,,,---veli---,,,----selami---";
+
+   for sr in text.split(&[',', '-']).filter(|s| !s.is_empty()) {
+       println!("{}", sr);
+   }
+
+``split`` metodunun yalnız ilk n tanesini ayrıran ``splitn`` isimli bir benzeri de vardır.
+
+split_whitespace Metodu
+=======================
+
+String diliminin ``split_whitespace`` metodu yazıyı tüm boşluk karakterlerinden ayrıştırmaktadır. Metodun
+parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn split_whitespace(&self) -> SplitWhitespace<'_>
+
+Burada geri dönüş değerine ilişkin ``SplitWhitespace`` yapısı dolaşılabilir bir türdür. Örneğin:
+
+.. code-block:: rust
+
+   let text = "ali   veli   selami ayşe      fatma";
+
+   for sr in text.split_whitespace() {
+       println!("{}", sr);
+   }
+
+Biz ``split_whitespace`` çağrısından elde ettiğimiz dolaşılabilir nesne üzerinde ``collect`` metodunu çağırarak
+onu bir vektöre de dönüştürebiliriz. Tabii vektörün ``&str`` türlerini tutan bir vektör olmalıdır. Örneğin:
+
+.. code-block:: rust
+
+   let text = "ali veli selami ayşe fatma";
+   let v: Vec<&str>;
+
+   v = text.split_whitespace().collect();
+
+   for sr in v {
+       println!("{}", sr);
+   }
+
+=================================================================
+String Dilimleme, Birleştirme, Karşılaştırma ve Sayıya Dönüştürme
+=================================================================
+
+String Değerlerinin Dilimlenmesi
+================================
+
+Bir ``String`` değeri köşeli parantezler içerisine range değerleri getirilerek dilimlenebilmektedir. Dilimleme
+sonucunda string dilimi elde edilmektedir. Anımsanacağı gibi string dilimleri adres alınmadıktan sonra
+kullanılamıyordu. Örneğin:
+
+.. code-block:: rust
+
+   let s = String::from("this is a test");
+   let rs: &str;
+
+   rs = &s[2..4];
+   println!("{}", rs);     // is
+
+Burada ``s`` değişkeninin içerisindeki yazı 2'den 4'e dilimlenmiştir. Tabii bu dilimlemede yine karakterler değil
+byte offset'leri kullanılmaktadır. Bu nedenle dilimlemede belirtilen başlangıç ve bitiş indekslerinin karakter
+sınırında olması gerekir. Örneğin:
+
+.. code-block:: rust
+
+   let s = String::from("Ağrı dağı");
+   let rs: &str;
+
+   rs = &s[2..6];          // panic!
+
+Burada 2 numaralı byte offset'i bir UTF-8 karakterinin başlangıcı değildir. Dolayısıyla panic oluşacaktır.
+Örneğin bir byte offset'inden itibaren geri kalan tüm byte'ların oluşturduğu string dilimini elde edebiliriz:
+
+.. code-block:: rust
+
+   let s = String::from("this is a test");
+   let rs: &str;
+
+   rs = &s[2..];           // 2'inci offset'ten sona kadar tüm byte'lardan dilim elde ediliyor
+   println!("{}", rs);     // is is a test
+   rs = &s[..4];           // baştan 4'üncü byte offset'ine kadar dilim elde ediliyor
+   print!("{}", rs);       // this
+
+``String`` değerinin dilimlenmesi string dilimi yoluyla değil doğrudan ``String`` yapısından gelmektedir.
+Anımsanacağı gibi ``[]`` operatör desteği ``Index`` trait'inden gelmektedir.
+
+get ve get_mut Metotları
+========================
+
+UTF-8 byte diziliminde dilimleme yaparken dikkat etmek gerekir. Çünkü indeksler karakter sınırlarında değilse
+panic oluşmaktadır. İşte string diliminin ``get`` ve ``get_mut`` metotları güvenli bir biçimde string dilim
+referansını ``Option<&str>`` biçiminde vermektedir. Metotların parametrik yapıları şöyledir:
+
+.. code-block:: rust
+
+   pub fn get<I>(&self, i: I) -> Option<&<I as SliceIndex<str>>::Output>
+   where
+       I: SliceIndex<str>,
+
+   pub fn get_mut<I>(
+       &mut self,
+       i: I,
+   ) -> Option<&mut <I as SliceIndex<str>>::Output>
+   where
+       I: SliceIndex<str>,
+
+Bu metotlar yine range değerlerini parametre olarak almaktadır. ``[]`` ile dilimlemeden tek farkları bunların
+indeksler sınır ötesindeyse ya da karakter sınırlarında değilse ``None`` varyantına geri dönmesidir. Örneğin:
+
+.. code-block:: rust
+
+   let s = String::from("ağrı dağı");
+   let result: Option<&str>;
+
+   result = s.get(2..4);
+   match result {
+       Some(rs) => println!("{}", rs),
+       None => println!("invalid index!")
+   }
+   println!("program running...\n");
+
+Tabii biz aslında bir ara değişken kullanmayabiliriz. Yukarıdaki örnekte kasten ara değişken kullandık:
+
+.. code-block:: rust
+
+   let s = String::from("ağrı dağı");
+
+   match s.get(2..4){
+       Some(rs) => println!("{}", rs),
+       None => println!("invalid index!")
+   }
+   println!("program running...\n");
+
+``get`` ve ``get_mut`` metotlarının ``String`` yapısının metotları olmadığına string diliminin (Yani ``str``
+türünün) metotları olduğuna dikkat ediniz.
+
+String Değerlerinin + ve += Operatörleriyle Birleştirilmesi
+===========================================================
+
+İki string'in ``+`` operatörüyle toplanması pek çok programlama dilinde var olan bir özelliktir. (C'de iki
+tırnaklı string'ler ``char`` türden adres belirttiği için toplama işlemine sokulamamaktadır.) Bu dillerde iki
+string'in toplanması iki string'in uç uca eklenmesi anlamına gelmektedir. Anımsayacağınız gibi Rust'ta bir yapı ya
+da enum türünün ``+`` operatörüyle işleme sokulabilmesi için ``Add`` trait'ini destekliyor olması gerekmektedir.
+İşte ``String`` yapısı da ``Add`` trait'ini desteklemektedir. Rust'ın standart kütüphanesinin kaynak kodlarında
+``Add`` trait desteği şöyle oluşturulmuştur:
+
+.. code-block:: rust
+
+   impl Add<&str> for String {
+       type Output = String;
+
+       #[inline]
+       fn add(mut self, other: &str) -> String {
+           self.push_str(other);
+           self
+       }
+   }
+
+``Add`` trait'inin generic parametresinin ``+`` operatörünün sağ tarafındaki operand'ın türünü belirttiğini ve
+``Output`` türünün ise işlem sonucunda elde edilecek türü belirttiğini anımsayınız. O halde yukarıdaki
+gerçekleştirime bakıldığında şu anlaşılmaktadır: *Biz bir String ile bir string dilimi referansını
+toplayabiliriz. Buradan ürün olarak bir String elde ederiz.* Trait'teki ``add`` metodunun birinci parametresinin
+``&self`` biçiminde değil  ``self`` biçiminde olduğuna da dikkat ediniz. Yani ``+`` operatörünün sol tarafındaki
+``String`` operand'ının sahipliği devredilmektedir. Bu nedenle gerçekleştirimde doğrudan string'in birleştirilmesi
+sol taraftaki operand üzerinde yapılmıştır. Örneğin:
+
+.. code-block:: rust
+
+   let s = String::from("ağrı ");
+   let result: String;
+
+   result = s + "dağı";        // geçerli
+   println!("{}", result);     // ağrı dağı
+
+Bu örnekte toplama işleminden sonra artık ``s`` değişkeninin kullanılamayacağına dikkat ediniz. Tabii eğer biz iki
+``String`` değerini toplamak istersek sağ taraftaki string'in adresini almalıyız. Çünkü bir ``String`` değerinin
+adresi alındığında o ``String``'e ilişkin string dilim referansı elde edilmektedir. Örneğin:
+
+.. code-block:: rust
+
+   let s = String::from("ağrı ");
+   let k = String::from("dağı");
+   let result: String;
+
+   result = s + &k;            // geçerli
+   println!("{}", result);     // ağrı dağı
+
+Burada toplama işleminin nasıl yapıldığına dikkat ediniz:
+
+.. code-block:: rust
+
+   result = s + &k;
+
+``k`` değişkeni ``String`` türündendir, onun adresi alındığında ``&str`` değeri elde edilmektedir. Aşağıdaki bir
+işlemin yapılamadığına dikkat ediniz:
+
+.. code-block:: rust
+
+   let s = String::from("ağrı ");
+   let result: String;
+
+   result = s + &s + &s;            // error!
+
+Çünkü ``s`` değişkeni sahipliğini kaybetmektedir.
+
+``String`` yapısı ``AddAssign<&str>`` trait'ini de desteklemektedir. Yani biz ``+=`` operatörü ile ``String``
+üzerinde birleştirme yapabiliriz. Standart kütüphanenin kaynak kodlarında ``add_assign`` metodu şöyle
+yazılmıştır:
+
+.. code-block:: rust
+
+   impl AddAssign<&str> for String {
+       #[inline]
+       fn add_assign(&mut self, other: &str) {
+           self.push_str(other);
+       }
+   }
+
+Görüldüğü gibi bu işlemin aslında ``push_str`` işleminden hiçbir farkı yoktur. Örneğin:
+
+.. code-block:: rust
+
+   let mut s = String::from("ağrı ");
+
+   s += "dağı";            // eşdeğeri -> s.push_str("dağı");
+   println!("{}", s);      // ağrı dağı
+
+String Değerlerinin == ve != ile Karşılaştırılması
+==================================================
+
+``String`` yapısı ``PartialEq<&str>`` ve ``PartialEq<String>`` trait'lerini desteklemektedir. Yani biz bir
+``String`` değeri ile başka bir ``String`` değerini ya da bir string dilim referansını ``==`` ve ``!=``
+operatörleriyle karşılaştırabiliriz:
+
+.. code-block:: rust
+
+   use std::io::{stdin, stdout, Write};
+
+   fn main() {
+       let passwd: String;
+
+       passwd = getstr("Enter password:");
+       if passwd == "mavi ay" {
+           println!("Ok");
+       }
+       else {
+           println!("invalid password!..");
+       }
+   }
+
+   fn getstr(msg: &str) -> String {
+       let mut s = String::new();
+
+       print!("{}", msg);
+       stdout().flush().unwrap();
+       stdin().read_line(&mut s).expect("cannot read line!..");
+       s.trim().to_string()
+   }
+
+Burada ``String`` ile ``&str`` değerleri karşılaştırılmıştır. Tabii karşılaştırma yazıların aynı olup olmadığına
+bakmaktadır. ``PartialEq`` trait'inin ``eq`` ve ``ne`` metotlarının ``&self`` parametresi aldığını anımsayınız.
+Yani karşılaştırma sırasında sahiplik devri yapılmamaktadır.
+
+String Değerlerinin <, >, <= ve >= ile Karşılaştırılması
+========================================================
+
+``String`` yapısı ``PartialOrd<String>`` trait'ini de desteklemektedir. Dolayısıyla biz iki ``String`` değerini
+``>``, ``<``, ``<=`` ve ``>=`` operatörleriyle karşılaştırabiliriz. Trait'in ilgili metotları ``&self``
+parametresi almaktadır. Yani sahiplik devri yapılmamaktadır. Bu metotlar söz konusu yazılardaki UTF-8
+kodlamasına ilişkin karakterlerin Unicode tablodaki kod numaralarını temel alarak leksikografik karşılaştırma
+yapmaktadır. Türkçe karakterlerin Unicode kod numaraları sıralı değildir. Bu konuda dikkat ediniz. Örneğin:
+
+.. code-block:: rust
+
+   let s = String::from("ağrı");
+   let k = String::from("akça");
+
+   if s > k {
+       println!("s > k");      // s > k
+   }
+   else if s < k {
+       println!("s < k");
+   }
+   else {
+       println!("s == k");
+   }
+
+Burada Türkçeye göre aslında *akça* yazısının *ağrı* yazısından büyük olması gerekir. Ancak ``'ğ'`` karakterinin
+Unicode kod numarası ``k`` karakterinin Unicode kod numarasından daha büyüktür. Karşılaştırmada iki operand'ın da
+``String`` türünden olması gerekmektedir. Yani biz ``String`` ile ``&str`` türlerini bu operatörlerle
+karşılaştıramayız.
+
+join Metodu
+===========
+
+Dizi dilimlerinin ``Join`` isimli trait'ten gelen ``join`` isimli metodu bulunmaktadır. Bu metot parametre olarak
+bir ayıraç yazısı almaktadır. Dizi dilimindeki yazıları bu ayıraçla birleştirip bir ``String`` vermektedir. Bu
+özellik Python'dan esinlenilmiştir. Örneğin:
+
+.. code-block:: rust
+
+   let v: Vec<&str> = vec!["ali", "veli", "selami", "ayşe", "fatma"];
+   let result: String;
+
+   result = v.join(", ");
+   println!("{}", result);         // ali, veli, selami, ayşe, fatma
+
+``join`` aslında dizi diliminin bir metodudur. Vektörlerin ve dizilerin adresleri alındığında dizi dilimi
+oluşturduklarını anımsayınız. Biz ``join`` metodunu ``String`` türünden ya da ``&str`` türünden bir dizi ile de
+çağırabiliriz:
+
+.. code-block:: rust
+
+   let v: [&str; 5] = ["ali", "veli", "selami", "ayşe", "fatma"];
+   let result: String;
+
+   result = v.join(", ");
+   println!("{}", result);         // ali, veli, selami, ayşe, fatma
+
+Yazıların Sayısal Türlere Dönüştürülmesi: parse ve from_str
+===========================================================
+
+Sayısal türleri yazıya dönüştürmek, yazı içerisindeki sayıları da sayısal türlere dönüştürmek programlama
+dillerinde oldukça yoğun kullanılmaktadır. Anımsanacağı gibi yazı içerisindeki sayıların ilgili türe
+dönüştürülmesi string diliminin ``parse`` metoduyla yapılıyordu. ``parse`` metodunun ``Result`` türüyle geri
+döndüğünü anımsayınız. ``parse`` metodunun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn parse<F>(&self) -> Result<F, <F as FromStr>::Err>
+   where
+       F: FromStr,
+
+String diliminin ``parse`` metodu şöyle yazılmıştır:
+
+.. code-block:: rust
+
+   pub fn parse<F: FromStr>(&self) -> Result<F, F::Err> {
+       FromStr::from_str(self)
+   }
+
+Yani aslında ``parse`` metodu generic bir metottur. Rust'ta generic parametrelerin hedefe dayalı olarak tespit
+edildiğini anımsayınız. ``parse`` metodunun parametresinin ``FromStr`` isimli bir trait'i destekleyen tür türünden
+olması gerekir. ``FromStr`` trait'i ise şöyle tanımlanmıştır:
+
+.. code-block:: rust
+
+   pub trait FromStr: Sized {
+       type Err;
+
+       // Required method
+       fn from_str(s: &str) -> Result<Self, Self::Err>;
+   }
+
+İşte ``i32``, ``i64``, ``f32``, ``f64`` gibi temel sayısal türlerin hepsi ``FromStr`` trait'ini desteklemektedir.
+Dolayısıyla bu türlerin içerisinde ``from_str`` isimli bir ilişkili fonksiyon bulunmaktadır. Bu ``from_str``
+bir string dilimini parametre olarak alıp generic parametreyi içeren ``Result`` türüyle geri döndüğüne dikkat
+ediniz. Asıl dönüştürme ``i32``, ``i64``, ``f32``, ``f64`` gibi türlerin ``from_str`` ilişkili
+fonksiyonlarıyla yapılmaktadır. Örneğin:
+
+.. code-block:: rust
+
+   let s = "123";
+   let result: Result<i32, _>;
+
+   result = s.parse();
+   if let Ok(val) = result {
+       println!("{}", val);
+   }
+   else {
+       println!("invalid number");
+   }
+
+Burada ``parse`` metodunun generic parametresinin ``i32`` olduğu atanan ``result`` değişkeninden
+anlaşılmaktadır. Tabii biz bunu açıkça da belirtebilirdik:
+
+.. code-block:: rust
+
+   result = s.parse::<i32>();
+
+İşte aslında ``parse`` metodu bu generic parametreye ilişkin türün ``from_str`` metodunu çağırmaktadır. Yani bu
+çağrının eşdeğeri şöyledir:
+
+.. code-block:: rust
+
+   result = std::str::FromStr::from_str(s);
+
+Örneğin:
+
+.. code-block:: rust
+
+   fn main() {
+       let s = "123";
+       let result: i32;
+
+       result = std::str::FromStr::from_str(s).unwrap();
+       println!("{}", result);
+   }
+
+İşte aynı işlem ``i32``, ``i64``, ``f32``, ``f64`` gibi temel türlerin ``from_str`` ilişkili fonksiyonu ile
+yapılabilir. Ancak burada dikkat edilmesi gereken bir nokta vardır. Bu ilişkili fonksiyonun çalışabilmesi için
+``std::str::FromStr`` trait'inin faaliyet alanı içerisinde olması gerekir. Örneğin:
+
+.. code-block:: rust
+
+   fn main() {
+       let s = "123";
+       let a: i32;
+
+       a = i32::from_str(s).unwrap();
+       println!("{}", a);
+   }
+
+========================================================
+Sayısal Türler ile Yazılar Arasında Dönüşüm Uygulamaları
+========================================================
+
+Sayısal Değerlerin Yazıya Dönüştürülmesi: to_string
+===================================================
+
+Biz yukarıda bir yazının sayıya dönüştürülmesini gördük. Bu işlem string diliminin ``parse`` metodu ile ya da
+doğrudan ilgili nümerik türün ``from_str`` ilişkili fonksiyonu ile yapılabiliyordu. Şimdi bu işlemin tersinin
+nasıl yapıldığını görelim. Örneğin elimizde ``i32`` türünden bir değer olsun. Biz de bunu ``String`` türüne
+dönüştürmek isteyelim. (Tabii ``i32`` gibi bir değer ``&str`` türüne dönüştürülemez.) İşte bu işlemler nümerik
+türlerin ``to_string`` metotlarıyla yapılmaktadır. Örneğin:
+
+.. code-block:: rust
+
+   let a = 123;
+   let s: String;
+
+   s = a.to_string();
+   println!("{}", s);
+
+``to_string`` metodu aslında ``ToString`` trait'inden gelmektedir. Bu trait şöyle tanımlanmıştır:
+
+.. code-block:: rust
+
+   pub trait ToString {
+       // Required method
+       fn to_string(&self) -> String;
+   }
+
+Görüldüğü gibi metot ``String`` türünden değere geri dönmektedir. ``Display`` trait'ini destekleyen türler
+kaplayıcı desteklemeyle ``ToString`` trait'ini de desteklemektedir. ``i32``, ``i64``, ``f32``, ``f64`` gibi
+nümerik türler ``Display`` trait'ini desteklediği için ``FromStr`` trait'ini de destekliyor olmaktadır. (``i32``
+gibi bir türün standart kütüphane dokümantasyonunda bu durum *Blanket Implementation* kısmında ele alınmaktadır.)
+
+Aşağıda bu işlemleri kullanan basit bir örnek verilmiştir. Burada biz bir döngü içerisinde klavyeden (yani stdin
+dosyasından) bir yazı okuyup onu önce ``i32`` türüne dönüştürdük. Sonra onu yeniden ``String`` türüne dönüştürüp
+başka bir ``String``'in sonuna ekledik. Klavyeden girilen değer 0 ise döngüyü sonlandırdık.
+
+.. code-block:: rust
+
+   use std::io::{stdin, stdout, Write};
+
+   fn main() {
+       let mut s = String::new();
+       let mut val: i32;
+       let mut result_str: String = String::new();
+
+       loop {
+           print!("Bir değer giriniz:");
+           stdout().flush();
+           stdin().read_line(&mut s).unwrap();
+           val = s.trim().parse().unwrap();
+           if val == 0 {
+               break;
+           }
+           if !result_str.is_empty() {
+               result_str.push_str(", ");
+           }
+           result_str.push_str(&val.to_string());
+           s.clear();
+       }
+       println!("{}", result_str);
+   }
+
+Boşluklarla Ayrılmış Sayıların Toplanması
+=========================================
+
+Örneğin klavyeden (stdin dosyasından) boşluklarla ayrılmış sayılardan oluşan bir yazı giriliyor olsun:
+
+.. code-block:: text
+
+   10 20 30 40 50
+
+Amacımız bu sayıları toplamak olsun. Bunu nasıl yapabiliriz? Önce string diliminin ``split_whitespace`` metodu ile
+yazıları ayrıştırırız. Sonra döngü içerisinde bu yazıları ``parse`` metodu ile ``i32`` türüne dönüştürüp
+toplarız. Örneğin:
+
+.. code-block:: rust
+
+   fn main() {
+       let text = getstr("Bir yazı giriniz:");
+       let result: i32;
+
+       let mut total: i32 = 0;
+       for number_str in text.split_whitespace() {
+           total += number_str.parse::<i32>().unwrap();
+       }
+       println!("{}", total);
+   }
+
+İzleyen paragraflarda dolaşılabilir türler üzerinde yoğunlaşıp zincirleme çağrılar uygulayacağız. Aslında
+yukarıdaki işlem tek satırla da aşağıdaki gibi yapılabilmektedir:
+
+.. code-block:: rust
+
+   result = text.split_whitespace().filter_map(|s| s.parse::<i32>().ok()).sum();
+
+Dört İşlem Yapan Basit Bir Program
+==================================
+
+Aşağıdaki örnekte bir prompt eşliğinde kullanıcının aralarına boşluk karakteri bırakarak dört işlem girmesi
+istenmektedir. Örneğin:
+
+.. code-block:: text
+
+   CSD> 1 + 3
+
+Program bir döngü içerisinde bu işlemin sonucunu ekrana yazdırmaktadır. *quit* yazılınca döngüden çıkılmaktadır.
+
+.. code-block:: rust
+
+   use std::io::{stdin, stdout, Write};
+
+   fn main() {
+       let mut v: Vec<&str>;
+       let mut text: String;
+       let mut result: f64;
+       let mut op1: f64;
+       let mut op2: f64;
+
+       loop {
+           text = getstr("CSD>");
+           if text == "quit" {
+               break;
+           }
+           v = text.split_whitespace().collect();
+           if v.len() != 3 {
+               println!("invalid operand!");
+               continue;
+           }
+           op1 = match v[0].parse() {
+               Ok(val) => val,
+               Err(_) => {
+                   println!("invalid operand!");
+                   continue;
+               }
+           };
+
+           op2 = match v[2].parse() {
+               Ok(val) => val,
+               Err(_) => {
+                   println!("invalid operand!");
+                   continue
+               }
+           };
+
+           result = match v[1] {
+               "+" => op1 + op2,
+               "-" => op1 - op2,
+               "*" => op1 * op2,
+               "/" => op1 / op2,
+               _ => {
+                   println!("invalid operand!");
+                   continue
+               }
+           };
+           println!("{}", result);
+       }
+   }
+
+   fn getstr(msg: &str) -> String {
+       let mut s = String::new();
+
+       print!("{}", msg);
+       stdout().flush().unwrap();
+       stdin().read_line(&mut s).expect("cannot read line!..");
+       s.trim().to_string()
+   }
+
+======================
+HashMap Yapısına Giriş
+======================
+
+Hash Tabloları ve Doğrusal Yoklama
+==================================
+
+Biz Rust'ın standart kütüphanesindeki ``Vec`` ve ``String`` yapılarını ele aldık. Şimdi de ``HashMap`` yapısı
+üzerinde duracağız. Bilindiği gibi anahtar-değer çiftlerini tutan ve bir anahtar verildiğinde değerin hızlı bir
+biçimde bulunmasını sağlayan veri yapılarına *sözlük (dictionary) tarzı veri yapıları* denilmektedir. Pek çok
+programlama dilinin temel kütüphanelerinde bu işlemi gerçekleştiren bir ya da birden fazla veri yapısı hazır bir
+biçimde bulundurulmaktadır.
+
+Rust'taki ``HashMap`` yapısı *hash tablosu (hash table)* denilen veri yapısını gerçekleştirmektedir. C++'a hash
+tabloları ``unordered_map`` ve ``unordered_set`` ismi altında C++11 ile eklenmiştir. Rust'ın ``HashMap`` yapısı
+hash tabloları yönteminin *açık adresleme (open addressing)* denilen varyasyonunu kullanmaktadır. Açık
+adreslemede *doğrusal yoklama (linear probing)* yöntemi kullanılmaktadır. Hash tablosu yönteminde tabloya eleman
+ekleme, tablodan eleman silme ve anahtar verildiğinde değeri elde etme işlemlerinin ortalama algoritmik
+karmaşıklığı O(1)'dir. Ancak yük faktörü arttıkça karmaşıklık O(N)'e ıraksamaktadır.
+
+.. image:: _static/hashmap-karmasiklik-tablosu.png
+   :align: center
+   :alt: Hash tablosunda ekleme, silme ve arama işlemlerinin ortalama ve en kötü durum karmaşıklıkları
+
+Hash tablolarındaki *doğrusal yoklama (linear probing)* yönteminde hash tablosu belli bir uzunlukta açılır.
+Tablonun her elemanı anahtar-değer çiftlerini tutmaktadır. Tabloyu daha az yer kaplayacak biçimde iki boyutlu
+olarak aşağıdaki gibi temsil edebiliriz:
+
+.. image:: _static/hashmap-kova-tablosu.png
+   :align: center
+   :alt: Her biri bir kovayı (bucket) temsil eden B harfli hücrelerden oluşan hash tablosu
+
+Hash tablosundaki her bir elemana geleneksel olarak *kova (bucket)* denilmektedir. Eleman eklenirken anahtar bir
+hash fonksiyonuna sokulur. Buradan bir 0 ile N - 1 arasında bir indeks değeri elde edilir. Sonra eleman tablonun
+o indeksindeki kovaya yerleştirilir. Arama sırasında yine anahtar aynı hash fonksiyonuna sokulur. Yine tablonun o
+indeksine başvurulur. Örneğin kalabalık bir okuldaki öğrencilerin numaraları anahtar, onların isimleri de değer
+belirtiyor olsun. Amacımız da anahtarı verdiğimizde değeri hızlı bir biçimde elde etmek olsun. Hash tablomuzun da
+100 kova içerdiğini düşünelim. Burada hash fonksiyonunun işlevi 3645 gibi bir öğrenci numarasını dizi indeksine
+dönüştürmektir. Biz hash fonksiyonunun 100'e bölümünden elde edilen kalanı verdiğini düşünelim. Bu durumda 3645
+numaralı öğrenci tablonun 45'inci indeksteki kovasına yerleşecektir. Ancak farklı anahtarlar aynı hash değerini de
+verebilmektedir. Örneğimizde 2865 numaralı öğrenci için de aynı hash değeri dolayısıyla da aynı indeks elde
+edilecektir. İşte hash tablosu yönteminde bu duruma *çakışma (collision)* denilmektedir. İşte hash tablosu
+yöntemi çakışma durumundaki çakışmayı ele alma biçimlerine göre çeşitli alt yöntemlere ayrılmaktadır. *Ayrı
+zincir oluşturma (separate chaining)* yönteminde hash tablosunun bucket'leri aslında bağlı listelerin head
+göstericilerini tutmaktadır. Yani bu yöntemde hash tablosu aslında bir bağlı liste dizisi gibidir. Örneğin Linux
+çekirdeğindeki hash tabloları hep bu yöntemi kullanmaktadır. Ancak programlama dillerinin çoğunda bu yöntem
+yerine *açık adresleme-doğrusal yoklama (open addressing-linear probing)* yöntemi tercih edilmektedir.
+
+Doğrusal yoklama yönteminde tabloya eleman eklenmek istendiğinde anahtardan yine hash değeri elde edilir. Eleman
+doğrudan o hash değerine ilişkin kovanın içerisine yerleştirilir. Çakışma durumunda elde edilen indeksten itibaren
+ilk boş kova bulunana kadar ilerlenir. Eleman ilk boş kovaya yerleştirilir. Tabii bu durumda aslında bu eleman
+başkasına ait bir kovaya yerleştirilmiş olacaktır. Ancak o hash değerini elde eden anahtar da o kovanın dolu
+olduğunu gördüğünde ilk boş kovaya yerleşecektir. Burada performansın düşük olacağını ve doğrusal yoklamanın
+uzayacağını düşünebilirsiniz. Ancak uygulamada tablo büyük sisteme girmesi öngörülen eleman sayısından çok daha
+büyük açılmaktadır. Dolayısıyla doğrusal yoklama büyük tablolarda önemli bir zaman kaybına yol açmamaktadır. Bu
+durum algoritma karmaşıklığını O(1)'de tutabilmektedir.
+
+Hash tablolarında tabloya eklenmiş olan eleman sayısının tablonun uzunluğuna oranına *yükleme faktörü (load
+factor)* denilmektedir. Hash tablosu gerçekleştirimlerinde yükleme faktörü belli bir orana geldiğinde tablo
+büyütülmektedir. Rust'ın ``HashMap`` yapısında her ne kadar standart biçimde dokümantasyonda belirtilmemiş olsa da
+yükleme faktörü 7/8 (%87.8) değerine geldiğinde tablo eskisinin iki katı olacak biçimde büyütülmektedir. Ancak bu
+iki kat büyütme de dokümanlarda standart bir biçimde belirtilmemiştir.
+
+HashMap Yapısının Tanımı
+========================
+
+Rust'taki ``HashMap`` yapısı ``std::collections`` modülünde şöyle tanımlanmıştır:
+
+.. code-block:: rust
+
+   pub struct HashMap<K, V, S = RandomState, A: Allocator = Global> {
+       /* private fields */
+   }
+
+Görüldüğü gibi ``HashMap`` yapısının dört generic parametresi vardır. Bunların yalnızca anahtar (``K``) ve değerin
+(``V``) türlerini belirten ilk ikisinin belirtilmiş olması gerekir. ``S`` generic parametresi hash fonksiyonunu
+belirtmektedir. Default durumda bu generic parametrenin ``RandomState`` isimli yapı türünden olduğuna dikkat
+ediniz. ``A`` generic parametresi ise tıpkı ``Vec`` yapısında olduğu gibi tahsisatın yapılacağı yapıyı
+belirtmektedir. Uygulamacılar genellikle yalnızca ilk iki generic parametreyi belirtirler. Örneğin:
+
+.. code-block:: rust
+
+   use std::collections::HashMap;
+   //...
+
+   let mut hm: HashMap<i32, String>;
+
+Buradaki ``HashMap`` nesnesinde anahtarlar ``i32`` türünden değerler de ``String`` türündendir.
+
+new, capacity ve len
+====================
+
+``HashMap`` yapısının ``new`` ilişkili fonksiyonu boş bir hash tablosu oluşturmakta kullanılır. Örneğin:
+
+.. code-block:: rust
+
+   let mut hm: HashMap<i32, String> = HashMap::new();
+
+Hash tablosu için ayrılan kova (bucket) sayısı yapının ``capacity`` metoduyla elde edilebilmektedir:
+
+.. code-block:: rust
+
+   pub fn capacity(&self) -> usize
+
+``new`` ilişkili fonksiyonuyla ``HashMap`` nesnesi yaratıldığında ``capacity`` değeri başlangıçta 0'dır. Eleman
+eklendikçe kapasite 7/8 yükleme faktörüne geldiğinde iki kat (tam iki kat da olmayabilir) artırılmaktadır. Yapının
+``len`` metodu ise tablodaki dolu eleman sayısını vermektedir:
+
+.. code-block:: rust
+
+   pub fn len(&self) -> usize
+
+Örneğin:
+
+.. code-block:: rust
+
+   let mut hm: HashMap<i32, String> = HashMap::new();
+
+   println!("len: {}, capacity: {}", hm.len(), hm.capacity());     // len: 0, capacity: 0
+
+with_capacity İlişkili Fonksiyonu
+=================================
+
+``HashMap`` yapısının ``with_capacity`` ilişkili fonksiyonu hash tablosunu programcının belirlediği kapasite
+değeri ile (yani bucket sayısı ile) oluşturmaktadır:
+
+.. code-block:: rust
+
+   pub fn with_capacity(capacity: usize) -> HashMap<K, V, RandomState>
+
+Standart kütüphane dokümanlarında bu ilişkili fonksiyonun parametresiyle belirtilen ``capacity`` değerinden daha
+yüksek bir kapasite tahsis edebileceği belirtilmektedir. Örneğin:
+
+.. code-block:: rust
+
+   let mut hm: HashMap<i32, String> = HashMap::with_capacity(100);
+
+   println!("len: {}, capacity: {}", hm.len(), hm.capacity());     // len: 0, capacity: 112
+
+Görüldüğü gibi ``capacity`` parametresi için 100 değeri geçildiği halde fonksiyon ``capacity`` değerini 112
+almıştır.
+
+collect ve from_iter ile HashMap Oluşturma
+==========================================
+
+Eğer elimizde anahtar ve değerin türlerine ilişkin iki elemanlı demetlerden oluşan dolaşılabilir bir nesne varsa
+bu durumda biz daha önce görmüş olduğumuz ``Iterator`` yapısının ``collect`` isimli metoduyla ``HashMap``
+oluşturabiliriz. Örneğin:
+
+.. code-block:: rust
+
+   let v: Vec<(i32, String)> = vec![
+       (10, String::from("Ali Serçe")),
+       (20, String::from("Kaan Aslan")),
+       (30, String::from("Necati Ergin")),
+       (40, String::from("Fehmi Uzun")),
+       (50, String::from("Sibel Ünlü"))];
+
+   let mut hm: HashMap<i32, String> = v.into_iter().collect();
+   println!("{:?}", hm);
+
+Burada ``(i32, String)`` demetlerinden oluşan bir vektör vardır. İşte bu vektörden ``into_iter`` metodu ile
+iteratör elde edilip bu iteratörle ``collect`` metodu çağrılarak bir ``HashMap`` oluşturulabilmektedir. Buradaki
+``Vec`` içerisinde bulunan demetlerin birinci elemanları anahtarı, ikinci elemanları ise değeri belirtmektedir.
+
+Aslında aynı işlem ``HashMap`` yapısının ``FromIterator`` trait'inden gelen ``from_iter`` ilişkili
+fonksiyonuyla da yapılabilmektedir. Biz ``FromIterator`` arayüzünü dolaşılabilir türleri anlattığımız bölümde ele
+alacağız. Örneğin:
+
+.. code-block:: rust
+
+   let v: Vec<(i32, String)> = vec![
+       (10, String::from("Ali Serçe")),
+       (20, String::from("Kaan Aslan")),
+       (30, String::from("Necati Ergin")),
+       (40, String::from("Fehmi Uzun")),
+       (50, String::from("Sibel Ünlü"))];
+
+   let mut hm: HashMap<i32, String> = HashMap::from_iter(v);
+   println!("{:?}", hm);
+
+hash_map Makrosu
+================
+
+İçerisinde anahtar ve değer olacak biçimde ``HashMap`` nesnesi yaratabilmek için ``hash_map`` isimli bir makro da
+bulundurulmuştur. Nasıl ``vec`` makrosuyla içi dolu bir vektör oluşturabiliyorsak ``hash_map`` makrosuyla da içi
+dolu bir ``HashMap`` oluşturabiliriz. Ancak ``hash_map`` makrosu henüz deneysel (experimental) aşamasındadır ve
+derleyicilerin *nightly* versiyonlarında bulunmaktadır. Biz burada bir örnekle yetineceğiz:
+
+.. code-block:: rust
+
+   #![feature(hash_map_macro)]
+   use std::hash_map;
+
+   fn main() {
+       let mut hm  = hash_map! {
+           "ali" => 10,
+           "veli" => 20,
+           "selami" => 30,
+       };
+
+       println!("{:?}", hm);
+   }
+
+Görüldüğü gibi makro kullanılırken anahtarla değer arasına ``=>`` atomu getirilmektedir.
+
+insert ve extend Metotları
+==========================
+
+``HashMap`` içerisine anahtar-değer çifti eklemek için ``insert`` metodu kullanılmaktadır:
+
+.. code-block:: rust
+
+   pub fn insert(&mut self, k: K, v: V) -> Option<V>
+
+Eğer anahtar zaten varsa metot o anahtara ilişkin değeri günceller ve eski değerle geri döner: Eğer anahtar yoksa
+anahtar-değer çifti tabloya yazılır ve metot ``None`` varyantıyla geri döner. Örneğin:
+
+.. code-block:: rust
+
+   let mut hm: HashMap<i32, String> = HashMap::new();
+
+   hm.insert(10, String::from("Ali Serçe"));
+   hm.insert(20, String::from("Necati Ergin"));
+   hm.insert(30, String::from("Gürbüz Aslan"));
+   hm.insert(40, String::from("Oğuz Karan"));
+   hm.insert(50, String::from("Güray Sönmez"));
+
+   println!("{:?}", hm);
+
+Birden fazla anahtar-değer çiftinin tek hamlede tabloya eklenmesi için ``extend`` metodu kullanılmaktadır.
+``extend`` metodu aslında ``Extend`` trait'inden gelmektedir. ``extend`` metoduna biz iki elemanlı demetlerden
+oluşan bir dolaşılabilir nesnesi vermeliyiz. Örneğin biz iki elemanlı demetlerden oluşan bir diziyi ``extend``
+metoduna parametre olarak verebiliriz:
+
+.. code-block:: rust
+
+   let mut hm: HashMap<i32, String> = HashMap::new();
+
+   hm.insert(10, String::from("Ali Serçe"));
+   hm.insert(20, String::from("Necati Ergin"));
+   hm.insert(30, String::from("Gürbüz Aslan"));
+   hm.insert(40, String::from("Oğuz Karan"));
+   hm.insert(50, String::from("Güray Sönmez"));
+
+   hm.extend([(38, String::from("Cavit Uzun")),
+       (59, String::from("Sibel Ünlü")),
+       (87, String::from("Ayşe Er"))]);
+
+   println!("{:?}", hm);
+
+Tür Tespitinin Ertelenmesi
+==========================
+
+Anımsayacağınız gibi Rust'ta tür tespiti değişkenin ilk kez kullanıldığı noktaya ertelenebiliyordu. Biz de
+``HashMap`` türünden bir değişken oluştururken türü bildirim sırasında değil ona ilk kez değer yerleştirirken
+örtük biçimde belirtebiliriz. Örneğin:
+
+.. code-block:: rust
+
+   let mut hm = HashMap::new();
+
+Buradaki bildirimde ``HashMap`` için anahtar ve değer türleri belirtilmemiştir. Kodu bu haliyle bırakırsak error
+oluşacaktır. Ancak bildirimden sonra ``insert`` kullanıldığında derleyici anahtar ve değer türlerini ``insert``
+metodunun argümanlarından anlayabilecektir:
+
+.. code-block:: rust
+
+   hm.insert(10, String::from("Ali"));
+
+Burada ``hm`` değişkeninin anahtarı ``i32`` türünden değeri de ``String`` türündendir. Tabii sonraki işlemlerin
+bu belirlenen türle çatışmaması gerekir. Örneğin:
+
+.. code-block:: rust
+
+   hm.insert(10, 20.2);        // error!
+
+get, get_mut Metotları ve [] Operatörü
+======================================
+
+Belli bir anahtara karşı gelen değeri elde etmek için ``get`` metodu kullanılmaktadır:
+
+.. code-block:: rust
+
+   pub fn get<Q>(&self, k: &Q) -> Option<&V>
+   where
+       K: Borrow<Q>,
+       Q: Hash + Eq + ?Sized,
+
+``get`` metodunun generic olduğuna dikkat ediniz. ``get`` metodunun generic parametresi aranacak anahtarın türünü
+belirtmektedir. Tabii biz bu generic parametreyi açıkça belirtmek zorunda değiliz. Metodun ``Option<&V>`` türü
+ile geri döndüğüne dikkat ediniz. Metot başarı durumunda değerin kova içerisindeki referansına başarısızlık
+durumunda ``None`` varyantına geri dönmektedir. Buradan elde ettiğimiz referansın ``mut`` olmadığına dikkat
+ediniz. Eğer ``mut`` referans elde etmek istiyorsanız aynı metodun ``get_mut`` ismindeki benzerini
+kullanmalısınız:
+
+.. code-block:: rust
+
+   pub fn get_mut<Q>(&mut self, k: &Q) -> Option<&mut V>
+   where
+       K: Borrow<Q>,
+       Q: Hash + Eq + ?Sized,
+
+Örneğin:
+
+.. code-block:: rust
+
+   let mut hm: HashMap<i32, String> = HashMap::new();
+
+   hm.insert(10, String::from("Ali Serçe"));
+   hm.insert(20, String::from("Necati Ergin"));
+   hm.insert(30, String::from("Gürbüz Aslan"));
+   hm.insert(40, String::from("Oğuz Karan"));
+   hm.insert(50, String::from("Güray Sönmez"));
+
+   hm.extend([(38, String::from("Cavit Uzun")),
+       (59, String::from("Sibel Ünlü")),
+       (87, String::from("Ayşe Er"))]);
+
+   if let Some(rvalue) = hm.get(&30) {
+       println!("Found, value is {}", *rvalue);
+   }
+   else {
+       println!("cannot find key!...\n");
+   }
+
+Şimdi de anahtarı bulup değer değiştirelim:
+
+.. code-block:: rust
+
+   if let Some(rvalue) = hm.get_mut(&30) {
+       *rvalue = String::from("Hüseyin Büte");
+   }
+   else {
+       println!("cannot find key!...\n");
+   }
+
+Pek çok dildeki sözlük tarzı nesnelerde olduğu gibi Rust'ın ``HashMap`` yapısında da ``[]`` operatörü anahtar
+verildiğinde değerin elde edilmesi için kullanılmaktadır. Örneğin:
+
+.. code-block:: rust
+
+   let name: &String = &hm[&10];
+
+Burada köşeli parantezin içerisindeki ifadenin anahtarın referansı olması gerekmektedir.
+
+=========================================
+HashMap Yapısında Arama, Silme ve Dolaşım
+=========================================
+
+contains_key Metodu
+===================
+
+Belli bir anahtarın ``HashMap`` içerisinde olup olmadığını belirlemek için ``contains_key`` isimli metot
+kullanılmaktadır. Metodun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn contains_key<Q>(&self, k: &Q) -> bool
+   where
+       K: Borrow<Q>,
+       Q: Hash + Eq + ?Sized,
+
+Metot anahtar varsa ``true`` değerine yoksa ``false`` değerine geri dönmektedir. Aşağıdaki örnekte anahtar
+klavyeden (stdin dosyasından) okunup ``HashMap`` içerisinde olup olmadığına bakılmıştır.
+
+.. code-block:: rust
+
+   use std::io::{stdin, stdout, Write};
+   use std::collections::HashMap;
+
+   fn main() {
+       let mut hm: HashMap<i32, String> = HashMap::new();
+
+       hm.insert(10, String::from("Ali Serçe"));
+       hm.insert(20, String::from("Necati Ergin"));
+       hm.insert(30, String::from("Gürbüz Aslan"));
+       hm.insert(40, String::from("Oğuz Karan"));
+       hm.insert(50, String::from("Güray Sönmez"));
+
+       let mut val: i32;
+       let mut s: String = String::new();
+
+       loop {
+           print!("Anahtarı giriniz:");
+           std::io::stdout().flush().unwrap();
+
+           std::io::stdin().read_line(&mut s).unwrap();
+           val = s.trim().parse().unwrap();
+           s.clear();
+           if val == 0 {
+               break;
+           }
+
+           if hm.contains_key(&val) {
+               println!("Key found!..")
+           }
+           else {
+               println!("Key not found!..")
+           }
+       }
+   }
+
+remove, remove_entry, retain ve clear Metotları
+===============================================
+
+Belli bir anahtar-değer çiftini ``HashMap``'ten silmek için ``remove`` metodu kullanılmaktadır. Metodun
+parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn remove<Q>(&mut self, k: &Q) -> Option<V>
+   where
+       K: Borrow<Q>,
+       Q: Hash + Eq + ?Sized,
+
+Gördüğünüz gibi metot silinecek anahtar değerin referansını almaktadır. Metot eğer anahtar varsa onu silmekle
+birlikte onun değerini de geri döndürmektedir. Anahtar yoksa metot ``None`` varyantına geri dönmektedir.
+Örneğin:
+
+.. code-block:: rust
+
+   use std::collections::HashMap;
+
+   fn main() {
+       let mut hm: HashMap<i32, String> = HashMap::new();
+
+       hm.insert(10, String::from("Ali Serçe"));
+       hm.insert(20, String::from("Necati Ergin"));
+       hm.insert(30, String::from("Gürbüz Aslan"));
+       hm.insert(40, String::from("Oğuz Karan"));
+       hm.insert(50, String::from("Güray Sönmez"));
+
+       println!("{:?}", hm);
+
+       if let Some(val) = hm.remove(&30) {
+           println!("Key 30 removed, its value: {}", val);
+       }
+       else {
+           println!("key not found!..");
+       }
+   }
+
+``remove_entry`` metodu da benzerdir. Ancak bu metot silinen anahtarın yalnızca değerini değil anahtar ve
+değerini ikili bir demet biçiminde vermektedir. Metodun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn remove_entry<Q>(&mut self, k: &Q) -> Option<(K, V)>
+   where
+       K: Borrow<Q>,
+       Q: Hash + Eq + ?Sized,
+
+Anahtar yoksa yine metot ``None`` varyantına geri dönmektedir. Örneğin:
+
+.. code-block:: rust
+
+   use std::collections::HashMap;
+
+   fn main() {
+       let mut hm: HashMap<i32, String> = HashMap::new();
+
+       hm.insert(10, String::from("Ali Serçe"));
+       hm.insert(20, String::from("Necati Ergin"));
+       hm.insert(30, String::from("Gürbüz Aslan"));
+       hm.insert(40, String::from("Oğuz Karan"));
+       hm.insert(50, String::from("Güray Sönmez"));
+
+       println!("{:?}", hm);
+
+       if let Some((key, val)) = hm.remove_entry(&30) {
+           println!("Key {} removed, its value: {}", key, val);
+       }
+       else {
+           println!("key not found!..");
+       }
+   }
+
+``retain`` metodu bir callback fonksiyonu parametre olarak almaktadır. ``HashMap`` içerisindeki tüm anahtar-değer
+çiftlerinin referanslarını bu fonksiyona argüman yaparak bu fonksiyonu çağırmaktadır. Fonksiyonun geri dönüş
+değeri ``bool`` türden olmalıdır. ``retain`` koşulu sağlamayan anahtar-değer çiftlerini ``HashMap``'ten
+silmektedir. Callback fonksiyonun birinci parametresi ``&K``, ikinci parametresi ise ``&mut V`` türünden
+olmalıdır. (Yani fonksiyon anahtarın ``mut`` olmayan referansını ancak değerin ``mut`` referansını almaktadır.)
+Metodun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn retain<F>(&mut self, f: F)
+   where
+       F: FnMut(&K, &mut V) -> bool,
+
+Aşağıdaki örnekte anahtar değeri 35'ten büyük olanlar ``HashMap``'te bırakılmış diğerleri ise ``HashMap``'ten
+silinmiştir:
+
+.. code-block:: rust
+
+   use std::collections::HashMap;
+
+   fn main() {
+       let mut hm: HashMap<i32, String> = HashMap::new();
+
+       hm.insert(10, String::from("Ali Serçe"));
+       hm.insert(20, String::from("Necati Ergin"));
+       hm.insert(30, String::from("Gürbüz Aslan"));
+       hm.insert(40, String::from("Oğuz Karan"));
+       hm.insert(50, String::from("Güray Sönmez"));
+
+       fn myfilter(key: &i32, val: &mut String) -> bool {
+           *key > 35
+       }
+
+       hm.retain(myfilter);
+       println!("{:?}", hm);
+   }
+
+``HashMap`` yapısının ``clear`` metodu veri yapısının içerisindeki tüm anahtar-değer çiftlerini silmektedir.
+Ancak bu işlemden kapasite etkilenmemektedir. Metodun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn clear(&mut self)
+
+Örneğin:
+
+.. code-block:: rust
+
+   use std::collections::HashMap;
+
+   fn main() {
+       let mut hm: HashMap<i32, String> = HashMap::new();
+
+       hm.insert(10, String::from("Ali Serçe"));
+       hm.insert(20, String::from("Necati Ergin"));
+       hm.insert(30, String::from("Gürbüz Aslan"));
+       hm.insert(40, String::from("Oğuz Karan"));
+       hm.insert(50, String::from("Güray Sönmez"));
+
+       println!("{:?}", hm);
+       hm.clear();
+       println!("{:?}", hm);
+   }
+
+HashMap Üzerinde for Döngüsüyle Dolaşım
+=======================================
+
+``HashMap`` üzerinde ``for`` döngüsüyle gezinmenin tıpkı dizilerde olduğu gibi üç yolu vardır. ``HashMap`` için,
+``&HashMap`` için ve ``&mut HashMap`` için ``IntoIterator`` trait'i desteklenmiştir. Dolayısıyla bir ``HashMap``
+türünden bir değeri, referansı ve ``mut`` bir referansı ``for`` döngüsüyle kullanabiliriz. Eğer ``for``
+döngüsüne ``HashMap`` verirsek dolaşım sırasında ``(K, V)`` demetleri elde edilir. Eğer ``for`` döngüsüne
+``&HashMap`` verirsek dolaşım sırasında ``(&K, &V)`` demetleri elde edilir. Eğer ``for`` döngüsüne
+``&mut HashMap`` verirsek dolaşım sırasında ``(&K, &mut V)`` demetleri elde edilir. Birinci durumda referans söz
+konusu olmadığı için ``HashMap`` de tüketilmektedir. Yani dolaşım sonrasında artık biz asıl ``HashMap``
+değişkenini kullanamayız. Örneğin:
+
+.. code-block:: rust
+
+   use std::collections::HashMap;
+
+   fn main() {
+       let mut hm: HashMap<i32, String> = HashMap::new();
+
+       hm.insert(10, String::from("Ali Serçe"));
+       hm.insert(20, String::from("Necati Ergin"));
+       hm.insert(30, String::from("Gürbüz Aslan"));
+       hm.insert(40, String::from("Oğuz Karan"));
+       hm.insert(50, String::from("Güray Sönmez"));
+
+       for (key, val) in hm {
+           println!("{}, {}", key, val);
+       }
+   }
+
+Burada ``for`` döngüsünde ``HashMap`` değişkeninin kendisi kullanılmıştır. Dolayısıyla döngünün her
+yinelenmesinde ``(i32, String)`` biçiminde demetler elde edilmektedir. ``for`` döngüsünde demet açımı
+yapılabildiğini anımsayınız. Biz yukarıdaki dolaşımdan sonra artık ``hm`` değişkenini kullanamayız. Çünkü ``hm``
+içerisindeki değerler ``String`` türündendir ve ``String`` türü de ``Copy`` türünden değildir. Örneğin:
+
+.. code-block:: rust
+
+   for (key, val) in &hm {
+       println!("{}, {}", *key, *val);
+   }
+
+Burada ``for`` döngüsüne ``&HashMap`` verilmiştir. Döngünün her yinelenmesinde ``(&i32, &String)`` biçiminde
+demetler elde edilecektir. Tabii burada bir ödünç alma söz konusu olduğu için orijinal ``hm`` değişkenini biz
+döngüden sonra kullanabiliriz. Örneğin:
+
+.. code-block:: rust
+
+   use std::collections::HashMap;
+
+   fn main() {
+       let mut hm: HashMap<i32, String> = HashMap::new();
+
+       hm.insert(10, String::from("Ali Serçe"));
+       hm.insert(20, String::from("Necati Ergin"));
+       hm.insert(30, String::from("Gürbüz Aslan"));
+       hm.insert(40, String::from("Oğuz Karan"));
+       hm.insert(50, String::from("Güray Sönmez"));
+
+       for (key, val) in &hm {
+           println!("{}, {}", *key, *val);
+       }
+
+       println!("-----------------------");
+
+       for (key, val) in &hm {
+           println!("{}, {}", *key, *val);
+       }
+   }
+
+Eğer biz ``for`` döngüsüne ``&mut HashMap`` verirsek bu durumda döngünün her yinelenmesinde ``(&i32, &mut String)``
+elde ederiz. (Anahtarın ``mut`` referans olmadığına dikkat ediniz.) Örneğin:
+
+.. code-block:: rust
+
+   for (key, val) in &mut hm {
+       println!("{}, {}", *key, *val);
+   }
+
+Burada ``key`` değişkeni ``&i32`` türünden, ``val`` değişkeni ise ``&mut String`` türündendir.
+
+.. code-block:: rust
+
+   use std::collections::HashMap;
+
+   fn main() {
+       let mut hm: HashMap<i32, String> = HashMap::new();
+
+       hm.insert(10, String::from("Ali Serçe"));
+       hm.insert(20, String::from("Necati Ergin"));
+       hm.insert(30, String::from("Gürbüz Aslan"));
+       hm.insert(40, String::from("Oğuz Karan"));
+       hm.insert(50, String::from("Güray Sönmez"));
+
+       for (key, val) in &mut hm {
+           val.push_str("-test");
+       }
+
+       println!("-----------------------");
+
+       for (key, val) in &hm {
+           println!("{}, {}", *key, *val);
+       }
+   }
+
+Burada birinci dolaşımda değer olan ``String`` nesnelerinin sonuna *-test* yazısı eklenmiştir.
+
+iter ve iter_mut Metotları
+==========================
+
+Tıpkı dizi dilimlerinde olduğu gibi ``HashMap`` yapısının da ``iter`` ve ``iter_mut`` isimli iki metodu vardır.
+``hm`` değişkeni ``HashMap`` türünden olmak üzere ``for`` döngüsüne ``&hm`` vermekle ``hm.iter()`` ifadesini
+vermekle arasında, ``&mut hm`` vermekle de ``hm.iter_mut()`` ifadesini vermek arasında işlevsel hiçbir fark
+yoktur. Tabii siz *madem* ``&hm`` *ile* ``hm.iter()``, ``&mut hm`` *ile* ``hm.iter_mut()`` *aynı işleve yol
+açıyor neden bunların ikisi de var?* diye sorabilirsiniz. Açıkça metot çağrısı metot çağrı zincirinin
+oluşturulmasını sağlayabilmektedir. Ayrıca ne yapılmak istendiği metot çağrısı ile daha iyi ifade
+edilebilmektedir. Örneğin:
+
+.. code-block:: rust
+
+   use std::collections::HashMap;
+
+   fn main() {
+       let mut hm: HashMap<i32, String> = HashMap::new();
+
+       hm.insert(10, String::from("Ali Serçe"));
+       hm.insert(20, String::from("Necati Ergin"));
+       hm.insert(30, String::from("Gürbüz Aslan"));
+       hm.insert(40, String::from("Oğuz Karan"));
+       hm.insert(50, String::from("Güray Sönmez"));
+
+       for (key, val) in hm.iter_mut() {
+           val.push_str("-test");
+       }
+
+       println!("-----------------------");
+
+       for (key, val) in hm.iter() {
+           println!("{}, {}", *key, *val);
+       }
+   }
+
+into_keys ve into_values Metotları
+==================================
+
+Programlama dillerindeki sözlük tarzı veri yapılarının hemen hepsinde *yalnızca anahtarları elde etmenin* ve
+*yalnızca değerleri elde etmenin* de yolları vardır. İşte Rust'ta da bu işlemler ``into_keys`` ve ``into_values``
+metotlarıyla yapılmaktadır. Bu metotlar sırasıyla bize anahtarları ve değerleri dolaşmakta kullanılan dolaşılabilir
+nesneler vermektedir. Bu dolaşımlarda anahtarlar ve değerlerin kendileri elde edilmektedir. Dolayısıyla bu
+dolaşımlar ``HashMap`` içerisindeki anahtar-değer çiftlerini tüketmektedir. Örneğin:
+
+.. code-block:: rust
+
+   let v: Vec<String> = hm.into_values().collect();
+   println!("{:?}", v);
+
+Burada ``HashMap`` içerisindeki ``String`` değerleri vektör haline getirilmiştir.
+
+.. code-block:: rust
+
+   use std::collections::HashMap;
+
+   fn main() {
+       let mut hm: HashMap<i32, String> = HashMap::new();
+
+       hm.insert(10, String::from("Ali Serçe"));
+       hm.insert(20, String::from("Necati Ergin"));
+       hm.insert(30, String::from("Gürbüz Aslan"));
+       hm.insert(40, String::from("Oğuz Karan"));
+       hm.insert(50, String::from("Güray Sönmez"));
+
+       let v: Vec<String> = hm.into_values().collect();
+       println!("{:?}", v);
+   }
+
+=================
+LinkedList Yapısı
+=================
+
+LinkedList<T> Yapısı ve Bağlı Listelerin Kullanım Alanları
+==========================================================
+
+Şimdi de Rust'ın standart kütüphanesindeki ``LinkedList<T>`` yapısını inceleyelim. ``LinkedList`` yapısı çift
+bağlı liste oluşturmaktadır. Bilindiği gibi önceki elemanın sonraki elemanı gösterdiği, sonraki elemanın da önceki
+elemanı gösterdiği liste tarzı veri yapılarına *çift bağlı liste (doubly linked list)* denilmektedir. Çift bağlı
+listelerde ilk ve son düğümler birer göstericiyle tutulmaktadır.
+
+``LinkedList<T>`` ``std::collections`` modülünde bulunmaktadır ve generic yapıdır. Generic parametre bağlı listenin
+düğümlerinde tutulacak elemanın türünü belirtmektedir. ``LinkedList`` türünden bir değişken 64 bit sistemlerde 24
+byte yer kaplamaktadır (``head`` göstericisi 8 byte + ``tail`` göstericisi 8 byte + listedeki eleman sayısını
+tutan ``len`` alanı 8 byte = 24 byte).
+
+Bağlı listeler eleman ardışıllığının zorunlu olmadığı diziler gibi düşünülebilir. Bağlı listeler şu durumlarda
+dizilere ya da vektörlere tercih edilmektedir:
+
+- Ardışıl alan sıkıntısının bulunduğu yerlerde. Başka bir deyişle fragmente olmuş bellek bölgelerinde
+- Birden fazla dinamik büyüyen listenin aynı bellek bölgesini kullandığı durumlarda
+- Araya eleman ekleme (insert) işleminin ve aradaki elemanı silme işleminin (remove) yoğun yapıldığı veri
+  yapılarında
+- Uzunluğu baştan bilinmeyen dinamik kuyruk sistemlerinin ve stack sistemlerinin gerçekleştiriminde
+
+Bağlı listelerde elemana erişim O(N) karmaşıklıkta (yani bir döngü ile) yapılabilmektedir. Farklı elemanlara
+erişimin yoğun yapıldığı durumlarda bağlı diziler ya da vektörler tercih edilmelidir. Aşağıdaki bağlı listelerle
+vektörleri karşılaştıran bir tablo veriyoruz:
+
+.. image:: _static/vec-linkedlist-karsilastirma.png
+   :align: center
+   :alt: Vec ve LinkedList yapılarının işlem karmaşıklıkları, bellek düzeni ve cache performansı karşılaştırması
+
+LinkedList Nesnesi Oluşturma
+============================
+
+``LinkedList`` türünden bir değer oluşturmak için yine yapının ``new`` ilişkili fonksiyonu kullanılmaktadır.
+Örneğin:
+
+.. code-block:: rust
+
+   use std::collections::LinkedList;
+   //...
+
+   let ll: LinkedList<i32> = LinkedList::new();
+
+Tabii tür bilgisi ``new`` metodu çağrılırken de verilebilirdi:
+
+.. code-block:: rust
+
+   let ll = LinkedList::<i32>::new();
+
+Yine dolaşılabilir ya da dolaşım nesnelerinden hareketle ``collect`` metodu yardımıyla bağlı liste
+oluşturulabilmektedir. Örneğin:
+
+.. code-block:: rust
+
+   let ll: LinkedList<i32> = (0..10).collect();
+
+   println!("{:?}", ll);       // [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+
+Örneğin:
+
+.. code-block:: rust
+
+   let ll: LinkedList<i32> = [10, 20, 30, 40, 50].into_iter().collect();
+
+   println!("{:?}", ll);       // [10, 20, 30, 40, 50]
+
+Ya da örneğin:
+
+.. code-block:: rust
+
+   let ll: LinkedList<i32> = vec![10, 20, 30, 40, 50].into_iter().collect();
+
+   println!("{:?}", ll);       // [10, 20, 30, 40, 50]
+
+len ve is_empty Metotları
+=========================
+
+Bağlı listedeki eleman sayısı ``len`` metoduyla elde edilebilir. Tabii bu metot yine bize ``usize`` türünden değer
+vermektedir. Örneğin:
+
+.. code-block:: rust
+
+   let ll: LinkedList<i32> = vec![10, 20, 30, 40, 50]
+       .into_iter()
+       .collect();
+
+   println!("{}", ll.len());       // 5
+
+Bağlı listenin boş olup olmadığı ``is_empty`` metoduyla kontrol edilebilir. Tabii aynı işlem aslında
+``len() == 0`` işlemiyle yapılabilmektedir. Örneğin:
+
+.. code-block:: rust
+
+   let ll: LinkedList<i32> = LinkedList::new();
+
+   if ll.is_empty() {
+       println!("empty");
+   }
+   else {
+       println!("Not empty");
+   }
+
+push_back, push_front ve append Metotları
+=========================================
+
+Bağlı listenin sonuna düğüm eklemek için ``push_back`` metodu kullanılmaktadır. Metodun parametrik yapısı
+şöyledir:
+
+.. code-block:: rust
+
+   pub fn push_back(&mut self, elt: T)
+
+Görüldüğü gibi eklenecek eleman taşınarak listenin sonuna yerleştirilmektedir. Örneğin:
+
+.. code-block:: rust
+
+   use std::collections::LinkedList;
+
+   fn main() {
+       let mut ll: LinkedList<String> = LinkedList::new();
+
+       ll.push_back(String::from("Ankara"));
+       ll.push_back(String::from("İstanbul"));
+       ll.push_back(String::from("İzmir"));
+       ll.push_back(String::from("Eskişehir"));
+       ll.push_back(String::from("Bursa"));
+
+       println!("{:?}", ll);           // ["Ankara", "İstanbul", "İzmir", "Eskişehir", "Bursa"]
+   }
+
+Bağlı listenin başına düğüm eklemek için de ``push_front`` metodu kullanılmaktadır. Metodun parametrik yapısı
+şöyledir:
+
+.. code-block:: rust
+
+   pub fn push_front(&mut self, elt: T)
+
+Değerin taşınarak bağlı listenin başına yerleştirildiğine dikkat ediniz. Örneğin:
+
+.. code-block:: rust
+
+   fn main() {
+       let mut ll: LinkedList<String> = LinkedList::new();
+
+       ll.push_front(String::from("Ankara"));
+       ll.push_front(String::from("İstanbul"));
+       ll.push_front(String::from("İzmir"));
+       ll.push_front(String::from("Eskişehir"));
+       ll.push_front(String::from("Bursa"));
+
+       println!("{:?}", ll);           // ["Bursa", "Eskişehir", "İzmir", "İstanbul", "Ankara"]
+   }
+
+Bir bağlı listenin sonuna aynı türden bir bağlı liste ``append`` metoduyla eklenebilmektedir. Metodun parametrik
+yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn append(&mut self, other: &mut LinkedList<T>)
+
+Ekleme işlemi O(1) karmaşıklıkta yapılmaktadır. Eklemeden sonra eklenen liste boş hale getirilmektedir. Örneğin:
+
+.. code-block:: rust
+
+   use std::collections::LinkedList;
+
+   fn main() {
+       let mut ll: LinkedList<String> = LinkedList::new();
+       let mut ll_other: LinkedList<String> = LinkedList::new();
+
+       ll.push_front(String::from("Ankara"));
+       ll.push_front(String::from("İstanbul"));
+       ll.push_front(String::from("İzmir"));
+       ll.push_front(String::from("Eskişehir"));
+       ll.push_front(String::from("Bursa"));
+
+       ll_other.push_front(String::from("Samsun"));
+       ll_other.push_front(String::from("Çanakkale"));
+       ll_other.push_front(String::from("Sinop"));
+
+       ll.append(&mut ll_other);
+
+       println!("{:?}", ll);
+       // ["Bursa", "Eskişehir", "İzmir", "İstanbul", "Ankara", "Sinop", "Çanakkale", "Samsun"]
+       println!("{:?}", ll_other);     // []
+   }
+
+Aşağıdaki örnekte klavyeden (stdin dosyasından) girilen yazılar bağlı listeye eklenmiştir:
+
+.. code-block:: rust
+
+   use std::collections::LinkedList;
+
+   fn main() {
+       let mut ll = LinkedList::<String>::new();
+
+       loop {
+           let mut s = getstr("Bir şehir giriniz:");
+           if s == "quit" {
+               break;
+           }
+           ll.push_back(s);
+       }
+       println!("{:?}", ll);
+   }
+
+   use std::io::{stdin, stdout, Write};
+
+   fn getstr(msg: &str) -> String {
+       let mut s = String::new();
+
+       print!("{}", msg);
+       stdout().flush().unwrap();
+       stdin().read_line(&mut s).expect("cannot read line!..");
+       s.trim().to_string()
+   }
+
+extend Metodu
+=============
+
+Bağlı listenin sonuna birden fazla eleman eklemek için ``extend`` metodu kullanılmaktadır. Aslında bu metot daha
+önceden de sözünü ettiğimiz ``Extend<T>`` trait'inden gelmektedir. ``extend`` metodunun parametresi ilgili
+türden değerler veren dolaşılabilir bir nesne olmalıdır. ``extend`` bu dolaşılabilir nesnedeki elemanları
+taşıyarak listeye eklemektedir. Örneğin:
+
+.. code-block:: rust
+
+   use std::collections::LinkedList;
+
+   fn main() {
+       let mut ll: LinkedList<String> = LinkedList::new();
+
+       ll.push_front(String::from("Ankara"));
+       ll.push_front(String::from("İstanbul"));
+       ll.push_front(String::from("İzmir"));
+       ll.push_front(String::from("Eskişehir"));
+       ll.push_front(String::from("Bursa"));
+
+       ll.extend([
+           String::from("Malatya"),
+           String::from("Çanakkale"),
+           String::from("Muş")
+       ].into_iter());
+
+       println!("{:?}", ll);
+       // ["Bursa", "Eskişehir", "İzmir", "İstanbul", "Ankara", "Malatya", "Çanakkale", "Muş"]
+   }
+
+clear Metodu
+============
+
+Bağlı listenin tüm elemanlarını silmek için yine ``clear`` metodu kullanılmaktadır. Örneğin:
+
+.. code-block:: rust
+
+   use std::collections::LinkedList;
+
+   fn main() {
+       let mut ll: LinkedList<String> = LinkedList::new();
+
+       ll.push_front(String::from("Ankara"));
+       ll.push_front(String::from("İstanbul"));
+       ll.push_front(String::from("İzmir"));
+       ll.push_front(String::from("Eskişehir"));
+       ll.push_front(String::from("Bursa"));
+
+       println!("{:?}", ll);           // ["Bursa", "Eskişehir", "İzmir", "İstanbul", "Ankara"]
+       ll.clear();
+       println!("{:?}", ll);           // []
+   }
+
+pop_back Metodu ve Stack Örneği
+===============================
+
+Listenin sonundaki elemanı alıp listeden atmak için ``pop_back`` metodu kullanılmaktadır. Metodun parametrik
+yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn pop_back(&mut self) -> Option<T>
+
+Metodun son elemanın sahipliğini de devrettiğine dikkat ediniz. Liste boşsa metot ``None`` varyantına geri
+dönmektedir. Aşağıdaki örnekte bir bağlı listenin sonuna eleman eklenip sonundan eleman alınarak bir stack sistemi
+oluşturulmuştur.
+
+.. code-block:: rust
+
+   use std::collections::LinkedList;
+
+   fn main() {
+       let mut stack: Stack<i32> = Stack::new();
+
+       stack.push(10);
+       stack.push(20);
+       stack.push(30);
+       stack.push(40);
+       stack.push(50);
+
+       while let Some(val) = stack.pop() {
+           print!("{} ", val);
+       }
+       println!();
+   }
+
+   struct Stack<T> {
+       stack: LinkedList<T>,
+   }
+
+   impl<T> Stack<T> {
+       fn new() -> Self {
+           Stack {stack: LinkedList::new()}
+       }
+
+       fn push(&mut self, val: T) {
+           self.stack.push_back(val);
+       }
+       fn pop(&mut self) -> Option<T> {
+           self.stack.pop_back()
+       }
+
+       fn len(&self) -> usize {
+           self.stack.len()
+       }
+
+       fn is_empty(&self) -> bool {
+           self.stack.is_empty()
+       }
+   }
+
+pop_front Metodu
+================
+
+Bağlı listenin başındaki elemanı alarak listeden atmak için de benzer biçimde ``pop_front`` metodu
+bulundurulmuştur:
+
+.. code-block:: rust
+
+   pub fn pop_front(&mut self) -> Option<T>
+
+Aşağıda aynı stack sistemi bağlı listenin başına eleman eklenip başından eleman alınarak gerçekleştirilmiştir.
+
+.. code-block:: rust
+
+   use std::collections::LinkedList;
+
+   fn main() {
+       let mut stack: Stack<i32> = Stack::new();
+
+       stack.push(10);
+       stack.push(20);
+       stack.push(30);
+       stack.push(40);
+       stack.push(50);
+
+       while let Some(val) = stack.pop() {
+           print!("{} ", val);
+       }
+       println!();
+   }
+
+   struct Stack<T> {
+       stack: LinkedList<T>,
+   }
+
+   impl<T> Stack<T> {
+       fn new() -> Self {
+           Stack {stack: LinkedList::new()}
+       }
+
+       fn push(&mut self, val: T) {
+           self.stack.push_front(val);
+       }
+       fn pop(&mut self) -> Option<T> {
+           self.stack.pop_front()
+       }
+
+       fn len(&self) -> usize {
+           self.stack.len()
+       }
+
+       fn is_empty(&self) -> bool {
+           self.stack.is_empty()
+       }
+   }
+
+Araya Ekleme ve Aradan Silme
+============================
+
+Rust'ta araya insert işlemi için ve aradaki elemanı silmek için metotlar bulunmamaktadır. Çünkü Rust'ta bağlı
+listenin düğümleri dışarı verilmemektedir. Ancak Rust'ta henüz stabil olmayan belli indeksteki elemanı silmek için
+bir ``remove`` metodu da eklenmiştir.
+
+front, back, front_mut ve back_mut Metotları
+============================================
+
+Bağlı listenin ilk elemanı ``front`` metodu ile son elemanı da ``back`` metodu ile elde edilebilmektedir. Bu
+metotlar bu elemanların adreslerini referans olarak vermektedir. Parametrik yapıları şöyledir:
+
+.. code-block:: rust
+
+   pub fn front(&self) -> Option<&T>
+   pub fn back(&self) -> Option<&T>
+
+Eğer bu elemanlar üzerinde değişiklik yapılmak isteniyorsa ``front_mut`` ve ``back_mut`` metotları
+kullanılmalıdır:
+
+.. code-block:: rust
+
+   pub fn front_mut(&mut self) -> Option<&mut T>
+   pub fn back_mut(&mut self) -> Option<&mut T>
+
+Tabii bu metotlar bağlı liste boşsa ``None`` varyantına geri dönmektedir. Örneğin:
+
+.. code-block:: rust
+
+   use std::collections::LinkedList;
+
+   fn main() {
+       let mut ll: LinkedList<i32> = LinkedList::new();
+
+       ll.push_back(10);
+       ll.push_back(20);
+       ll.push_back(30);
+       ll.push_back(40);
+       ll.push_back(50);
+
+       if let Some(ri32) = ll.front_mut() {
+           *ri32 = 100;
+       }
+
+       if let Some(ri32) = ll.back_mut() {
+           *ri32 = 200;
+       }
+       println!("{:?}", ll);   // [100, 20, 30, 40, 200]
+   }
+
+Bağlı Listenin Dolaşılması
+==========================
+
+Bağlı listenin dolaşılması yine iteratör yoluyla yapılmaktadır. Bu konuda tasarım dizilerle ve ``HashMap``
+yapısıyla benzer biçimdedir. ``IntoIterator`` trait'i ``LinkedList<T>`` için ``&LinkedList<T>`` için ve
+``&mut LinkedList<T>`` için desteklenmiştir. Bu durumda yapının ``into_iter`` metodu ile iteratör alınırsa bağlı
+liste elemanları tüketilerek dolaşılır. Örneğin:
+
+.. code-block:: rust
+
+   let mut ll: LinkedList<String> = LinkedList::new();
+
+   ll.push_front(String::from("Ankara"));
+   ll.push_front(String::from("İstanbul"));
+   ll.push_front(String::from("İzmir"));
+   ll.push_front(String::from("Eskişehir"));
+   ll.push_front(String::from("Bursa"));
+
+   for val in ll.into_iter() {
+       print!("{} ", val);
+   }
+
+Burada ``for`` döngüsündeki ``val`` döngü değişkeni ``String`` türündendir ve bağlı liste içerisindeki ``String``
+değerleri ``val`` değişkenine taşınarak bağlı liste tüketilmiştir. Biz bu ``for`` döngüsünden sonra artık bağlı
+listeyi kullanamayız.
+
+Eğer ``LinkedList<T>`` değişkeninin adresi alınarak bağlı liste ``for`` döngüsüyle dolaşılırsa bu durumda dolaşım
+sırasında bağlı listedeki elemanların referansları elde edilir. Örneğin:
+
+.. code-block:: rust
+
+   for val in &ll {
+       print!("{} ", *val);
+   }
+
+Artık buradaki ``val`` değişkeni ``&String`` türündendir. Yani dolaşım ödünç alma yoluyla yapılmaktadır.
+Dolaşım sonrasında biz yine ``ll`` bağlı listesini kullanabiliriz.
+
+Eğer ``LinkedList<T>`` değişkeninin ``mut`` adresi alınarak dolaşım yapılırsa dolaşım sırasında düğüm
+içerisindeki değerlerin ``mut`` adresleri elde edilir. Dolayısıyla bu değerler değiştirilebilir. Örneğin:
+
+.. code-block:: rust
+
+   for val in &mut ll {
+       val.push_str("-tr");
+   }
+
+Burada artık ``val`` değişkeni ``&mut String`` türündendir. Dolayısıyla biz ``mut`` referans isteyen ``push_str``
+metodunu ``val`` ile çağırabiliriz.
+
+Tıpkı dizilerde ve ``HashMap`` yapısında olduğu gibi ``LinkedList`` yapısında ayrıca ``iter`` ve ``iter_mut``
+metotları bulundurulmuştur. ``for`` döngüsü ile ``LinkedList<T>`` değişkeninin adresinin alınıp dolaşılmasıyla
+``iter`` metoduyla dolaşım arasında, ``mut`` adresinin alınarak dolaşılmasıyla da ``iter_mut`` metoduyla dolaşım
+arasında işlevsel bir farklılık yoktur. Metot zincirleri için ve okunabilirlik için bu metotlar
+bulundurulmuştur. Örneğin:
+
+.. code-block:: rust
+
+   let mut ll: LinkedList<String> = LinkedList::new();
+
+   ll.push_front(String::from("Ankara"));
+   ll.push_front(String::from("İstanbul"));
+   ll.push_front(String::from("İzmir"));
+   ll.push_front(String::from("Eskişehir"));
+   ll.push_front(String::from("Bursa"));
+
+   for val in ll.iter_mut() {
+       val.push_str("-tr");
+   }
+
+   for val in ll.iter() {
+       print!("{} ", *val);
+   }
+
+Bağlı Listenin n'inci Elemanına Erişim
+======================================
+
+Peki ben bağlı listenin n'inci elemanını nasıl elde edebilirim? n'inci elemanın elde edilmesi O(1) karmaşıklıkta
+yapılamadığı için ``LinkedList`` yapısında ``[]`` desteği bulundurulmamıştır. (``[]`` operatörünün O(1)
+erişimler için bulundurulduğunu anımsayınız.) O halde tek yapılacak şey iteratör elde edip bağlı liste üzerinde
+bu iteratörle yürümektir. Bunu yapmanın en basit yolu daha önce de gördüğümüz iteratörü n defa ilerleten ``nth``
+metodunu kullanmaktır. Örneğin:
+
+.. code-block:: rust
+
+   let mut ll: LinkedList<String> = LinkedList::new();
+
+   ll.push_front(String::from("Ankara"));
+   ll.push_front(String::from("İstanbul"));
+   ll.push_front(String::from("İzmir"));
+   ll.push_front(String::from("Eskişehir"));
+   ll.push_front(String::from("Bursa"));
+
+   if let Some(val) = ll.iter().nth(3) {
+       println!("{}", *val);
+   }
+   else {
+       println!("invalid index!");
+   }
+
+Burada ``iter`` metodu yerine ``iter_mut`` metodunu kullanırsak ``nth`` metodu da bize ``mut`` bir referans
+verecektir. Tabii bağlı listenin n'inci elemanı bir sayaç eşliğinde ``for`` döngüsüyle manuel yürünerek de elde
+edilebilir. Örneğin:
+
+.. code-block:: rust
+
+   let mut i = 0;
+   let mut opt: Option<&String> = None;
+
+   for val in &ll {
+       if i == 3 {
+           opt = Some(val);
+           break;
+       }
+       i += 1;
+   }
+   if let Some(val) = opt {
+       println!("{}", *val);
+   }
+   else {
+       println!("invalid index!");
+   }
+
+===================================================
+Aşağı Seviyeli Heap Tahsisatları: std::alloc Modülü
+===================================================
+
+Box, Allocator ve Global
+========================
+
+Anımsanacağı gibi biz daha önce heap'te tahsisatları ``Box`` yapısını kullanarak yapıyorduk. ``Box`` bir yapı
+olduğu için ``Box`` türünden değerlerin sahipliği de vardı. Peki ``Box`` gibi bir yapı heap'teki tahsisatları nasıl
+yapmaktadır? Biz ``Box`` yapısının heap'teki tahsisatı allocator yapısı yoluyla yaptığını belirtmiştik. Sistemde
+``Allocator`` isimli default bir allocator yapısı bulunmaktaydı. ``Box`` yapısının nasıl tanımlandığını yeniden
+anımsatmak istiyoruz:
+
+.. code-block:: rust
+
+   pub struct Box<T, A = Global>(/* private fields */)
+       where
+           A: Allocator,
+           T: ?Sized;
+
+Allocator yapılarının ``Allocator`` isimli bir trait'i desteklemek zorunda olduğuna dikkat ediniz. ``Global``
+isimli allocator yapısı ``std::alloc`` modülünde tanımlanmıştır. ``Allocator`` trait'i de aynı modülde şöyle
+tanımlanmıştır:
+
+.. code-block:: rust
+
+   pub unsafe trait Allocator {
+       // Required methods
+       fn allocate(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError>;
+       unsafe fn deallocate(&self, ptr: NonNull<u8>, layout: Layout);
+
+       // Provided methods
+       fn allocate_zeroed(
+           &self,
+           layout: Layout,
+       ) -> Result<NonNull<[u8]>, AllocError> { ... }
+       unsafe fn grow(
+           &self,
+           ptr: NonNull<u8>,
+           old_layout: Layout,
+           new_layout: Layout,
+       ) -> Result<NonNull<[u8]>, AllocError> { ... }
+       unsafe fn grow_zeroed(
+           &self,
+           ptr: NonNull<u8>,
+           old_layout: Layout,
+           new_layout: Layout,
+       ) -> Result<NonNull<[u8]>, AllocError> { ... }
+       unsafe fn shrink(
+           &self,
+           ptr: NonNull<u8>,
+           old_layout: Layout,
+           new_layout: Layout,
+       ) -> Result<NonNull<[u8]>, AllocError> { ... }
+       fn by_ref(&self) -> &Self
+       where Self: Sized { ... }
+   }
+
+``Allocator`` trait'ini destekleyen yapıların (örneğin ``Global`` yapısı) iki metodu bulunmak zorundadır:
+``allocate`` ve ``deallocate``. O halde ``Box`` yapısı da aslında ``Allocator`` türünün ``allocate`` ve
+``deallocate`` metotlarıyla tahsisatlarını yapıp geri bırakmaktadır. ``Box`` içerisinde bir allocator türünden bir
+değişken bulunuyor olsa da bu değişkenin hiçbir alanı (field) olmadığı için ``Box`` içerisinde yer
+kaplamamaktadır. Dolayısıyla ``Box`` türünden bir değişken aslında yalnızca bir gösterici tutmaktadır. Bu
+anlattıklarımızı şöyle özetleyebiliriz:
+
+- Biz şimdiye kadar heap'te tahsisatları dolaylı bir biçimde ``Box`` yapısı yoluyla gerçekleştirdik.
+- ``Box`` yapısı aslında heap tahsisatlarını allocator olarak aldığı yapının ``alloc`` ve ``dealloc`` metotlarıyla
+  yapmaktadır.
+- ``Box`` kullanırken bizim bir allocator türü vermemiz zorunlu değildir. Bu durumda ``Box`` ``std::alloc``
+  modülündeki ``Global`` isimli allocator yapısını kullanır.
+- Allocator yapıları ``std::alloc`` modülündeki ``Allocator`` trait'ini desteklemek zorundadır. Zaten ``alloc`` ve
+  ``dealloc`` bu trait desteğinden gelmektedir.
+
+Bu bölümde bir aşama daha ileri gidip aslında ``Global`` gibi allocator yapılarının heap tahsisatlarını nasıl
+yaptığı üzerinde duracağız. Tabii dinamik tahsisatlar aslında yalnızca ``Box`` yapısı ile yapılmamaktadır.
+Şimdiye kadar görmüş olduğumuz ``Vec`` gibi, ``String`` gibi, ``LinkedList`` gibi yapılar da tahsisatlarını
+``std::alloc`` modülündeki yapıları ve fonksiyonları kullanarak yapmaktadır. Bu yapıların da allocator
+kullandıklarını anımsayınız.
+
+Layout Yapısı
+=============
+
+Aşağı seviyeli heap tahsisatları Rust'ta ``std::alloc`` modülündeki yapılar ve fonksiyonlar yoluyla
+gerçekleştirilmektedir. Rust'ta heap'te tahsis edilecek byte uzunluğu ve tahsisattaki hizalama bilgisi ``Layout``
+isimli bir yapıyla temsil edilmektedir. Programcının önce tahsisatına ilişkin bir ``Layout`` nesnesi oluşturması
+gerekmektedir. Yukarıda da belirttiğimiz gibi bir ``Layout`` nesnesi *uzunluk* ve *hizalama* belirten iki değere
+sahiptir. ``Layout`` iki alana sahip generic olmayan bir yapıdır. Şöyle tanımlanmıştır:
+
+.. code-block:: rust
+
+   pub struct Layout {
+       size: usize,
+       align: Alignment,
+   }
+
+Buradaki ``align`` alanı ``usize`` türünden hizalama bilgisini tutan ``Alignment`` isimli bir yapı türündedir.
+Ancak bu alanlar private biçimdedir. Yani kullanıcılar zaten doğrudan bu alanlara erişememektedir. Bir ``Layout``
+türünden değişken 64 bit sistemlerde 8 + 8 = 16 byte yer kaplamaktadır.
+
+``Layout`` türünden değer oluşturabilmek için ``Layout`` yapısının birkaç ilişkili fonksiyonu kullanılmaktadır.
+``Layout`` yapısının ``new`` ilişkili fonksiyonu generic bir fonksiyondur. Bu fonksiyon generic parametresiyle
+belirtilen türden bir elemanlık yeri belirtmektedir. Bu fonksiyonla ``Layout`` değeri oluşturulurken hizalama
+bilgisi olarak o sistemde o tür için gereken hizalama gereksinimi kullanılmaktadır. Her tür için hizalamanın ne
+olması gerektiğini zaten derleyici bilmektedir. Biz bir layout değişkeni içerisindeki uzunluk ve hizalama
+bilgilerini yapının ``size`` ve ``align`` metotlarıyla elde edebilmekteyiz. Bu metotlar ``usize`` türünden değer
+vermektedir. Örneğin:
+
+.. code-block:: rust
+
+   let layout = Layout::new::<i32>();
+
+   println!("size: {}, align: {}", layout.size(), layout.align());     // size: 4, align: 4
+
+Burada biz ``Layout::new::<i32>()`` çağrısı ile bir tane ``i32`` türünden nesnenin tahsis edilmesi için gereken
+``Layout`` bilgilerini oluşturmuş olduk. Tabii ``i32`` türünden nesneler için hizalama 4'ün katları biçimindedir.
+
+Anımsanacağı gibi C'nin ``malloc`` fonksiyonunda bir hizalama bilgisi yoktur. Bu fonksiyon yalnızca argüman olarak
+tahsis edilecek byte miktarını almaktadır. Peki bu durumda tahsis edilecek alanın hangi tür olarak kullanılacağı
+bilinmediğine göre ``malloc`` hizalamayı neye göre yapmaktadır? İşte ``malloc`` herhangi bir tür için makul
+olabilecek bir hizalama kullanmaktadır. Bu da 64 bit sistemlerde 16 byte, 32 bit sistemlerde 8 byte hizalamadır.
+C'ye C11 ile birlikte ``aligned_alloc`` isimli bir fonksiyon da eklenmiştir. Bu fonksiyon Rust'taki gibi hizalama
+bilgisini de almaktadır:
+
+.. code-block:: c
+
+   #include <stdlib.h>
+
+   void *aligned_alloc(size_t alignment, size_t size);
+
+Rust'ta ``Layout`` yapısı türünden bir değer oluşturmanın diğer bir yolu da ``from_size_align`` ilişkili
+fonksiyonunu kullanmaktır. Bu fonksiyonun iki parametresi vardır ve fonksiyon ``Result`` türü ile geri
+dönmektedir:
+
+.. code-block:: rust
+
+   pub const fn from_size_align(
+       size: usize,
+       align: usize,
+   ) -> Result<Layout, LayoutError>
+
+Fonksiyon geçersiz parametreler girildiğinde ``Err`` varyantına geri dönmektedir. Örneğin her sistemde heap
+alanının maksimum bir uzunluğu vardır. Bu değer aşılırsa ``Layout`` değeri başarılı bir biçimde oluşturulamaz. Aynı
+zamanda hizalama değerlerinin de 2'nin katları olması zorunludur. Örneğin:
+
+.. code-block:: rust
+
+   use std::alloc::Layout;
+
+   fn main() {
+       let layout = Layout::from_size_align(20, 4).unwrap();
+
+       println!("size: {}, align: {}", layout.size(), layout.align());     // size: 20, align: 4
+   }
+
+Örneğin:
+
+.. code-block:: rust
+
+   use std::alloc::Layout;
+   use std::process::exit;
+
+   fn main() {
+       let layout: Layout;
+
+       layout = match Layout::from_size_align(20, 7) {
+           Ok(layout) => layout,
+           Err(err) => {
+               eprintln!("layout error: {}", err);
+               exit(0)
+           }
+       };
+
+       println!("size: {}, align: {}", layout.size(), layout.align());     // size: 20, align: 4
+   }
+
+Burada 7 değeri geçerli bir hizalama belirtmemektedir. Dolayısıyla ``from_size_align`` ilişkili fonksiyonu ``Err``
+varyantına geri dönecektir.
+
+``Layout`` yapısının ``for_value`` ilişkili fonksiyonu generic biçimdedir. Fonksiyon bizden bir değerin referansını
+alır, o değerin türüne ilişkin ``Layout`` değerini oluşturur. Örneğin:
+
+.. code-block:: rust
+
+   use std::alloc::Layout;
+
+   fn main() {
+       let s = Sample { a: 10, b: 20 };
+       let layout = Layout::for_value(&s);
+
+       println!("size: {}, align: {}", layout.size(), layout.align());     // size: 8, align: 4
+   }
+
+   struct Sample {
+       a: i32,
+       b: i32
+   }
+
+Belli bir türden belli bir uzunlukta dizi için ``Layout`` nesnesi oluşturmayı sağlayan ``array`` isimli generic bir
+ilişkili fonksiyon da bulunmaktadır. Fonksiyonun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub const fn array<T>(n: usize) -> Result<Layout, LayoutError>
+
+Örneğin biz ``i32`` türünden 10 elemanlı bir dizi tahsis etmek isteyelim. Bunun için gerekli ``Layout`` nesnesini
+aşağıdaki gibi oluşturabiliriz:
+
+.. code-block:: rust
+
+   use std::alloc::Layout;
+
+   fn main() {
+       let s = Sample { a: 10, b: 20 };
+       let layout = Layout::array::<i32>(10).expect("invalid size");
+
+       println!("size: {}, align: {}", layout.size(), layout.align());     // size: 40, align: 4
+   }
+
+alloc, alloc_zeroed ve dealloc Fonksiyonları
+============================================
+
+``Layout`` türünden değer oluşturulduktan sonra asıl tahsisat ``std::alloc`` modülündeki ``alloc`` fonksiyonuyla
+yapılmaktadır. Fonksiyonun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub unsafe fn alloc(layout: Layout) -> *mut u8
+
+Fonksiyon ``Layout`` bilgisini parametre olarak alıp tahsis edilen bellek bölgesinin adresini ``*mut u8`` biçiminde
+vermektedir. Fonksiyonun ``unsafe`` olduğuna dikkat ediniz. Tahsisat başarısızsa fonksiyon null göstericiye geri
+dönmektedir. Fonksiyonun başarısı pointer yapısının ``is_null`` metoduyla kontrol edilmelidir. Örneğin 10 elemanlı
+``i32`` türünden bir diziyi heap'te tahsis edelim:
+
+.. code-block:: rust
+
+   let pi32: *mut i32;
+   let layout = Layout::array::<i32>(10).expect("invalid size");
+
+   unsafe {
+       pi32 = alloc(layout) as *mut i32;
+       if pi32.is_null() {
+           eprintln!("cannot allocate memory!..");
+           exit(1);
+       }
+       //...
+   }
+
+Elde ettiğimiz bu adresi tıpkı C'de olduğu gibi bir dizi olarak kullanabiliriz:
+
+.. code-block:: rust
+
+   use std::alloc::{Layout, alloc};
+   use std::process::exit;
+
+   fn main() {
+       let pi32: *mut i32;
+       let layout = Layout::array::<i32>(10).expect("invalid size");
+
+       unsafe {
+           pi32 = alloc(layout) as *mut i32;
+
+           if pi32.is_null() {
+               eprintln!("cannot allocate memory!..");
+               exit(1);
+           }
+           for i in 0..10 {
+               *pi32.add(i) = i as i32;
+           }
+           for i in 0..10 {
+               print!("{} ", *pi32.add(i));
+           }
+           println!();
+       }
+   }
+
+Gösterici türlerinin ``read`` ve ``write`` metotlarını görmüştük. Aynı işlemi bu metotları kullanarak da
+yapabiliriz:
+
+.. code-block:: rust
+
+   use std::alloc::{Layout, alloc};
+   use std::process::exit;
+
+   fn main() {
+       let pi32: *mut i32;
+       let layout = Layout::array::<i32>(10).expect("invalid size");
+
+       unsafe {
+           pi32 = alloc(layout) as *mut i32;
+
+           if pi32.is_null() {
+               eprintln!("cannot allocate memory!..");
+               exit(1);
+           }
+           for i in 0..10 {
+               pi32.add(i).write(i as i32);
+           }
+           for i in 0..10 {
+               print!("{} ", pi32.add(i).read());
+           }
+           println!();
+       }
+   }
+
+``alloc`` fonksiyonunun tahsis edilen alanı aynı zamanda sıfırlayan ``alloc_zeroed`` isimli bir biçimi de vardır:
+
+.. code-block:: rust
+
+   pub unsafe fn alloc_zeroed(layout: Layout) -> *mut u8
+
+Bu fonksiyonu C'deki ``calloc`` fonksiyonuna benzetebilirsiniz.
+
+Yukarıdaki örnekte tahsis edilen alanı serbest bırakmadık. Daha önce ``alloc`` fonksiyonuyla tahsis edilmiş olan
+heap alanı ``dealloc`` fonksiyonuyla serbest bırakılabilmektedir. ``dealloc`` fonksiyonunun parametrik yapısı
+şöyledir:
+
+.. code-block:: rust
+
+   pub unsafe fn dealloc(ptr: *mut u8, layout: Layout)
+
+Görüldüğü gibi ``dealloc`` fonksiyonu hem tahsis edilmiş olan adresi hem de oluşturulmuş olan ``Layout`` bilgisini
+istemektedir. Örneğin:
+
+.. code-block:: rust
+
+   let pi32: *mut i32;
+   let layout = Layout::array::<i32>(10).expect("invalid size");
+
+   unsafe {
+       pi32 = alloc(layout) as *mut i32;
+
+       if pi32.is_null() {
+           eprintln!("cannot allocate memory!..");
+           exit(1);
+       }
+       for i in 0..10 {
+           pi32.add(i).write(i as i32);
+       }
+       for i in 0..10 {
+           print!("{} ", pi32.add(i).read());
+       }
+       println!();
+
+       dealloc(pi32 as *mut u8, layout);
+   }
+
+dealloc ile free Arasındaki Farklar
+===================================
+
+C'deki ``free`` fonksiyonuna ``NULL`` adres geçildiğinde ``free`` fonksiyonu bu durumu görmezden gelip herhangi bir
+serbest bırakma işlemi yapmamaktadır. Ancak Rust'ta bu işlevsellik yoktur. Yani Rust'ta biz ``dealloc``
+fonksiyonunun ilk parametresi için ``NULL`` gösterici geçemeyiz.
+
+C'deki ``free`` fonksiyonunun ve C++'taki ``operator new`` fonksiyonunun yalnızca tahsis edilmiş alanın başlangıç
+adresini istediğini anımsayınız. Peki Rust'ta durum neden böyle? Aslında C'deki ve C++'taki tahsisat algoritmaları
+zaten tahsis edilmiş olan alanın uzunluğunu gizlice o alanın hemen başında tutmaktadır. Rust ise bu uzunluğu açıkça
+istemektedir. Örneğin C'nin ``malloc`` fonksiyonu aslında geri döndürdüğü adresin yukarısında bu alanın uzunluğunu
+da saklamaktadır:
+
+.. image:: _static/malloc-bellek-blogu.png
+   :align: center
+   :alt: malloc fonksiyonunun tahsis ettiği blokta uzunluk bilgisi ve kullanılacak alan
+         (döndürülen adres bu ikisinin sınırıdır)
+
+``malloc`` fonksiyonu aslında yukarıdaki bloğun tamamını tahsis edip tahsis ettiği bloğun başına uzunluk bilgisini
+yazmaktadır.
+
+C'deki ve C++'taki tasarımda bir fonksiyonun tahsis edilmiş bir alanın adresiyle geri dönmesi durumunda uzunluğun
+dışarıya iletilmesine gerek kalmamaktadır. Halbuki Rust'ta o bilginin de iletilmesi gerekmektedir. Bu tür
+durumlarda demetleri tercih etmelisiniz. Örneğin:
+
+.. code-block:: rust
+
+   unsafe fn alloc_array(size: usize) -> (*mut i32, Layout) {
+       let pi32: *mut i32;
+       let layout = Layout::array::<i32>(10).expect("invalid size");
+
+       pi32 = alloc(layout) as *mut i32;
+       (pi32, layout)
+   }
+
+Fonksiyonun hem tahsis edilen alanın başlangıç adresine hem de ``Layout`` bilgisine geri döndüğüne dikkat ediniz.
+Fonksiyon şöyle kullanılabilir:
+
+.. code-block:: rust
+
+   use std::alloc::{Layout, alloc, dealloc};
+   use std::process::exit;
+
+   fn main() {
+       unsafe {
+           let (pi32, layout) = alloc_array(10);
+
+           if pi32.is_null() {
+               eprintln!("cannot allocate memory!..");
+               exit(1);
+           }
+           for i in 0..10 {
+               pi32.add(i).write(i as i32);
+           }
+           for i in 0..10 {
+               print!("{} ", pi32.add(i).read());
+           }
+           println!();
+
+           dealloc(pi32 as *mut u8, layout);
+       }
+   }
+
+==================
+realloc Fonksiyonu
+==================
+
+realloc Fonksiyonunun Parametrik Yapısı
+=======================================
+
+Rust'ta da ``realloc`` fonksiyonu bulunmaktadır. Fonksiyonun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub unsafe fn realloc(ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8
+
+Fonksiyonun birinci parametresi daha önce tahsis edilmiş olan dinamik alanın başlangıç adresini, ikinci
+parametresi ise birinci parametredeki bloğun ``Layout`` bilgisini belirtir. Fonksiyonun üçüncü parametresi
+bloğun yeni uzunluğunu belirtmektedir. Fonksiyon başarı durumunda yeni bloğun başlangıç adresine, başarısızlık
+durumunda null adrese geri dönmektedir. Blok yer değiştirse de değiştirmese de artık eski adresin kullanılmaması
+gerekir. Eski adresin kullanılması tanımsız davranışa yol açmaktadır. C'deki ``realloc`` fonksiyonunun birinci
+parametresi ``NULL`` adres girildiğinde ``realloc`` fonksiyonunun ``malloc`` gibi davrandığını anımsayınız.
+Rust'taki ``realloc`` fonksiyonunda böyle bir işlevsellik yoktur. Rust'taki ``realloc`` fonksiyonunda ``dealloc``
+için yeni bir ``Layout`` değerinin de yaratılması gerekmektedir. Bu da fonksiyonun kullanımını zorlaştırmaktadır.
+
+Klavyeden Okunan Değerlerin Dinamik Diziye Eklenmesi
+====================================================
+
+Aşağıdaki örnekte bir döngü içerisinde klavyeden (stdin dosyasından) bir değer okunmuş ve dinamik tahsisat her
+defasında 1 eleman daha büyütülerek (böyle bir büyütmenin aslında iyi bir teknik olmadığını belirtmiştik) okunan
+değer dinamik diziye yerleştirilmiştir. Klavyeden 0 girildiğinde döngü sonlandırılmış ve dinamik dizideki
+değerler yazdırılmıştır:
+
+.. code-block:: rust
+
+   use std::alloc::{Layout, alloc, realloc, dealloc};
+   use std::process::exit;
+
+   fn main() {
+       let mut val: i32;
+       let mut pi32: *mut i32;
+       let mut pi32_old: *mut i32;
+       let mut size = 0usize;
+       let mut layout: Layout;
+       let mut layout_old: Layout;
+
+       unsafe {
+           layout = Layout::array::<i32>(size + 1).expect("invalid size");
+           pi32 = alloc(layout) as *mut i32;
+           if pi32.is_null() {
+               eprintln!("cannot allocate memory!");
+               exit(1);
+           }
+           pi32_old = pi32;
+           layout_old = layout;
+       }
+
+       loop {
+           val = geti32("Bir değer giriniz:");
+           if val == 0 {
+               break;
+           }
+           unsafe {
+               pi32.add(size).write(val);
+               size += 1;
+               layout = Layout::array::<i32>(size).expect("invalid size");
+               pi32 = realloc(pi32 as *mut u8, layout, layout.size()) as *mut i32;
+               if pi32.is_null() {
+                   dealloc(pi32_old as *mut u8, layout_old);
+                   eprintln!("cannot allocate memory!");
+                   exit(1);
+               }
+               layout_old = layout;
+               pi32_old = pi32;
+           }
+       }
+
+       unsafe {
+           for i in 0..(size) {
+               print!("{} ", *pi32.add(i))
+           }
+       }
+       println!();
+
+       unsafe {
+           dealloc(pi32 as *mut u8, layout);
+       }
+   }
+
+   use std::io::{stdin, stdout, Write};
+
+   fn geti32(msg: &str) -> i32 {
+       let mut s = String::new();
+
+       print!("{}", msg);
+       stdout().flush().unwrap();
+       stdin().read_line(&mut s).expect("cannot read line!..");
+       s.trim().parse().unwrap()
+   }
+
+C'deki realloc ile Karşılaştırma ve Kodun Yeniden Düzenlenmesi
+==============================================================
+
+Bu kodda döngüye girmeden önce bir kez tahsisat yapılmıştır. Dolayısıyla aslında klavyeden 0 girildiğinde fazladan
+bir elemanlık daha fazla tahsisat yapılmış olacaktır. Bu bir sorun değildir. C'de ``realloc`` fonksiyonu
+``malloc`` gibi de davranabildiği için dışarıda ayrı bir tahsisatın yapılmasına gerek kalmamaktadır. Örneğin:
+
+.. code-block:: c
+
+   #include <stdio.h>
+   #include <stdlib.h>
+
+   int main(void)
+   {
+       int *pi = NULL, pi_new;
+       size_t n = 1;
+       int val;
+
+       for (;;) {
+           printf("Bir deger giriniz:");
+           scanf("%d", &val);
+           if (val == 0)
+               break;
+           pi_new = realloc(pi, sizeof(int) * n);
+           if (pi_new == NULL) {
+               fprintf(stderr, "cannot allocate memory!..\n");
+               free(pi);
+               exit(EXIT_FAILURE);
+           }
+           pi = pi_new;
+           pi[n - 1] = val;
+           ++n;
+       }
+
+       for (size_t i = 0; i < n - 1; ++i)
+           printf("%d ", pi[i]);
+       printf("\n");
+
+       free(pi);
+
+       return 0;
+   }
+
+Tabii biz Rust kodunu şöyle de düzenleyebilirdik:
+
+.. code-block:: rust
+
+   use std::alloc::{Layout, alloc, realloc, dealloc};
+   use std::process::exit;
+
+   fn main() {
+       let mut val: i32;
+       let mut pi32: *mut i32 =  std::ptr::null_mut();
+       let mut pi32_old: *mut i32;
+       let mut size = 0usize;
+       let mut layout =  Layout::array::<i32>(size).expect("invalid size");
+       let mut layout_old: Layout;
+
+       loop {
+           val = geti32("Bir değer giriniz:");
+           if val == 0 {
+               break;
+           }
+           pi32_old = pi32;
+           layout_old = layout;
+           layout = Layout::array::<i32>(size + 1).expect("invalid size");
+
+           pi32 = if size == 0 {
+               unsafe {
+                   alloc(layout) as *mut i32
+               }
+           }
+           else {
+               unsafe {
+                   realloc(pi32 as *mut u8, layout, layout.size()) as *mut i32
+               }
+           };
+
+           if pi32.is_null() {
+               eprintln!("cannot allocate memory!");
+               unsafe {
+                   if pi32_old.is_null() {
+                       dealloc(pi32_old as *mut u8, layout_old);
+                   }
+               }
+               exit(1);
+           }
+           unsafe {
+               *pi32.add(size) = val;
+           }
+           size += 1;
+       }
+
+       unsafe {
+           for i in 0..(size) {
+               print!("{} ", *pi32.add(i))
+           }
+       }
+       println!();
+
+       unsafe {
+           dealloc(pi32 as *mut u8, layout);
+       }
+   }
+
+   use std::io::{stdin, stdout, Write};
+
+   fn geti32(msg: &str) -> i32 {
+       let mut s = String::new();
+
+       print!("{}", msg);
+       stdout().flush().unwrap();
+       stdin().read_line(&mut s).expect("cannot read line!..");
+       s.trim().parse().unwrap()
+   }
+
+================================================
+Default Allocator ve Dolaşılabilir Türlere Giriş
+================================================
+
+Default Allocator ve GlobalAlloc Trait'i
+========================================
+
+Şimdi ``std::alloc`` modülüne ilişkin bazı ayrıntılar üzerinde duracağız. Aslında ``alloc``, ``alloc_zeroed``,
+``realloc`` ve ``dealloc`` fonksiyonları default allocator nesnesinin metotlarını çağırmaktadır. Default
+allocator nesnesi ``GlobalAlloc`` isimli bir trait'i destekleyen bir yapı ya da enum türünden olmak zorundadır.
+Default allocator nesnesinin ``static`` global bir biçimde bildirilmiş olması ve bildiriminde de
+``#[global_allocator]`` özniteliğinin iliştirilmiş olması zorunludur. O halde default allocator oluşturmak için
+sırasıyla şunlar yapılmalıdır:
+
+1) ``GlobalAlloc`` isimli trait'i destekleyen bir yapı ya da enum tanımlanmalıdır.
+2) Bu yapı ya da enum türünden ``static`` global bir değişken tanımlanmalı ve onun önüne de
+   ``#[global_allocator]`` özniteliğinin iliştirilmesi gerekir.
+
+``#[global_allocator]`` özniteliği yerel bir değişkene ve birden fazla ``static`` global değişkene
+iliştirilemez.
+
+``GlobalAlloc`` trait'i şöyle tanımlanmıştır:
+
+.. code-block:: rust
+
+   pub unsafe trait GlobalAlloc {
+       // Required methods
+       unsafe fn alloc(&self, layout: Layout) -> *mut u8;
+       unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout);
+
+       // Provided methods
+       unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 { ... }
+       unsafe fn realloc(
+           &self,
+           ptr: *mut u8,
+           layout: Layout,
+           new_size: usize,
+       ) -> *mut u8 { ... }
+   }
+
+Buradan da görüldüğü gibi trait'in ``alloc`` ve ``dealloc`` metotları yazılmak zorundadır. Ancak ``alloc_zeroed``
+ve ``realloc`` metotları yazılmak zorunda değildir. Eğer bu metotlar programcı tarafından yazılmazsa zaten
+``alloc`` ve ``dealloc`` kullanılarak yazılmış default metotlar devreye girecektir.
+
+Peki biz default allocator oluşturmadığımızda global olan ``alloc``, ``alloc_zeroed``, ``realloc`` ve ``dealloc``
+fonksiyonları hangi allocator nesnesini kullanmaktadır? İşte aslında Rust'ta bu durum *belirsiz (unspecified)*
+bırakılmıştır. (Yani default durumda hangi allocator nesnesinin kullanılacağı hakkında zorunlu bir şey
+söylenmemiştir.) Ancak *Rust Standard Library* dokümanlarında mevcut Rust kütüphanelerinin default durumda
+``System`` isimli yapı türünden (tabii bu yapı da ``GlobalAlloc`` trait'ini desteklemektedir) isimli bir statik
+global bir değişkeni kullandığı belirtilmektedir. (Hem yapının isminin hem değişken isminin aynı olması Rust'ta
+bir soruna yol açmamaktadır.) Yani default durumda adeta aşağıdaki gibi bir ``static`` global tanımlama
+yapılmış gibidir:
+
+.. code-block:: rust
+
+   #[global_allocator]
+   static DefaultAllocatorObject: System = System;
+
+``System`` isimli yapının bir alanı (yani elemanı) yoktur. Yani bu yapı birimsel bir yapıdır (unit struct).
+Birimsel yapılar türünden değişkenlerin doğrudan yapı ismi verilerek hiç küme parantezleri açılmadan
+bildirilebileceğini anımsayınız.
+
+O halde default durumda aslında global fonksiyonlar olan ``alloc``, ``alloc_zeroed``, ``realloc`` ve ``dealloc``
+fonksiyonları bu ``System`` yapısı türünden yapının ``alloc``, ``alloc_zeroed``, ``realloc`` ve ``dealloc``
+metotlarını çağırmaktadır. ``System`` yapısının içerisindeki ``alloc`` metodu UNIX/Linux ve macOS sistemlerinde
+libc kütüphanesindeki ``malloc`` fonksiyonunu (bu C'nin ``malloc`` fonksiyonudur), Windows sistemlerinde ise
+``HeapAlloc`` isimli API fonksiyonunu çağırmaktadır. ``System`` yapısının ``dealloc`` metodu ise UNIX/Linux ve
+macOS sistemlerinde libc kütüphanesindeki ``free`` fonksiyonunu (bu C'nin ``free`` fonksiyonudur), Windows
+sistemlerinde de ``HeapFree`` API fonksiyonunu çağırmaktadır. Örneğin UNIX/Linux ve macOS sistemlerinde global
+düzeydeki ``alloc`` fonksiyonunun çağırma grafı şöyledir:
+
+.. image:: _static/alloc-cagri-grafi.png
+   :align: center
+   :alt: alloc fonksiyonundan System yapısının alloc metoduna ve oradan C'nin malloc fonksiyonuna çağrı zinciri
+
+Örneğin biz allocator yapımızı tanımlayıp default allocator nesnesini şöyle değiştirebiliriz:
+
+.. code-block:: rust
+
+   struct MyAllocator;
+
+   unsafe impl GlobalAlloc for MyAllocator {
+       unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+           writeln!(stderr(), "alloc called");
+           System.alloc(layout)
+       }
+
+       unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+           writeln!(stderr(), "dealloc called");
+           System.dealloc(ptr, layout)
+       }
+   }
+
+   #[global_allocator]
+   static MYALLOC: MyAllocator = MyAllocator;
+
+Burada ``alloc`` ve ``dealloc`` metotlarında ``println!`` kullanmayınız. Çünkü bu makrolar kendi içerisinde alloc
+işlemi yapmaktadır. Bu durumda sonsuz döngü oluşabilecektir. Biz ``println!`` makrosu yerine ``writeln!``
+makrosunu kullandık.
+
+Testi de şöyle yapabiliriz:
+
+.. code-block:: rust
+
+   use std::alloc::{Layout, alloc, dealloc, GlobalAlloc, System};
+   use std::io::{stderr};
+
+   fn main() {
+       let ptr: *mut u8;
+       let layout = Layout::new::<u8>();
+
+       unsafe {
+           ptr = alloc(layout);
+           if !ptr.is_null() {
+               dealloc(ptr, layout);
+           }
+       }
+   }
+
+``MyAllocator`` yapısı içerisinde ``System`` birimsel yapısının ``alloc`` ve ``dealloc`` metotları çağrılmıştır.
+Birimsel yapılarda yapının isminin aynı zamanda o türden bir değer anlamına geldiğini anımsayınız.
+
+.. code-block:: rust
+
+   use std::alloc::{Layout, alloc, dealloc, GlobalAlloc, System};
+   use std::io::{stderr};
+
+   fn main() {
+       let ptr: *mut u8;
+       let layout = Layout::new::<u8>();
+
+       unsafe {
+           ptr = alloc(layout);
+           if !ptr.is_null() {
+               dealloc(ptr, layout);
+           }
+       }
+   }
+
+   struct MyAllocator;
+
+   unsafe impl GlobalAlloc for MyAllocator {
+       unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+           writeln!(stderr(), "alloc called");
+           System.alloc(layout)
+       }
+
+       unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+           writeln!(stderr(), "dealloc called");
+           System.dealloc(ptr, layout)
+       }
+   }
+
+   #[global_allocator]
+   static MYALLOC: MyAllocator = MyAllocator;
+   struct Sample;
+
+Birimsel Yapılarda &self Parametresi
+====================================
+
+Burada bir nokta üzerinde durmak istiyoruz. ``System`` yapısı ve yukarıda oluşturduğumuz ``MyAllocator`` yapısı
+birimsel yapılardır. Birimsel yapıların alanları (yani veri elemanları) yoktur. Bu durumda neden ``GlobalAlloc``
+trait'indeki ``alloc`` ve ``dealloc`` metotlarının ``&self`` parametresi aldığını merak edebilirsiniz. İşte
+tahsisat yapıları oluşturulurken durumsal bilgilerin de saklanması gerekebilmektedir. ``System`` yapısı doğrudan
+işletim sisteminin tahsisat fonksiyonlarını çağırdığı için onun içerisinde herhangi bir durumsal bilgi yoktur.
+Ancak tasarım genel amaçlı biçimde yapıldığı için ``alloc`` ve ``dealloc`` birer metot olarak bulundurulmuştur.
+
+Allocator Trait'i ve Global Yapısı
+==================================
+
+``String`` gibi, ``Vec`` gibi, ``HashMap`` gibi ``LinkedList`` gibi generic yapılarda bir allocator generic
+parametresinin bulunduğunu görmüştük. Örneğin ``Vec`` yapısı şöyle tanımlanmıştı:
+
+.. code-block:: rust
+
+   pub struct Vec<T, A: Allocator = Global> {
+       buf: RawVec<T, A>,
+       len: usize,
+   }
+
+Burada ``A`` generic parametresi girilmezse ``std::alloc`` modülündeki ``Allocator`` trait'ini destekleyen
+``Global`` yapısının kullanılacağı belirtilmektedir. O halde konuya iki tür daha girmektedir: ``Allocator``
+trait'i ve ``Global`` yapısı.
+
+``Allocator`` isimli trait veri yapıları tarafından tahsisat amacıyla kullanım için düşünülmüştür. ``Allocator``
+trait'i şöyle tanımlanmıştır:
+
+.. code-block:: rust
+
+   pub unsafe trait Allocator {
+       // Required methods
+       fn allocate(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError>;
+       unsafe fn deallocate(&self, ptr: NonNull<u8>, layout: Layout);
+
+       // Provided methods
+       fn allocate_zeroed(
+           &self,
+           layout: Layout,
+       ) -> Result<NonNull<[u8]>, AllocError> { ... }
+       unsafe fn grow(
+           &self,
+           ptr: NonNull<u8>,
+           old_layout: Layout,
+           new_layout: Layout,
+       ) -> Result<NonNull<[u8]>, AllocError> { ... }
+       unsafe fn grow_zeroed(
+           &self,
+           ptr: NonNull<u8>,
+           old_layout: Layout,
+           new_layout: Layout,
+       ) -> Result<NonNull<[u8]>, AllocError> { ... }
+       unsafe fn shrink(
+           &self,
+           ptr: NonNull<u8>,
+           old_layout: Layout,
+           new_layout: Layout,
+       ) -> Result<NonNull<[u8]>, AllocError> { ... }
+       fn by_ref(&self) -> &Self
+       where Self: Sized { ... }
+   }
+
+``Global`` isimli yapı da bu ``Allocator`` trait'ini desteklemektedir ve veri yapılarına ilişkin yapıların
+kullandığı default tahsisat yapısıdır. Ancak henüz ``Allocator`` trait'i ve ``Global`` yapısı stabil kabul
+edilmemektedir. Bu nedenle Rust derleyicilerinin deneysel (nightly) sürümlerinde programcılara açılmaktadır. Yani
+``Allocator`` trait'ini ve ``Global`` yapısını Rust kütüphanesi kullanmaktadır ancak henüz bunların programcılar
+tarafından kullanılmasına izin verilmemektedir. Dolayısıyla henüz biz ``Vec`` gibi, ``String`` gibi, ``HashMap``
+gibi, ``LinkedList`` gibi yapılar için kendi tahsisat fonksiyonlarımızı devreye sokamamaktayız. Ancak Rust
+dokümanlarında belirtilmemiş olsa da default ``Allocator`` olarak kullanılan ``Global`` yapısındaki tahsisat
+metotları global düzeydeki ``alloc``, ``alloc_zeroed``, ``realloc`` ve ``dealloc`` fonksiyonları kullanmaktadır.
+Başka bir deyişle biz default allocator nesnesini değiştirdiğimizde bu veri yapılarına ilişkin yapılar da bizim
+tahsisat metotlarımızı kullanmaya başlayacaktır.
+
+Dolaşılabilir (Iterable) Türler
+===============================
+
+Bu bölümde Rust'ta dolaşılabilir (iterable) türlerin nasıl oluşturulduğu konusunu ele alacağız. İngilizce orijinal
+terminolojide *iterable* ve *iterator* sözcükleri Rust bağlamında farklı anlamlara gelmektedir. Biz kursumuzda
+*iterable* sözcüğünün Türkçe karşılığı olarak *dolaşılabilir*, *iterator* sözcüğünün Türkçe karşılığı olarak da
+*dolaşım* sözcüğünü kullanacağız.
+
+for Döngüsünün Çalışma Biçimi
+=============================
+
+Rust'taki ``for`` döngüleri aslında *dolaşılabilir (iterable)* olan tüm değişkenleri ve değerleri dolaşmakta
+kullanılan genel bir deyimdir. ``for`` döngüsünün genel biçimini şöyle belirtmiştik:
+
+.. code-block:: rust
+
+   for <kalıp> in <dolaşılabilir_değişken_ya_da_değer> {
+       //...
+   }
+
+Yani elimizdeki bir değişken ya da değer eğer dolaşılabilir bir yapı ya da enum türündense onu ``for``
+döngüsüyle kullanabiliriz. Başka bir deyişle Rust'taki ``for`` döngüleri dolaşılabilir her türle
+kullanılabilmektedir. Örneğin:
+
+.. code-block:: rust
+
+   use std::collections::LinkedList;
+
+   fn main() {
+       let a = [10, 20, 30, 40, 50];
+
+       for val in a {
+           print!("{} ", val);
+       }
+       println!();
+
+       let v = vec![10, 20, 30, 40, 50];
+
+       for val in a {
+           print!("{} ", val);
+       }
+       println!();
+
+       let ll: LinkedList<i32> = (0..10).collect();
+
+       for val in ll {
+           print!("{} ", val);
+       }
+       println!();
+   }
+
+Peki ``for`` döngüsü bu farklı türleri nasıl dolaşabilmektedir? İşte ``for`` döngüsü aslında ``IntoIterator`` ve
+``Iterator`` isimli trait'lere dayalı olarak yazılmıştır. Aşağıdaki ``for`` döngüsüne dikkat ediniz:
+
+.. code-block:: rust
+
+   for pattern in iterable {
+       //...
+   }
+
+Aslında bu ``for`` döngüsünün derleyici tarafından açılan eşdeğeri şöyledir:
+
+.. code-block:: rust
+
+   {
+       let mut iterator = iterable.into_iter();
+       loop {
+           match iterator.next() {
+               Some(pattern) => {
+                   // ...
+               }
+               None => break,
+           }
+       }
+   }
+
+Tabii bu eşdeğerliği şöyle de yazabiliriz:
+
+.. code-block:: rust
+
+   {
+       let mut iter = iterable.into_iter();
+
+       while let Some(val) = iter.next() {
+           // ...
+       }
+   }
+
+Bu eşdeğerlikte aslında birbirleriyle ilişkili iki trait kullanılmaktadır: ``IntoIterator`` ve ``Iterator``
+trait'leri. Bu kullanım aslında mantık olarak Python gibi bazı programlama dillerindeki mantıkla bire bir
+örtüşmektedir. Ancak Rust'taki dolaşılabilir türlerin kavramsal karmaşıklığı biraz daha fazladır. Yani konunun
+anlaşılması diğer dillere göre biraz daha zor olabilmektedir.
+
+Dolaşım İşleminin İki Adımı
+===========================
+
+Dolaşılabilir bir tür türünden değişken ya da değeri dolaşma işlemi iki adımda gerçekleşmektedir:
+
+1) Dolaşılabilir değişken ya da değer ile ``IntoIterator`` trait'inden gelen ``into_iter`` metodu çağrılır ve
+   buradan bir dolaşım nesnesi (iterator) elde edilir.
+2) Dolaşım, dolaşım nesnesi ile ``Iterator`` trait'inden gelen ``next`` metotlarının çağrılmasıyla yapılır.
+
+===================================
+IntoIterator ve Iterator Trait'leri
+===================================
+
+IntoIterator ve Iterator Trait'lerinin Tanımı
+=============================================
+
+``IntoIterator`` trait'i ``std::iter`` modülünde şöyle tanımlanmıştır:
+
+.. code-block:: rust
+
+   pub trait IntoIterator {
+       type Item;
+       type IntoIter: Iterator<Item = Self::Item>;
+
+       // Required method
+       fn into_iter(self) -> Self::IntoIter;
+   }
+
+Bu tanımlama size biraz karışık gelebilir. Bu trait'i desteklemek için destekleyeceğimiz yapı ya da enum türünde
+bizim iki ilişkili türü (associated type) açıkça belirtmemiz gerekir: ``Item`` ve ``IntoIter``. Ancak ``IntoIter``
+ilişkili türünün ``Iterator`` isimli trait'i destekleyen bir tür türünden olması zorunludur. Ayrıca ``Iterator``
+trait'indeki ``Item`` ilişkili türünün de desteklenen yapı ya da enum türündeki ``Item`` türü ile aynı olması
+gerekir. ``IntoIterator`` trait'inde ``into_iter`` isimli bir metodun da bulunması zorunludur. Bu metodun
+parametrik yapısına dikkat ediniz. Metodun ``self`` parametresi referans değildir. Yani buna geçirilecek değer
+sahipliğini devretmektedir. ``into_iter`` metodu desteklenen türde belirtilmiş olan ``IntoIter`` türüne geri
+dönmek zorundadır. Burada da görüldüğü gibi ``IntoIterator`` trait'ini destekleyen yapı ya da enum türünün
+``into_iter`` isimli bir metodun bulunması ve metodun da iterator geri döndürmesi gerekmektedir.
+``IntoIterator`` trait'i ``std::iter`` modülünde bulunuyor olsa da standart prelude içerisinde use edilmiştir.
+Dolayısıyla doğrudan kullanılabilir.
+
+``Iterator`` trait'i de ``std::iter`` modülünde şöyle tanımlanmıştır:
+
+.. code-block:: rust
+
+   pub trait Iterator {
+       type Item;
+
+       // Required method
+       fn next(&mut self) -> Option<Self::Item>;
+
+       // Provided methods ...
+   }
+
+Burada ``Iterator`` trait'inin ``Item`` isimli bir ilişkili türü olduğunu görüyorsunuz. Programcı ``Iterator``
+trait'ini destekleyen bir yapı ya da enum türü tanımlayacaksa bu ``Item`` türünü açıkça belirtmek zorundadır.
+Trait'in ``next`` isimli zorunlu bir metodu vardır. Yani bu metot trait'i destekleyen türden programcı tarafından
+yazılmak zorundadır. ``next`` metodunun parametresinin ``&mut self`` olduğuna dikkat ediniz. Geri dönüş değeri
+ise ``Option<Self::Item>`` türündendir. Yani ``next`` metodu aslında bize başarı durumunda ``Item`` türünden
+değer, başarısızlık durumunda ise ``None`` değeri vermektedir. Bir iteratör her ``next`` yapıldıkça
+``Some(val)`` değerleri elde edilir. Artık verecek bir değer kalmadıysa iteratör de ``None`` değeri vermektedir.
+O halde bir iteratörle tüm değerleri elde etmek için ``next`` metodu ``None`` verene kadar işleme devam
+edilmesi gerekir. ``Iterator`` trait'inin 75 tane isteğe bağlı (provided) metodu vardır. Bu metotlar yazılmak
+zorunda değildir. Bunlar default biçimde ``next`` kullanılarak yazılmış durumdadır. ``Iterator`` trait'i de
+``std::iter`` modülünde bulunuyor olsa da standart prelude içerisinde use edildiği için program içerisinde
+doğrudan kullanılabilmektedir.
+
+Anahtar Noktalar
+================
+
+``IntoIterator`` ve ``Iterator`` trait'leri hakkında kafa karışıklığını azaltmak için anahtar noktaları yeniden
+vurgulamak istiyoruz:
+
+- ``Iterator`` trait'indeki ``Item`` isimli ilişkili tür bu iteratör ilerletildiğinde hangi türden değer elde
+  edileceğini belirtmektedir. Örneğin:
+
+  .. code-block:: rust
+
+     struct MyIterator {
+         //...
+     }
+
+     impl Iterator for MyIterator {
+         type Item = String;
+         //...
+     }
+
+  Burada ``MyIterator`` ilerletildiğinde ``String`` türden değerler elde edilecektir. Şimdi ``MyIterator``
+  yapısının ``next`` metodunu da daha belirgin hale getirelim:
+
+  .. code-block:: rust
+
+     impl Iterator for MyIterator {
+         type Item = String;
+
+         fn next(&mut self) -> Option<Self::Item> {
+             //...
+         }
+     }
+
+  Görüldüğü gibi her ``next`` işleminde ``next`` metodu bize ``String`` vermektedir. ``next`` metodu verecek
+  bir şey kalmadığında ``None`` değerine geri dönecektir. Tabii biz geri dönüş değerini ``Option<Self::Item>``
+  yerine açıkça ``Option<String>`` biçiminde de belirtebilirdik. Çünkü bu iki tür zaten aynı anlama gelmektedir.
+
+- ``IntoIterator`` trait'i bize ``Iterator`` veren trait'tir. ``IntoIterator`` trait'indeki ``Item`` ilişkili
+  türü iteratörün her ``next`` işleminde vereceği değerin türünü belirtmektedir. ``IntoIter`` ilişkili türü ise
+  ``into_iter`` metodunun vereceği iteratör nesnesinin türünü belirtmektedir.
+
+- İteratör yoluyla dolaşmak için programcının iki tür (yapı ya da enum) tanımlaması gerekmektedir. Birincisi
+  iteratörü veren tür, ikincisi ilerlemeyi sağlayan tür.
+
+İteratör veren türe İngilizce *iterable type*, dolaşımı sağlayan türe ise İngilizce *iterator type*
+denilmektedir. Biz *iterable type* yerine Türkçe *dolaşılabilir tür*, *iterator type* yerine de Türkçe
+*dolaşım türü* diyeceğiz:
+
+.. image:: _static/iterable-iterator-karsiliklari.png
+   :align: center
+   :alt: İngilizce iterable sözcüğünün Türkçe karşılığı dolaşılabilir, iterator sözcüğünün karşılığı dolaşım
+
+Her ne kadar dolaşılabilir tür ile dolaşım türü farklı türler biçiminde genelleştirilmişse de bir tür hem
+dolaşılabilir hem de dolaşım türü olabilir. Yani örneğin bir ``struct`` hem ``IntoIterator`` trait'ini
+destekleyebilir hem de ``Iterator`` trait'ini destekleyebilir. Basit dolaşımlar için tek tür üzerinden işlem
+yapmak genellikle yeterli olmaktadır. Aslında zaten yalnızca dolaşım türü oluşturulduğunda aynı zamanda
+*kaplayıcı destekleme* sayesinde otomatik olarak aynı tür dolaşılabilir hale de gelmektedir. Bu durumu izleyen
+paragraflarda ele alacağız.
+
+MyRange Örneği
+==============
+
+Şimdi ``Range`` yapısının bir benzerini oluşturan bir örnek üzerinde çalışalım. Örneğimizdeki dolaşılabilir yapı
+``MyRange`` yapısıdır:
+
+.. code-block:: rust
+
+   struct MyRange {
+       start: i32,
+       stop: i32,
+       step: i32,
+   }
+
+   impl MyRange  {
+       fn new(start: i32, stop: i32, step: i32) -> Self {
+           MyRange { start, stop, step}
+       }
+   }
+
+Bu yapı türünden bir değişken ya da değer dolaşıldığında ``step`` değerinden itibaren, ``stop`` değerine kadar
+(``stop`` değeri dahil değil) ``step`` artırımlarla ``i32`` türünden sayılar elde edilecektir. Bizim öncelikle bu
+türün dolaşılabilir olmasını sağlamak için ``IntoIterator`` trait'ini desteklememiz gerekir. Destekleme işlemini
+şöyle yapabiliriz:
+
+.. code-block:: rust
+
+   impl IntoIterator for MyRange {
+       type Item = i32;
+       type IntoIter = MyRangeIterator;
+
+       fn into_iter(self) -> Self::IntoIter {
+           MyRangeIterator {
+               current: self.start,
+               stop: self.stop,
+               step: self.step
+           }
+       }
+   }
+
+Burada ``Item`` türü ``i32`` olduğuna göre dolaşımdan ``i32`` türünden değerler elde edilecektir. ``IntoIter``
+türü verilecek dolaşım türünün türünü belirtmektedir. Örneğimizde ``into_iter`` metodu ``MyRangeIterator``
+türünden bir yapı değeri vermektedir. Anımsanacağı gibi ``MyRangeIterator`` türünün ``Iterator`` trait'ini
+``Item`` ilişkili türü ``i32`` olacak biçimde bulundurması gerekir. Asıl dolaşımı bu ``MyRangeIterator`` türü
+yapacaktır. Bu tür de şöyle tanımlanmıştır:
+
+.. code-block:: rust
+
+   struct MyRangeIterator {
+       current: i32,
+       stop: i32,
+       step: i32,
+   }
+
+Buradaki ``current`` değeri dolaşım sırasında verilen son değeri temsil etmektedir. ``current`` değerinin
+``start`` değerinden başlatıldığına dikkat ediniz. ``MyRangeIterator`` türünün ``Iterator`` trait'ini
+``Item = i32`` olacak biçimde desteklemesi gerekir. Destekleme işlemi şöyle yapılabilir:
+
+.. code-block:: rust
+
+   impl Iterator for MyRangeIterator {
+       type Item = i32;
+
+       fn next(&mut self) -> Option<Self::Item> {
+           if self.current < self.stop {
+               let prev_val = self.current;
+               self.current += self.step;
+               Some(prev_val)
+           }
+           else {
+               None
+           }
+       }
+   }
+
+Görüldüğü gibi ``current`` değeri ``stop`` değerinden küçükse ``current`` artırılmış ancak metot artırımından
+önceki değerle geri döndürülmüştür. Eğer ``current`` değeri ``stop`` değerinden küçük değilse metot ``None`` ile
+geri döndürülmüştür.
+
+Burada oluşturduğumuz dolaşılabilir yapıyı artık ``for`` döngüsü ile dolaşabiliriz. Örneğin:
+
+.. code-block:: rust
+
+   let mr: MyRange = MyRange::new(10, 20, 1);
+
+   for val in mr {
+       print!("{} ", val);
+   }
+   println!();
+
+Dolaşımdan sonra artık buradaki ``mr`` değişkeni tüketilmektedir. Yani dolaşımdan sonra artık biz ``mr``
+değişkenini kullanamayız. (``into_iter`` trait'inin ``self`` parametresine sahip olduğunu anımsayınız.) Tabii biz
+açıkça değişken kullanmadan da dolaşımı şöyle yapabilirdik:
+
+.. code-block:: rust
+
+   for val in MyRange::new(10, 20, 1) {
+       print!("{} ", val);
+   }
+   println!();
+
+Şimdi de ``for`` döngüsünün eşdeğerini manuel oluşturalım:
+
+.. code-block:: rust
+
+   let mr: MyRange = MyRange::new(10, 20, 1);
+
+   let mut iterator = mr.into_iter();
+   loop {
+       let val = match iterator.next() {
+           Some(val) => val,
+           None => break,
+       };
+       print!("{} ", val);
+   }
+   println!();
+
+``for`` döngüsünün eşdeğeri ``while let`` deyimiyle de şöyle oluşturulabilir:
+
+.. code-block:: rust
+
+   let mr: MyRange = MyRange::new(10, 20, 1);
+
+   let mut iterator = mr.into_iter();
+   while let Some(val) = iterator.next() {
+       print!("{} ", val);
+   }
+   println!();
+
+Örneği bir bütün olarak aşağıda veriyoruz.
+
+.. code-block:: rust
+
+   fn main() {
+       let mr: MyRange = MyRange::new(10, 20, 1);
+
+       for val in MyRange::new(10, 20, 1) {
+           print!("{} ", val);
+       }
+       println!();
+
+       //...
+       let mr: MyRange = MyRange::new(10, 20, 1);
+       let mut iterator = mr.into_iter();
+
+       loop {
+           let val = match iterator.next() {
+               Some(val) => val,
+               None => break,
+           };
+           print!("{} ", val);
+       }
+       println!();
+
+       //...
+       let mr: MyRange = MyRange::new(10, 20, 1);
+       let mut iterator = mr.into_iter();
+
+       while let Some(val) = iterator.next() {
+           print!("{} ", val);
+       }
+       println!();
+   }
+
+   struct MyRange {
+       start: i32,
+       stop: i32,
+       step: i32,
+   }
+
+   impl MyRange  {
+       fn new(start: i32, stop: i32, step: i32) -> Self {
+           MyRange { start, stop, step}
+       }
+   }
+
+   impl IntoIterator for MyRange {
+       type Item = i32;
+       type IntoIter = MyRangeIterator;
+
+       fn into_iter(self) -> Self::IntoIter {
+           MyRangeIterator {
+               current: self.start,
+               stop: self.stop,
+               step: self.step
+           }
+       }
+   }
+
+   struct MyRangeIterator {
+       current: i32,
+       stop: i32,
+       step: i32,
+   }
+
+   impl Iterator for MyRangeIterator {
+       type Item = i32;
+
+       fn next(&mut self) -> Option<Self::Item> {
+           if self.current < self.stop {
+               let prev_val = self.current;
+               self.current += self.step;
+               Some(prev_val)
+           }
+           else {
+               None
+           }
+       }
+   }
+
+===========================================
+Dolaşım Türleri ve Referans Yoluyla Dolaşım
+===========================================
+
+Iterator Trait'ini Destekleyen Türlerin Dolaşılabilir Olarak Kullanılması
+=========================================================================
+
+Elimizde bir dolaşım nesnesi varsa biz onu dolaşılabilir bir nesne gibi de kullanabiliriz. Yani bir yapı ya da
+enum türünün yalnızca ``Iterator`` trait'ini desteklemesini sağladığınızda sanki o tür ``IntoIterator``
+trait'ini de destekliyormuş gibi kullanılabilmektedir. Başka bir deyişle *bir iterator değeri sanki iterable bir
+değermiş gibi de kullanılabilmektedir.* Böylece biz kendi yapı ya da enum türlerimiz için eğer mümkün olabiliyorsa
+yalnızca ``Iterator`` trait'ini destekleyebiliriz. Örneğin:
+
+.. code-block:: rust
+
+   struct MyRange {
+       current: i32,
+       stop: i32,
+       step: i32,
+   }
+
+   impl MyRange  {
+       fn new(start: i32, stop: i32, step: i32) -> Self {
+           MyRange { current: start, stop, step}
+       }
+   }
+
+Burada biz ``start`` değerini tutmaya gerek görmedik. ``start`` değerini zaten ``current`` değer olarak
+sakladık. Şimdi buradaki ``MyRange`` yapımızın ``Iterator`` trait'ini desteklemesini sağlayalım:
+
+.. code-block:: rust
+
+   impl Iterator for MyRange {
+       type Item = i32;
+
+       fn next(&mut self) -> Option<Self::Item> {
+           if self.current < self.stop {
+               let prev_val = self.current;
+               self.current += self.step;
+               Some(prev_val)
+           }
+           else {
+               None
+           }
+       }
+   }
+
+Burada aslında ``MyRange`` bir dolaşım (iterator) türüdür. Ancak biz onu dolaşılabilir (iterable) bir tür gibi de
+kullanabilmekteyiz:
+
+.. code-block:: rust
+
+   let mr: MyRange = MyRange::new(10, 20, 1);
+
+   for val in MyRange::new(10, 20, 1) {
+       print!("{} ", val);
+   }
+   println!();
+
+Tabii ``for`` döngüsünün eşdeğerinde ``for`` ifadesi için önce ``into_iter`` metodu çağrılmaktadır. Biz bu
+metodu yine açıkça çağırabiliriz:
+
+.. code-block:: rust
+
+   let mr: MyRange = MyRange::new(10, 20, 1);
+   let mut iterator = mr.into_iter();
+
+   while let Some(val) = iterator.next() {
+       print!("{} ", val);
+   }
+   println!();
+
+Peki biz ``IntoIterator`` trait'ini desteklemediğimiz halde nasıl ``into_iter`` metodunu kullanabilmekteyiz?
+İzleyen paragrafta bunu açıklayacağız.
+
+Kapsayıcı Destekleme (Blanket Implementation)
+=============================================
+
+``std::iter`` modülünde aşağıdaki gibi bir kapsayıcı destekleme (blanket implementation) bulundurulmuştur:
+
+.. code-block:: rust
+
+   impl<T: Iterator> IntoIterator  for T {
+       type Item = T::Item;
+       type IntoIter = T;
+
+       fn into_iter(self) -> Self::IntoIter {
+           self
+       }
+   }
+
+Buradaki kapsayıcı destekleme şu anlama gelmektedir: ``Iterator`` *trait'ini destekleyen her tür aynı zamanda*
+``IntoIterator`` *trait'ini de destekliyormuş gibi kullanabilir.* Örneğin:
+
+.. code-block:: rust
+
+   struct MyRange {
+       current: i32,
+       stop: i32,
+       step: i32,
+   }
+
+   impl MyRange  {
+       fn new(start: i32, stop: i32, step: i32) -> Self {
+           MyRange { current: start, stop, step}
+       }
+   }
+
+   impl Iterator for MyRange {
+       type Item = i32;
+
+       fn next(&mut self) -> Option<Self::Item> {
+           if self.current < self.stop {
+               let prev_val = self.current;
+               self.current += self.step;
+               Some(prev_val)
+           }
+           else {
+               None
+           }
+       }
+   }
+
+Buradaki ``MyRange`` türü ``Iterator`` trait'ini desteklemektedir. Ama sanki ``IntoIterator`` trait'ini de
+destekliyor gibi kullanılabilmektedir. Yukarıdaki kapsayıcı destekleme adeta aşağıdaki gerçekleştirimi de koda
+eklemiş olmaktadır:
+
+.. code-block:: rust
+
+   impl IntoIterator for MyRange {
+       type Item = MyRange::Item;
+       type IntoIter = MyRange;
+
+       fn into_iter(self) -> MyRange {
+           self
+       }
+   }
+
+Burada iterator değeri ile iterable değerin aynı olduğuna dikkat ediniz. Biz ``MyRange`` türünden bir değeri
+``for`` döngüsüne soktuğumuzda bu değer üzerinde önce ``into_iter`` metodu çağrılır. O metot zaten değerin
+kendisini verir. Sonra da aynı değerle ``next`` çağrıları yapılır.
+
+IntoIterator Trait'ini Ayrıca Desteklemeye Gerek Var mı?
+========================================================
+
+Peki mademki biz yalnızca ``Iterator`` trait'ini desteklediğimizde zaten ``IntoIterator`` trait'i de otomatik
+desteklenmiş oluyor, peki o zaman bizim açıkça ``IntoIterator`` trait'ini desteklememize gerek var mı? İşte tek
+bir tür hem dolaşılabilir tür hem de dolaşım türü olabiliyorsa bu durumda gerçekten yalnızca ``Iterator``
+trait'ini desteklememiz yeterli olur. Ancak bazı durumlarda aynı tür hem dolaşılabilir hem de dolaşım türü
+yapılamamaktadır. Bu tür durumlarda bizim ``IntoIterator`` trait'ini destekleyip iteratör vermemiz ve dolaşımı da
+bu iteratörle yapmamız gerekir.
+
+iter Metodu ve &T Türü İçin IntoIterator Desteği
+================================================
+
+Anımsanacağı gibi dilimlerde, ``Vec`` gibi ``LinkedList`` gibi veri yapılarında ``iter`` ya da ``iter_mut``
+metotları kullanılarak referans yoluyla dolaşım yapılabiliyordu. Referans yoluyla dolaşım aynı zamanda açıkça
+``&`` ve ya ``&mut`` operatörleriyle de eşdeğer bir biçimde yapılabiliyordu. Örneğin:
+
+.. code-block:: rust
+
+   let v = vec![10, 20, 30, 40, 50];
+
+   for val in v.iter() {
+       print!("{} ", *val);
+   }
+   println!();
+
+Bu işlem işlevsel olarak aşağıdaki gibi de yapılabilmektedir:
+
+.. code-block:: rust
+
+   let v = vec![10, 20, 30, 40, 50];
+
+   for val in &v {
+       print!("{} ", *val);
+   }
+   println!();
+
+Peki bu referans yoluyla dolaşmalar nasıl gerçekleştirilmektedir?
+
+İşte tüketici dolaşmanın yanı sıra referans yoluyla dolaşma için genellikle programcılar kendi türleri içerisinde
+``iter`` ve ``iter_mut`` isminde metotlar yerleştirmektedir. Bu metotlar da referansla dolaşımı sağlayan ve
+``Iterator`` trait'ini destekleyen yapılar türünden değerle geri dönmektedir. Bu durumu bir örnekle açıklayalım.
+Ancak örneği aşağıdaki gibi basit bir yapı üzerinde kurgulayalım:
+
+.. code-block:: rust
+
+   struct Numbers {
+       numbers: [i32; 5],
+   }
+
+   impl Numbers {
+       fn new(numbers: [i32; 5]) -> Self {
+           Numbers {numbers}
+       }
+   }
+
+Görüldüğü gibi burada yapı 5 elemanlı ``i32`` türünden bir dizi alanına sahiptir. Biz bu yapıyı dolaştığımızda
+tüketici biçimde bu dizi içerisindeki elemanları elde edecek olalım. Bunun için ``Numbers`` yapısının
+``IntoIterator`` trait'ini desteklemesi gerekir:
+
+.. code-block:: rust
+
+   impl IntoIterator for Numbers {
+       type Item = i32;
+       type IntoIter = NumbersIterator;
+
+       fn into_iter(self) -> Self::IntoIter {
+           NumbersIterator { numbers: self.numbers, cur_index: 0}
+       }
+   }
+
+   struct NumbersIterator {
+       numbers: [i32; 5],
+       cur_index: usize,
+   }
+
+   impl Iterator for NumbersIterator {
+       type Item = i32;
+
+       fn next(&mut self) -> Option<Self::Item> {
+           if self.cur_index < self.numbers.len() {
+               let prev_index = self.cur_index;
+               self.cur_index += 1;
+               Some(self.numbers[prev_index])
+           }
+           else {
+               None
+           }
+       }
+   }
+
+Görüldüğü gibi ``Numbers`` yapısının ``into_iter`` metodu bize ``NumbersIterator`` türünden bir iteratör
+vermektedir. Verilen iteratörü dolaştığımızda da bu dizinin elemanlarını elde etmekteyiz. Örneğin:
+
+.. code-block:: rust
+
+   let nums = Numbers::new([10, 20, 30, 40, 50]);
+
+   for val in nums {
+       print!("{} ", val);
+   }
+   println!();
+
+Burada dolaşımın ``nums`` değişkenini tükettiğine dikkat ediniz. Aynı dolaşımı ikinci kez yapamayız. Şimdi de
+aşağıdaki gibi referans yoluyla dolaşımı mümkün hale getirmek için yapıya ``iter`` metodu ekleyelim:
+
+.. code-block:: rust
+
+   for r in nums.iter() {
+       print!("{} ", *r);
+   }
+   println!();
+
+Bu ``iter`` metodunun referans yoluyla dolaşımı sağlayabilen bir iteratör geri döndürmesi gerekir:
+
+.. code-block:: rust
+
+   impl Numbers {
+       //...
+       fn iter(&self) -> Iter {
+           Iter { numbers: &self.numbers, cur_index: 0 }
+       }
+   }
+
+   struct NumbersRefIterator<'a> {
+       numbers: &'a [i32],
+       cur_index: usize,
+   }
+
+   impl<'a> Iterator for NumbersRefIterator<'a> {
+       type Item = &'a i32;
+
+       fn next(&mut self) -> Option<Self::Item> {
+           if self.cur_index < self.numbers.len() {
+               let prev_index = self.cur_index;
+               self.cur_index += 1;
+               Some(&self.numbers[prev_index])
+           }
+           else {
+               None
+           }
+       }
+   }
+
+Artık biz ``iter`` metodu yoluyla aynı ``Numbers`` değişkenini birden fazla kez dolaşabiliriz:
+
+.. code-block:: rust
+
+   for r in nums.iter() {
+       print!("{} ", *r);
+   }
+   println!();
+
+   for r in nums.iter() {
+       print!("{} ", *r);
+   }
+   println!();
+
+İşte ``LinkedList`` gibi yapıların ``iter`` metodu da buradaki mantıkla gerçekleştirilmiştir. (``Vec`` yapısında
+``&v`` yapıldığında ``Deref`` dönüştürmesi uygulanmakta ve aslında dilimin ``iter`` metodu
+çalıştırılmaktadır.)
+
+Peki aynı dolaşımın adres alınarak aşağıdaki gibi yapılabilmesini nasıl sağlarız:
+
+.. code-block:: rust
+
+   for r in &nums {
+       print!("{} ", *r);
+   }
+
+Burada ``&nums`` ifadesi ``&Numbers`` türündendir. Bu tür de dolaşılabilir olmadığı için döngüde error
+oluşacaktır. İşte genellikle programcılar bunu ``&T`` türünün (örneğimizde ``&Numbers`` türü) ``IntoIterator``
+trait'ini desteklemesi yoluyla sağlamaktadır. Örneğin:
+
+.. code-block:: rust
+
+   impl<'a> IntoIterator for &'a Numbers {
+       type Item = &'a i32;
+       type IntoIter = NumbersRefIterator<'a>;
+
+       fn into_iter(self) -> Self::IntoIter {
+           NumbersRefIterator { numbers: &self.numbers, cur_index: 0 }
+       }
+   }
+
+Artık biz tıpkı ``LinkedList`` gibi yapılarda olduğu gibi ``Numbers`` yapısı türünden bir değişken ya da değerin
+adresini alarak referans yoluyla dolaşımı sağlayabiliriz:
+
+.. code-block:: rust
+
+   for r in &nums {
+       print!("{} ", *r);
+   }
+   println!();
+
+Bu örnekte bir noktaya dikkat ediniz. Biz aslında bu örnekte ``iter`` metodunu yazmak yerine ``Deref``
+trait'ini ``[T]`` türü için de destekleyebilirdik. Böylece ``nums.iter()`` ifadesinde dizi diliminin ``iter``
+metodu çağrılmış olurdu. Dizi dilimleri de zaten kendiliğinden dolaşılabilir durumdadır. ``Deref`` trait'i
+sayesinde ``&nums`` ifadesi de yine ``&[i32]`` türüne dönüştürülürdü ve işlemler basit bir biçimde
+yapılabilirdi. Ancak bizim bu örnekteki amacımız ``iter`` metodunun ve ``&nums`` gibi bir ifadenin referans
+yoluyla dolaşımı nasıl yaptığını açıklamaktı.
+
+Aşağıda örneği bir bütün olarak veriyoruz.
+
+.. code-block:: rust
+
+   fn main() {
+       let nums = Numbers::new([10, 20, 30, 40, 50]);
+
+       for r in nums.NumbersRefIterator() {
+           print!("{} ", *r);
+       }
+       println!();
+
+       for r in &nums {
+           print!("{} ", *r);
+       }
+       println!();
+
+   }
+
+   struct Numbers {
+       numbers: [i32; 5],
+   }
+
+   impl Numbers {
+       fn new(numbers: [i32; 5]) -> Self {
+           Numbers {numbers}
+       }
+
+       fn NumbersRefIterator(&self) -> NumbersRefIterator {
+           NumbersRefIterator { numbers: &self.numbers, cur_index: 0 }
+       }
+   }
+
+   impl IntoIterator for Numbers {
+       type Item = i32;
+       type IntoIter = NumbersIterator;
+
+       fn into_iter(self) -> Self::IntoIter {
+           NumbersIterator { numbers: self.numbers, cur_index: 0}
+       }
+   }
+
+   struct NumbersIterator {
+       numbers: [i32; 5],
+       cur_index: usize,
+   }
+
+   impl Iterator for NumbersIterator {
+       type Item = i32;
+
+       fn next(&mut self) -> Option<Self::Item> {
+           if self.cur_index < self.numbers.len() {
+               let prev_index = self.cur_index;
+               self.cur_index += 1;
+               Some(self.numbers[prev_index])
+           }
+           else {
+               None
+           }
+       }
+   }
+
+   struct NumbersRefIterator<'a> {
+       numbers: &'a [i32],
+       cur_index: usize,
+   }
+
+   impl<'a> Iterator for NumbersRefIterator<'a> {
+       type Item = &'a i32;
+
+       fn next(&mut self) -> Option<Self::Item> {
+           if self.cur_index < self.numbers.len() {
+               let prev_index = self.cur_index;
+               self.cur_index += 1;
+               Some(&self.numbers[prev_index])
+           }
+           else {
+               None
+           }
+       }
+   }
+
+   impl<'a> IntoIterator for &'a Numbers {
+       type Item = &'a i32;
+       type IntoIter = NumbersRefIterator<'a>;
+
+       fn into_iter(self) -> Self::IntoIter {
+           NumbersRefIterator { numbers: &self.numbers, cur_index: 0 }
+       }
+   }
+
+============
+MyVec Yapısı
+============
+
+Basitleştirilmiş Vektör Yapısı: MyVec
+=====================================
+
+Şimdi de basitleştirilmiş bir vektör veri yapısı oluşturup ona dolaşılabilirlik sağlayalım. Bunun için ``MyVec``
+isimli bir yapı şöyle tanımlanabilir:
+
+.. code-block:: rust
+
+   struct MyVec<T> {
+       vecptr: *mut T,
+       capacity: usize,
+       len: usize,
+   }
+
+İçi boş bir vektör yine geleneksel olarak ``new`` ilişkili fonksiyonuyla yaratılabilir:
+
+.. code-block:: rust
+
+   impl<T> MyVec<T> {
+       fn new() -> Self {
+           MyVec {
+               vecptr: ptr::null_mut(),
+               capacity: 0,
+               len: 0
+           }
+       }
+       //...
+   }
+
+Burada görüldüğü gibi tamamen içi boş olan bir ``MyVec`` değeri oluşturulmaktadır.
