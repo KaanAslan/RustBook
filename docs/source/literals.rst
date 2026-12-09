@@ -70,45 +70,39 @@ türünden kabul edilmektedir. Örneğin:
 
    let a = 3000000000;         // error!
 
-Burada ``3`` milyar değeri `i32`` türünün sınırları dışındadır. Dolayısıyla error oluşacaktır.
+Burada ``3000000000`` milyar değeri ``i32`` türünün sınırları dışındadır. Dolayısıyla error oluşacaktır.
 
-_ Karakteri İle Basamakların Ayrıştırılması
--------------------------------------------
-
-Rust'ta tıpkı Python'da olduğu gibi büyük sayıların daha kolay algılanabilmesi için basamaklar ``'_'`` karakteriyle
+Rust'ta tıpkı Python'da olduğu gibi büyük sayıların daha kolay algılanabilmesi için basamaklar ``_`` karakteriyle
 ayrıştırılabilmektedir. Örneğin:
 
 .. code-block:: rust
 
    let a: u64 = 3_000_000_000;     // geçerli
 
-Burada basamakları ayıran ``'_'`` karakterinin sayı üzerinde bir etkisi yoktur. Tabii ``'_'`` karakteri ile üçerli
-ayrıştırma yapmak zorunlu değildir. Ayrıştırma herhangi bir basamakta bir ya da birden fazla ``'_'`` karakteri
+Burada basamakları ayıran ``_`` karakterinin sayı üzerinde bir etkisi yoktur. Tabii ``_`` karakteri ile üçerli
+ayrıştırma yapmak zorunlu değildir. Ayrıştırma herhangi bir basamakta bir ya da birden fazla ``_`` karakteri
 kullanılarak yapılabilir. Örneğin:
 
 .. code-block:: rust
 
    a = 3_0_0_0_0_0_0_0_0_0;        // geçerli
 
-Sayının sonunda da ``'_'`` karakteri bulunabilir, ancak başında bulunamaz. Yukarıda da belirttiğimiz gibi birden fazla
-``'_'`` karakterinin peşi sıra kullanılmasına da izin verilmiştir. Örneğin:
+Sayının sonunda da ``_`` karakteri bulunabilir, ancak başında bulunamaz. Yukarıda da belirttiğimiz gibi birden fazla
+``_`` karakterinin peşi sıra kullanılmasına da izin verilmiştir. Örneğin:
 
 .. code-block:: rust
 
    a = 3___0_0_0_0_0_0_0_0_0__;        // geçerli
 
-Tabii bu ``'_'`` karakterlerinin amacı okunabilirliği artırmak olduğu için bunlar ``10``'luk sistemde tipik olarak binli
+Tabii bu ``_`` karakterlerinin amacı okunabilirliği artırmak olduğu için bunlar ``10``'luk sistemde tipik olarak binli
 (üçerli) basamakları ayrıştırmak için kullanılmaktadır.
 
 Basamak ayıraçları eski dillerin yeni sürümlerine de zamanla eklenmiştir. Örneğin C++'a C++14 ile C'ye de C23 ile bu
-özellik eklenmiştir. C++'ta' ve C'de basamak ayrıştırmak için ``'`` karakteri kullanılmaktadır. Örneğin:
+özellik eklenmiştir. C++'ta ve C'de basamak ayrıştırmak için ``'`` karakteri kullanılmaktadır. Örneğin:
 
 .. code-block:: c
 
     int a = 1'000'000;       
-
-Tamsayı Sabitlerinde Tür Sonekleri
-----------------------------------
 
 Tamsayı sabitlerinin sonlarına onların türlerini belirten ekler getirilebilmektedir. Bu sonekler tamsayı türlerinin
 isimlerinden oluşmaktadır:
@@ -145,7 +139,7 @@ Biz tamsayı sabitlerinin sonuna yapışık bir biçimde bu sonekleri getirirsek
 
    a = 10u64;
 
-Burada 10 sabitinin açıkça u64 türünden olduğu belirtilmiştir. Örneğin:
+Burada ``10`` sabitinin açıkça ``u64`` türünden olduğu belirtilmiştir. Örneğin:
 
 .. code-block:: rust
 
@@ -157,24 +151,24 @@ Burada a değişkeni i32 türündendir. Fakat örneğin:
 
    let a = 10u32;
 
-Burada ise a değişkeni ``u32`` türündendir.
+Burada ise ``a`` değişkeni ``u32`` türündendir.
 
-Basamakları ayrıştırmak için kullanılan ``'_'`` karakterlerinin sayının sonunda da bulunabileceğini belirtmiştik. Tür
-soneklerinin okunabilirliği bozmasını engellemek amacıyla soneklerden önce ``'_'`` karakteri de kullanılabilir. Örneğin:
+Basamakları ayrıştırmak için kullanılan ``_`` karakterlerinin sayının sonunda da bulunabileceğini belirtmiştik. Tür
+soneklerinin okunabilirliği bozmasını engellemek amacıyla soneklerden önce ``_`` karakterini kullanabilirsiniz. Örneğin:
 
 .. code-block:: rust
 
    let a = 10_u32;
 
-Bazı Rust programcıları soneklerden önce ``'_'`` karakterini kullanmaktadır. Bazı programcılar ise yalnızca büyük
-sabitlerde kullanmayı tercih etmektedir.
+Bazı Rust programcıları soneklerden önce her zaman, bazı Rust programcılar ise yalnızca büyük sabitlerden sonra  ``_`` karakterni 
+kullanmayı tercih etmektedir. 
 
-2'lik, 8'lik ve 16'lık Sistemde Tamsayı Sabitleri
-=================================================
+Tamsayı Sabitlerinin 2'lik, 8'lik ve 16'lık Sistemde Belirtilmesi
+-----------------------------------------------------------------
 
-Tamsayı sabitleri 2'lik (binary) sistemde, 8'lik (octal) sistemde ve 16'lık (hexadecimal) sistemde yazılabilmektedir.
-Bunun için sabitin önüne 2'lik sistem için 0b, 8'lik sistem için 0o ve 16'lık sistem için 0x önekleri getirilmektedir.
-(Bu öneklerin 0B, 0O ve 0X biçiminde büyük harfli biçimleri yoktur.) Örneğin aşağıdaki sabitler geçerlidir:
+Tamsayı sabitleri 2'lik (*binary*) sistemde, 8'lik (*octal*) sistemde ve 16'lık (*hexadecimal*) sistemde yazılabilmektedir.
+Bunun için sabitin önüne 2'lik sistem için ``0b``, 8'lik sistem için ``0o`` ve 16'lık sistem için ``0x`` önekleri getirilmektedir.
+(Bu öneklerin ``0B``, ``0O`` ve ``0X`` biçiminde büyük harfli biçimleri yoktur.) Örneğin aşağıdaki sabitler geçerlidir:
 
 .. code-block:: text
 
@@ -184,9 +178,9 @@ Bunun için sabitin önüne 2'lik sistem için 0b, 8'lik sistem için 0o ve 16'l
    0o712_564
    0xFC_16_FD_32
 
-C'de 0o biçiminde bir önek bulunmadığını sayının başındaki 0'ın 8'lik sistem anlamına geldiğini anımsayınız. Oysa
-Rust'ta sayının başındaki 0 rakamı 8'lik sistem anlamına gelmemektedir. 8'lik sistem için zaten 0o kullanılmaktadır.
-C'de 2'lik sistemde sabit belirtilemiyordu. Ancak C'nin en yeni standardı olan C23 sürümünde bu özellik eklenmiştir.
+C'de ``0o`` biçiminde bir önek bulunmadığını sayının başındaki ``0``'ın ``8``'lik sistem anlamına geldiğini anımsayınız. Oysa
+Rust'ta sayının başındaki ``0`` rakamı ``8``'lik sistem anlamına gelmemektedir. ``8``'lik sistem için ``0o`` kullanılmaktadır.
+C'de eskiden 2'lik sistemde sabit belirtilemiyordu. Ancak C'nin en yeni standardı olan *C23* sürümünde bu özellik eklenmiştir.
 
 Sabitin kaçlık sistemde yazıldığı ile tür arasında bir ilişki yoktur. Örneğin:
 
@@ -194,13 +188,13 @@ Sabitin kaçlık sistemde yazıldığı ile tür arasında bir ilişki yoktur. �
 
    let a = 0x1234;
 
-Buradaki 0x1234 değeri i32 türünün sınırları içerisindedir. Bu nedenle a da i32 türündendir. Örneğin:
+Buradaki ``0x1234`` değeri ``i32`` türünün sınırları içerisindedir. Bu nedenle a da ``i32`` türündendir. Örneğin:
 
 .. code-block:: rust
 
    let a = 0x123456789;        // error!
 
-Buradaki sayı i32 türünün sınırları dışındadır. Dolayısıyla bu bağlama error oluşturacaktır. Örneğin:
+Buradaki sayı ``i32`` türünün sınırları dışındadır. Dolayısıyla bu bağlama işlemi error oluşturacaktır. Örneğin:
 
 .. code-block:: rust
 
@@ -209,7 +203,7 @@ Buradaki sayı i32 türünün sınırları dışındadır. Dolayısıyla bu bağ
 
    b = a + 0x10;           // geçerli
 
-Buradaki ``0x10`` aslında 10'luk sistemdeki 16 sayısıdır. Dolayısıyla bu bağlamda bu sayı ``i8`` türünün sınırları
+Buradaki ``0x10`` aslında 10'luk sistemdeki ``16`` sayısıdır. Dolayısıyla bu bağlamda bu sayı ``i8`` türünün sınırları
 içerisinde olduğu için ``i8`` sabit olarak ele alınacaktır.
 
 Tabii biz 2'lik, 8'lik ve 16'lık sistemlerde yazdığımız sabitlerin sonuna da yine tür ekleri getirebiliriz. Örneğin:
@@ -218,14 +212,14 @@ Tabii biz 2'lik, 8'lik ve 16'lık sistemlerde yazdığımız sabitlerin sonuna d
 
    let a = 0x123456789u64;
 
-Burada artık sabit u64 türündendir. Tabii basamak ayıraçları yine bu sistemlerde yazılan sayılarda da kullanılabilir.
+Burada artık sabit ``u64`` türündendir. Basamak ayıraçları yine bu sistemlerde yazılan sayılarda da kullanılabilir.
 Örneğin 2'lik sistemdeki sayıların dörderli biçimde gruplanması bir gelenektir:
 
 .. code-block:: rust
 
    let a = 0b_1010_0101;
 
-Burada ``a`` ``i32`` türündendir.
+Burada ``a`` değişkeni ``i32`` türündendir.
 
 Gerçek Sayı Sabitleri
 =====================
@@ -263,10 +257,10 @@ kalırsa bu durum derleme aşamasında error oluşturmaktadır. Örneğin:
    let a: f32 = 1e50;      // error!
 
 Burada ``1e50`` sabiti basamaksal olarak ``f32`` türünün sınırları içerisinde kalmamaktadır. Bu nedenle bu sabit ataması
-error ile sonuçlanacaktır. Eğer noktalı sayı basamaksal değil de mantis bakımından ``f32`` türü ile ifade edilemiyorsa 
-bu durum error oluşturmaz. ``f32`` ile ifade edilebilen ona en yakın değer elde edilir. (Bu durumda ``f32`` türüne 
-dönüştürme kuralı uygulanmaktadır. Bu dönüştürme kuralını tür dönüştürme operatörünü anlatırken ele alacağız.) Diğer 
-pek çok dilde olduğu gibi ``'.'`` karakterinin sağına bir şey yazılmazsa sabit sanki ``.0`` gibi ele alınmaktadır. 
+error ile sonuçlanacaktır. Eğer noktalı sayı basamaksal değil de mantis bakımından (yani duyarlılık bakımından) ``f32`` türü 
+ile ifade edilemiyorsa bu durum error oluşturmaz. ``f32`` ile ifade edilebilen ona en yakın değer elde edilir. (Bu durumda 
+``f32`` türüne dönüştürme kuralı uygulanmaktadır. Bu dönüştürme kuralını tür dönüştürme operatörünü anlatırken ele alacağız.) Diğer 
+pek çok dilde olduğu gibi ``.`` karakterinin sağına bir şey yazılmazsa sabit sanki ``.0`` gibi ele alınmaktadır. 
 Örneğin:
 
 .. code-block:: rust
@@ -279,35 +273,35 @@ Ancak gerçek sayı sabitlerinde noktanın solu boş bırakılamaz. Örneğin:
 
    let a: f64 = .10;       // error!
 
-Tabii noktanın solundaki ve sağındaki sayılarda istenildiği kadar ``'_'`` ile ayrıştırma yapılabilir. Örneğin:
+Tabii noktanın solundaki ve sağındaki sayılarda istenildiği kadar ``_`` karakterş ile ayrıştırma yapılabilir. Örneğin:
 
 .. code-block:: rust
 
    let a: f64 = 123_456.789_012;       // geçerli
 
-Ancak noktadan hemen sonra ``'_'`` ayrıştırma karakteri kullanılamamaktadır. Örneğin:
+Ancak noktadan hemen sonra ``_`` ayrıştırma karakteri kullanılamamaktadır. Örneğin:
 
 .. code-block:: rust
 
    let a: f64 = 1._234;       // error!
 
 let deyiminde değişkenin türü belirtilmezse ve verilen ilkdeğer sonek içermeyen bir noktalı sayı ise bu durumda sabit
-f64 türünden kabul edilir, değişken de o türden olur. Örneğin:
+``f64`` türünden kabul edilir, değişken de o türden olur. Örneğin:
 
 .. code-block:: rust
 
    let a = 3.14;
 
-Burada a değişkeni f64 türündendir.
+Burada a değişkeni ``f64`` türündendir.
 
 Gerçek Sayı Sabitlerinde Tür Sonekleri
-======================================
+--------------------------------------
 
-Gerçek sayı sabitlerinin sonuna da onların türünü belirten tür soneki getirilebilmektedir. Bunun için aşağıdaki iki tür
+Gerçek sayı sabitlerinin sonuna da onların türünü belirten tür sonekleri getirilebilmektedir. Bunun için aşağıdaki iki tür
 soneki kullanılmaktadır:
 
-* f32
-* f64
+| ``f32``
+| ``f64``
 
 Örneğin:
 
@@ -315,14 +309,14 @@ soneki kullanılmaktadır:
 
    let a = 3.14f32;
 
-Burada a değişkeni artık ``f32`` türünden olacaktır. Halbuki örneğin:
+Burada ``a`` değişkeni artık ``f32`` türünden olacaktır. Halbuki örneğin:
 
 .. code-block:: rust
 
    let a = 3.14;
 
-Burada a değişkeni f64 türünden olur. Tabii yine tür sonekinden önce okunabilirliği artırmak için ``'_'`` ile ayrıştırma
-tercih edilebilir. Örneğin:
+Burada ``a`` değişkeni ``f64`` türünden olacaktır. Tabii yine tür sonekinden önce okunabilirliği artırmak için ``_`` karakteri 
+ile ayrıştırma tercih edilebilir. Örneğin:
 
 .. code-block:: rust
 
@@ -343,31 +337,31 @@ olsak bile eğer sabit basamaksal olarak soneke ilişkin türün sınırları d�
 
    let a: f32 = 1e50;      // error! sabit f32 sınırlarını basamaksal olarak aşıyor
 
-C'de gerçek sayı soneklerini (f ve lf) kullanabilmek için sabitin nokta içermesi gerekmektedir. Rust'ta sabit nokta
+C'de gerçek sayı soneklerini (``f`` ve ``lf``) kullanabilmek için sabitin nokta içermesi gerekmektedir. Rust'ta sabit nokta
 içermese de sabitin sonuna ``f32`` ve ``f64`` sonekleri getirilebilmektedir. Örneğin:
 
 .. code-block:: rust
 
    let f: f64 = 1f64;       // geçerli
 
-Üstel Biçimde Gerçek Sayı Sabitleri
-===================================
+Gerçek Sayı Sabitlerinin Üztel Biçimde Belirtilmesi
+---------------------------------------------------
 
 Pek çok programlama dilinde olduğu gibi Rust'ta da gerçek sayı sabitleri (``f32`` ve ``f64`` türünden sabitler) üstel 
-biçimde belirtilebilmektedir. Gerçek sayı sabitleri üstel biçimde belirtilirken e ya da E harfi 10'un kuvveti anlamına
+biçimde belirtilebilmektedir. Gerçek sayı sabitleri üstel biçimde belirtilirken ``e`` ya da ``E`` harfi ``10``'un kuvveti anlamına
 gelmektedir. Örneğin:
 
 .. code-block:: rust
 
    let f = 1.23e12;
 
-Bu sabit ``1.23 * 10^12`` anlamına gelmektedir. Örneğin:
+Bu sabit ``1.23 × 10¹²`` anlamına gelmektedir. Örneğin:
 
 .. code-block:: rust
 
    let f = 1.23e-12;
 
-Bu sabit ``1.23 * 10^-12`` anlamına gelmektedir. Gerçek sayı sabitleri üstel biçimde belirtilirken yine basamak ayıracı
+Bu sabit ``1.23 × 10⁻¹²`` anlamına gelmektedir. Gerçek sayı sabitleri üstel biçimde belirtilirken yine basamak ayıracı
 olarak ``_`` karakteri kullanılabilmektedir. Aşağıdaki sabitte her ne kadar basamak ayıraçlarının kullanılması
 gereksizse de sabit geçerlidir:
 
@@ -383,27 +377,27 @@ olarak ele alınmaktadır. Örneğin:
    let f: f64 = 1e5;       // geçerli
    let f: i64 = 1e5;       // error!
 
-bool Sabitleri
-==============
+bool Türden Sabitler
+====================
 
-Rust'ta bool türden iki sabit vardır. Bunlar true ve false anahtar sözcükleridir. Örneğin:
+Rust'ta ``bool`` türden iki sabit vardır. Bunlar ``true`` ve ``false`` anahtar sözcükleridir. Örneğin:
 
 .. code-block:: rust
 
    let b = true;
 
-Burada b değişkeni bool türdendir.
+Burada ``b`` değişkeni ``bool`` türdendir.
 
 Karakter Sabitleri
 ==================
 
-Bir Unicode karakter tek tırnak içerisine alınırsa char türden sabit belirtir. Örneğin:
+Bir Unicode karakter tek tırnak içerisine alınırsa ``char`` türden sabit belirtir. Örneğin:
 
 .. code-block:: rust
 
    let c = 'x';
 
-Burada c değişkeni char türdendir. Rust'ta da diğer bazı dillerde olduğu gibi tek tırnağın içerisinde ters bölü karakter
+Burada ``c`` değişkeni ``char`` türdendir. Rust'ta da diğer bazı dillerde olduğu gibi tek tırnağın içerisinde ters bölü karakter
 sabitleri kullanılabilmektedir. Ancak Rust'ta biz C'deki tüm ters bölü karakterlerini kullanamamaktayız. Rust'ta
 kullanabileceğimiz ters bölü karakterleri şunlardır:
 
@@ -419,7 +413,7 @@ kullanabileceğimiz ters bölü karakterleri şunlardır:
 
 Diğer dillerde olduğu gibi tek tırnak içerisinde Unicode kod numarası belirtilerek de herhangi bir Unicode karakterden
 karakter sabiti oluşturulabilmektedir. Bunun için tek tırnak içerisinde önce ``\u`` sonra da küme parantezleri
-içerisinde Unicode kod numarası girilmelidir. Örneğin:
+içerisinde karakterin Unicode kod numarası girilmelidir. Örneğin:
 
 .. code-block:: rust
 
@@ -427,14 +421,10 @@ içerisinde Unicode kod numarası girilmelidir. Örneğin:
 
    println!("{}", c);      // 木
 
-==================================
-Byte Sabitleri ve String Sabitleri
-==================================
+Byte Sabitleri 
+==============
 
-Byte Sabitleri (Byte Literals)
-==============================
-
-Tek tırnak içerisine bir ASCII karakteri yerleştirilip başına da bununla yapışık b karakteri getirilirse bu biçimdeki
+Tek tırnak içerisine bir ASCII karakteri yerleştirilip başına da bununla yapışık ``b`` karakteri getirilirse bu biçimdeki
 sabitlere Rust'ta *byte sabitleri (byte literals)* denilmektedir. Byte sabitleri ``u8`` türündendir. Byte sabitleri tek
 tırnak içerisindeki ASCII karakterinin kod numarasına ilişkin bir sayı belirtirler. Örneğin:
 
@@ -446,16 +436,16 @@ tırnak içerisindeki ASCII karakterinin kod numarasına ilişkin bir sayı beli
 
 Burada ``b'a'`` sabiti bir byte sabitidir. Byte sabitler ``u8`` türünden kabul edildikleri için biz onları ancak ``u8``
 türünden bir değişkene atayabiliriz. Byte sabitlerinde tek tırnak içerisine yalnızca standart ASCII karakterlerinden 
-biri yerleştirilebilir. Yani tek tırnak içine yerleştirilecek karakterin Unicode kod numarasının [0, 127] aralığında 
+biri yerleştirilebilir. Yani tek tırnak içine yerleştirilecek karakterin Unicode kod numarasının ``[0, 127]`` aralığında 
 olması gerekir. Örneğin:
 
 .. code-block:: rust
 
    let b: u8 = b'ş';                // error!
 
-Burada ``'ş'`` karakteri bir ASCII karakter olmadığı için byte sabit geçersiz bir biçimde oluşturulmuştur. Tabii Rust'ın
+Burada ``'ş'`` karakteri bir standart ASCII karakter olmadığı için byte sabit geçersiz bir biçimde oluşturulmuştur. Tabii Rust'ın
 yukarıda belirtmiş olduğumuz ters bölü karakter sabitleri aynı zamanda ASCII karakterleri olduğu için byte sabit olarak
-kullanılabilir. Örneğin:
+kullanılabilmektedir. Örneğin:
 
 .. code-block:: rust
 
@@ -468,7 +458,7 @@ yerleştirilemez. Örneğin:
 
    let b: u8 = b'\u{61}';           // error!
 
-``'a'`` gibi bir sabitin char türden olduğuna ama ``b'a'`` biçiminde bir sabitin ``u8`` türünden olduğuna dikkat ediniz.
+``'a'`` gibi bir sabitin ``char`` türden olduğuna ama ``b'a'`` biçiminde bir sabitin ``u8`` türünden olduğuna dikkat ediniz.
 
 Aşağıdaki bağlamaya dikkat ediniz:
 
@@ -476,7 +466,7 @@ Aşağıdaki bağlamaya dikkat ediniz:
 
    let b: u8 = b'a';
 
-Burada aslında b'nin içerisinde 97 sayısı vardır. Biz b'yi yazdırırsak 97 görürüz. Örneğin:
+Burada aslında ``b``'nin içerisinde ``97`` sayısı vardır. Biz ``b``'yi yazdırırsak ``97`` görürüz. Örneğin:
 
 .. code-block:: rust
 
@@ -488,24 +478,23 @@ Peki o halde yukarıdaki bağlamanın aşağıdakinden ne farkı vardır?
 
    let b: u8 = 97;
 
-Aslında bu iki bağlama arasında işlevsel bir farklılık yoktur. Ancak byte sabitler özellikle standart ASCII
+Aslında bu iki bağlama arasında işlevsel bir farklılık yoktur. Ancak byte sabitleri özellikle standart ASCII
 karakterlerin kod numaralarının oluşturulması için tercih edilmektedir. Yani bağlamına göre ``b'a'`` gibi bir sabit
 amaçlanan şeyi daha iyi ifade edebilecektir.
 
 Byte sabitlerini oluştururken tek tırnak içerisine yalnızca ASCII karakterlerinin yazılabileceğini belirtmiştik. Ancak
-eğer istenirse [128, 255] arasındaki kod numaraları ``'\xHH'`` (Burada HH iki hex digit belirtmektedir) biçiminde de
+eğer istenirse ``[128, 255]`` arasındaki kod numaraları ``'\xHH'`` (Burada ``HH`` iki hex digit belirtmektedir) biçiminde de
 belirtilebilir. Örneğin:
 
 .. code-block:: rust
 
    let b: u8 = b'\xFC';        // geçerli
 
-Byte sabitleri Python'da uzun süredir bulunmaktadır. Tabii Python'da bir byte'lık başka bir tür olmadığı için oradaki
-byte türü ve byte sabitlerinin yeri başka biçimde doldurulamamaktadır. Python'da byte sabitlerin öneki ``'b'`` ya da 
-``'B'`` olabilmektedir. Halbuki Rust'ta bu önek yalnızca ``'b'`` biçimindedir.
+Byte sabitleri Python'da uzun süredir bulunmaktadır. Python'da byte sabitlerin öneki ``'b'`` ya da `
+`'B'`` olabilmektedir. Halbuki Rust'ta bu önek yalnızca ``'b'`` biçimindedir.
 
-String Sabitleri (String Literals)
-==================================
+String Sabitleri 
+================
 
 Rust'ta iki tırnak içerisine yazılmış olan karakterlere iki tırnaklarıyla birlikte *string sabiti (string literal)*
 denilmektedir. Daha önceden de belirttiğimiz gibi Rust iki tırnak içerisindeki karakterleri Unicode UTF-8 kodlamasıyla
