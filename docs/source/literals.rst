@@ -697,9 +697,108 @@ oluşturulması gerekir. Örneğin:
    let bs: &[u8] = b"ağrı dağı";       // error!
 
 Burada byte string'in içerisinde Türkçe karakterler bulundurulmuştur. Ancak byte sabitlerinde olduğu gibi byte string
-sabitlerinde de ``[128, 255]`` arasındaki karakterler ``\xHH`` (Burada HH iki hex digit belirtmektedir) biçiminde ifade
+sabitlerinde de ``[128, 255]`` arasındaki karakterler ``\xHH`` (Burada ``HH`` iki hex digit belirtmektedir) biçiminde ifade
 edilebilir. Örneğin:
 
 .. code-block:: rust
 
    let bs: &[u8] = b"abc\xFF\xFCdef";       // geçerli
+
+Saf Byte String Sabitleri
+-------------------------
+
+Byte string sabitleri de *saf (raw)* biçimde oluşturulabilmektedir. Bunlara *saf byte string sabitleri (raw byte string
+literals)* denilmektedir. Bunun için iki tırnağa yapışık ``br`` öneki bulundurulmaktadır. Buradaki semantik saf string
+sabitlerinde olduğu gibidir. Yani iki tırnağın içerisindeki ters bölü karakterleri ters bölü karakter sabitleri olarak
+değil gerçekten ters bölü karakterleri olarak ele alınmaktadır. Örneğin:
+
+.. code-block:: rust
+
+   let bs: &[u8] = br"a\nb";
+
+Buradaki ``\n`` *new line* karakterini değil ``\`` ve ``n`` karakterlerini belirtmektedir. Dolayısıyla burada byte string'i ``3``
+uzunlukta değil ``4`` uzunluktadır.
+
+Yine saf byte string sabitlerinde ``br`` önekinden sonra bunlara yapışık bir ya da birden fazla ``#`` karakteri
+bulundurulabilir. Saf string sabitlerinde olduğu gibi bu da iki tırnak içerisinde iki tırnak karakterinin daha kolay
+kullanılmasını sağlamaktadır. Örneğin:
+
+.. code-block:: rust
+
+   let bs: &[u8] = br#"ankara""#;
+   let bs: &[u8] = br##""#"##;
+
+C String Sabitleri 
+------------------
+
+Rust'ı C Programlama Dili ile birlikte kullanabilmek için C tarzı string'ler de bulundurulmuştur. Bunlara *C string
+sabitleri (C string literals)* denilmektedir. C string sabitleri iki tırnağın soluna onunla yapışık c harfi getirilerek
+oluşturulmaktadır. Örneğin:
+
+.. code-block:: rust
+
+   let cs = c"ankara";
+
+C String sabitleri ``&CStr`` türündendir. Yani ``CStr`` türünden bir dilim referansı belirtmektedir. Ancak ``CStr`` türü ``ffi`` isimli
+modülün içerisindedir ve otomatik olarak derleyici tarafından tanınmamaktadır. (Bu durum *prelude* denilen bir konu
+içerisinde ileride ayrı bir başlık halinde ele alınacaktır.) ``CStr`` türü ``std::ffi`` modülünün içerisinde tanımlanmıştır. Bu
+tür ``std::ffi::CStr`` biçiminde niteliklendirme yapılarak kullanılabilir ya da ileride de göreceğimiz gibi
+niteliklendirmeyi ortadan kaldırıp kolay bir kullanım oluşturmak için aşağıdaki gibi ``use`` bildiriminden de faydalanılabilir. 
+
+.. code-block:: rust
+
+   use std::ffi::CStr;
+
+``ffi`` sözcüğü *foreign function interface* sözcüklerinden kısaltılmıştır. Aslında C string sabitlerinin normal string
+sabitlerinden en önemli farklılığı C string sabitlerinin sonunda ``'\0'`` (*null* karakter) bulunmasıdır. Yani bu
+sabitlerde Rust derleyicisi yazının sonuna ``'\0'`` karakterini de yerleştirmektedir. Böylece örneğin biz C'de yazılmış
+ve parametresi ``char *`` ya da ``const char *`` türünden olan fonksiyonlara C'deki beklentiyi karşılamak için ``'\0'``
+ile biten bir C string sabiti gönderebiliriz. C'de yazılmış olan fonksiyonların Rust'tan, Rust'ta yazılmış olan
+fonksiyonların C'den kullanılabilmesi kitabımızda ileride ayrı bir başlık altında ele alınacaktır.
+
+Saf C String Sabitleri
+----------------------
+
+C String sabitleri de *saf (raw)* biçimde kullanılabilmektedir. Bunun için iki tırnağa yapışık onun önüne ``cr`` öneki
+getirilmektedir. Semantik tamamen diğer saf string'lerde olduğu gibidir. Örneğin:
+
+.. code-block:: rust
+
+   let cs: &std::ffi::CStr = cr"a\nb";
+
+Burada ``\n`` karakterleri *new line* karakterini değil ayrı ayrı ``\`` ve ``n`` karakterlerini belirtmektedir. Yine aynı
+biçimde C string sabitlerinde de yazının içerisinde iki tırnak karakterinin kolay kullanılması için iki tırnakların
+başına ve sonuna aynı sayıda ``#`` karakteri getirilebilmektedir. Örneğin:
+
+.. code-block:: rust
+
+   let cs: &std::ffi::CStr = cr#""ankara""#;       // geçerli
+   let cs: &std::ffi::CStr = cr##""#"##;           // geçerli
+
+never Türüneden Sabit Yoktur
+----------------------------
+
+Rust'ta never türünden (``!`` türünden) bir sabit ya da değer yoktur. Yani Rust'ta ``!`` bir değer değil tür belirtmektedir.
+Never türünden bir değerin olmamasının nedeni bu türün "akış buradan devam etmeyecek" anlamına gelmesindendir.
+
+.. admonition:: Terminolojiye İlişkin Not
+   :class: note
+
+   Rust terminolojisine yönelik önemli bir noktaya değinmek istiyoruz. C'de çokça kullanılan *nesne (object)* terimi
+   Rust'ta kullanılmamaktadır. Rust'ta bellekte yer kaplayan ve bir isimle erişilebilen bölgelere *değişken
+   (variable)*, bellekte yer kaplayan ancak ismi olmayan nesnelere ve sabitlere ise *değer (value)* denilmektedir.
+   Eğer hem değişken hem de değeri kastetmek istiyorsanız *ifade (expression)* terimini kullanabilirsiniz. Aşağıda
+   C'deki terimlerin Rust karşılıklarını veriyoruz:
+
+   =============== ===============
+   C               Rust
+   =============== ===============
+   Nesne           Değişken
+   Geçici nesne    Değer
+   Sabit           Sabit/Değer
+   İfade           İfade
+   =============== ===============
+
+   Örneğin biz C'de "bir yapı nesnesi*s derken Rust'ta "bir yapı değişkeni* deriz. C'de "fonksiyon bir yapı nesnesine
+   geri döner" derken Rust'ta "fonksiyon bir yapı değerine geri döner" deriz.
+

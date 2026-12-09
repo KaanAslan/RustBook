@@ -33,3 +33,5 @@
    basictypes
    declaration
    literals
+   functions
+   
