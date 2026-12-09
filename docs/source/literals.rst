@@ -675,8 +675,8 @@ Burada artık string ``##"`` ile başlatıldığı için bitimi de ``"##`` ile y
 Saf string'lerin farklı bir tür belirtmediğine yalnızca yazının içeriği konusunda etkili olduğuna dikkat ediniz. Normal
 string'ler de saf string'ler de ``&str`` türündendir.
 
-Byte String Sabitleri (Byte String Literals)
---------------------------------------------
+Byte String Sabitleri
+---------------------
 
 Rust'ta diğer bir string sabiti de *byte string sabiti (byte string literals)* denilen sabittir. Bu sabitlere kısaca
 *byte string'ler* de denilmektedir. Byte string'ler iki tırnağın önünde ona yapışık bir biçimde ``b`` öneki ile
