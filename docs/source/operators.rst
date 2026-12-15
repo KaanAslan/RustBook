@@ -482,3 +482,76 @@ Rust'ta da durum böyledir. Örneğin:
    result = a + b > c + d;
 
 Burada ``a + b`` ile ``c + d`` karşılaştırılmaktadır.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Operatörler
+     - Associativity
+   * - ``()``
+     - Soldan Sağa
+   * - ``-``
+     - Sağdan Sola
+   * - ``* / %``
+     - Soldan Sağa
+   * - ``+ -``
+     - Soldan Sağa
+   * - ``< > >= <= == !=``
+     - Parantezsiz Kombine Edilemez
+   * - ``=``
+     - Sağdan Sola
+
+Tüm iki operand'lı aritmetik operatörlerde olduğu gibi karşılaştırma operatörlerinin de operand'larının aynı türden
+olması gerekir. Aksi takdirde error oluşur. Örneğin:
+
+.. code-block:: rust
+
+   let a: i32 = 10;
+   let b: i16 = 20;
+   let result: bool;
+
+   result = a > b;     // error! operand'lar farklı türlerden
+
+Rust'ta karşılaştırma operatörlerinin operand'ları ``bool`` türden de olabilmektedir. Karşılaştırma ``true`` değerinin
+``false`` değerinden büyük olduğu kabulü ile yapılmaktadır. Örneğin:
+
+.. code-block:: rust
+
+   let mut result: bool;
+
+   result = true > false;
+   println!("{}", result);     // true
+
+   result = true == true;
+   println!("{}", result);     // true
+
+Karşılaştırma operatörlerinin parantezsiz kombine edilemediğini belirtmiştik. Ancak parantezler kullanılarak bir
+karşılaştırma operatörünün ürettiği ``bool`` değer diğer bir karşılaştırma operatörüne operand yapılabilmektedir. Örneğin:
+
+.. code-block:: rust
+
+   let result: bool;
+
+   result = (true > false) == true;
+   println!("{}", result);     // true
+
+Ancak böylesi kullanımlara çok seyrek gereksinim duyulmaktadır.
+
+Mantıksal Operatörler
+---------------------
+
+Rust'ta da tıpkı C, Java ve C#'ta olduğu gibi üç mantıksal operatör vardır:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Operatör
+     - Açıklama
+   * - ``!``
+     - Mantıksal NOT operatörü
+   * - ``&&``
+     - Mantıksal AND operatörü
+   * - ``||``
+     - Mantıksal OR operatörü
+
+     
