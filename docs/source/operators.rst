@@ -56,7 +56,7 @@ operand'ları ise ``a`` ve ``b * c``'dir.
 Operand sayılarına göre operatörler üç gruba ayrılmaktadır:
 
 | **1.** İki Operand'lı operatörler (Binary Operators)
-| **2.** 2) Tek Operand'lı Operatörler (Unary Operators)
+| **2.** Tek Operand'lı Operatörler (Unary Operators)
 | **3.** Üç operand'lı Operatörler (Ternary Operators)
 
 Operatörlerin büyük bölümü iki operand'lıdır. Örneğin biz ``*`` operatörünü kullanırken onun soluna ve sağına iki
