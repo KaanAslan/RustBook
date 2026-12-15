@@ -1,9 +1,5 @@
 
 
-Metotlar
-========
-
-
 Operatörler
 ===========
 

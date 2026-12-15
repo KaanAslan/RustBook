@@ -1,10 +1,9 @@
-###############
-**Deyimler**
-###############
+########################
+**İfadeler ve Deyimler**
+########################
 
-Bu bölümde Rust'ta *deyimler (statements)* konusunu ele alacağız. Rust'ın ifadesel bir dil olduğunu belirtmiştik. Bu nedenle
-bölümün başında önce *ifade (expression)* kavramını açıklayacağız.
-
+Bu bölümde önce *ifade (expression)* kavramını açıklayacağız, sonra *deyimler (statements)* konusuna bir giriş yapacağız.
+Rust'ın kontrol deyimlerini ise operatörler konusundan sonra ayrı bir bölümde ele alacağız.
 
 İfade Nedir?
 ============

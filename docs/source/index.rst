@@ -34,4 +34,5 @@
    declaration
    literals
    functions
-   statements
+   expressionsstatements
+   operators
