@@ -5,25 +5,12 @@
 Operatörlerin Konumuna Göre Sınıflandırılması
 =============================================
 
-Operatörler konumlarına göre de üçe ayrılmaktadır:
 
-1) Araek Operatörler (Infix Operators)
-2) Önek Operatörler (Prefix Operators)
-3) Sonek Operatörler (Postfix Operators)
-
-Araek operatörler operand'larının arasına getirilerek kullanılır. Örneğin ``/`` operatörü araek bir operatördür. Biz bu
-operatörü ``a / b`` biçiminde kullanırız. Operand'ının önüne getirilerek kullanılan operatörlere önek operatörler denir.
-Örneğin ``!`` operatörü işaret ``-`` operatörü önek operatörlerdir. Bazı operatörler ise operand'larının sonuna
-getirilerek kullanılmaktadır. Bunlara da sonek operatörler denir. Örneğin fonksiyon çağırma operatörü ve ``[]``
-operatörü sonek operatörlerdir.
 
 Operatörlerin Açıklanma Biçimi
 ==============================
 
-Programlama dillerinde operatörler açıklanırken önce operatörün yukarıda belirttiğimiz üç sınıflandırmada da nereye
-düştüğü belirtilir. Sonra operatörün ne yaptığı ve diğer özellikleri açıklanır. Örneğin */ operatörü iki operand'lı
-araek (binary infix) bir operatördür, soldaki operand'ın sağdaki operand'a bölüm değerini üretir* gibi. Örneğin *işaret
-- operatörü tek operand'lı önek (unary prefix) bir operatördür, operand'ının negatif değerini üretir* gibi.
+
 
 Operatörlerin Öncelik İlişkisi
 ==============================
