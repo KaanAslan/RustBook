@@ -6,62 +6,21 @@
 
 
 
-``&&`` ve ``||`` operatörleri iki operand'lı araek (binary infix), ``!`` operatörü ise tek operand'lı önek (unary
-prefix) operatörlerdir. ``&&`` ve ``||`` operatörleri öncelik tablosunda karşılaştırma operatörlerinden daha düşük
-öncelikli, ``!`` operatörü ise aritmetik operatörlerden daha yüksek önceliklidir:
 
-======================== ==============================
-Operatörler              Associativity
-======================== ==============================
-``()``                   Soldan Sağa
-``- !``                  Sağdan Sola
-``* / %``                Soldan Sağa
-``+ -``                  Soldan Sağa
-``< > >= <= == !=``      Parantezsiz Kombine Edilemez
-``&&``                   Soldan Sağa
-``||``                   Soldan Sağa
-``=``                    Sağdan Sola
-======================== ==============================
 
-Bu operatörlerin operand'ları bool türden olmak zorundadır. Bu operatörler bool türden değer üretirler.
+
+
 
 Kısa Devre (Short Circuit) Özelliği
 -----------------------------------
 
-``&&`` ve ``||`` operatörlerinin diğer dillerde olduğu gibi *kısa devre (short circuit)* özelliği vardır. Bu
-operatörlerin önce sol tarafındaki ifade yapılır. Eğer ``&&`` operatörünün sol tarafındaki ifade ``false`` ise, ``||``
-operatörünün sağ tarafındaki ifade ``true`` ise bunların sağ tarafındaki ifade hiç yapılmaz, sonuç hemen belirlenir.
-Tabii ``&&`` operatörünün solundaki ifade ``true`` ise ``||`` operatörünün sol tarafındaki ifade ``false`` ise gerçekten
-bu operatörlerin sağ tarafındaki ifadeler de yapılır. Örneğin:
 
-.. code-block:: rust
 
-   result = foo() || bar();
 
-Burada ``foo`` ve ``bar`` fonksiyonlarının geri dönüş değerlerinin bool türden olması zorunludur. Önce ``foo``
-fonksiyonu çağrılır. Eğer bu fonksiyondan ``true`` değeri elde edilirse ``bar`` fonksiyonu hiç çağrılmaz.
 
-``&&`` ve ``||`` operatörleri kombine edildiğinde soldaki operatörün sol tarafı önce yapılmaktadır. Bu durum kişilere
-tuhaf gelebilmektedir. Örneğin:
 
-.. code-block:: rust
 
-   result = foo() || bar() && tar();
 
-Her ne kadar ``&&`` operatörü ``||`` operatöründen daha yüksek öncelikliyse de burada önce ``foo`` fonksiyonu çağrılır.
-Eğer ``foo`` ``true`` değere geri dönerse diğer fonksiyonlar hiç çağrılmaz. Eğer ``foo`` ``false`` değerine geri dönerse
-bu durumda ``bar`` fonksiyonu çağrılır. ``bar`` da ``true`` değerine geri dönerse ``tar`` fonksiyonu çağrılır. Ancak
-``bar`` ``false`` değerine geri dönerse ``tar`` fonksiyonu çağrılmaz. Bu durum size ``&&`` operatörünün ``||``
-operatörüne göre öncelikli olmasıyla çelişiyormuş gibi gelebilir. Ancak aslında önce ``&&`` operatörünün yapılmasıyla
-önce ``||`` operatörünün sol tarafının yapılması arasında elde edilen sonuç bakımından bir farklılık yoktur. Önce
-``foo`` fonksiyonun çağrılması bu sonucun daha hızlı elde edilmesine yol açmaktadır. Biz önce ``&&`` sonra ``||``
-operatörünün işletildiğini varsayalım:
-
-.. code-block:: text
-
-   İ1: bar() && tar()
-   İ2: foo() || İ1
-   İ3: result = İ2
 
 ``&&`` operatörünün ve ``||`` operatörünün önce sol tarafı yapılmak zorundadır. Bunun da tek yolu aslında önce ``foo``
 fonksiyonun çağrılmasıdır. Örneğin:
