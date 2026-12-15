@@ -176,3 +176,47 @@ verilmemektedir. Çünkü zaten öncelik çoğu durumda BNF gramerinden doğal o
 öncelik tablosunu da oluşturmaktadır. Ancak *The Rust Reference* dokümanlarında operatörler arasındaki öncelik ilişkisi
 ayrı bir başlık altında bir tabloyla açıklanmıştır.
 
+Rust'ta İşlem Öncesi Otomatik Tür Dönüştürmesi Yoktur
+=====================================================
+
+Rust'ta daha önceden de belirttiğimiz gibi iki operand'lı operatörlerin operand'ları aynı türden olmak zorundadır.
+Dolayısıyla Rust'ta *işlem öncesi otomatik tür dönüştürmesi (usual arithmetic conversion)* yoktur. Benzer biçimde
+Rust'ta *işlem öncesinde int türüne dönüştürme (integral promotion)* biçiminde de bir kural da yoktur. Örneğin C'de biz
+``int`` ile ``long`` türlerini aritmetik işleme sokarsak ``long`` türünden bir değer elde ederiz. Ancak Rust'ta ``i64`` 
+ile ``i32`` türlerini zaten işleme sokamayız. Rust'ta operand'lar aynı türden olmak zorunda olduğu için işlemin sonucu
+da her zaman aynı türden olur. Örneğin Rust'ta iki ``i8`` türünden değeri toplarsak sonuç ``i8`` türünden olur. Fakat örneğin C'de
+``char`` türünden değer toplanırsa *int türüne yükseltme kuralı* gereği sonuç ``int`` türünden elde edilir.
+
+İki Operand'lı Operatörlerde Operand'ların Ele Alınma Sırası
+============================================================
+
+C'de ve C++17'ye kadar C++'ta aritmetik operatörlerin operand'larının ele alınış sırası *belirsiz (unspecified)*
+bırakılmıştır. C ve C++ programcılarının önemli bir bölümü operatörlerin öncelik tablosunun etkisi altında kalarak bu
+kuralı yanlış bilmektedir. Çünkü operatörlerin öncelik tablosu pratik bir anlatım sağlamak için oluşturulmuştur; durumu
+kesin betimlemek için yetersiz kalmaktadır. Örneğin:
+
+.. code-block:: rust
+
+   result = foo() + bar();
+
+Pek çok C programcısı burada önce ``foo`` fonksiyonun çağrılacağını sanmaktadır. Derleyicilerin hemen hepsi böyle yapsa
+da aslında C standartlarına göre önce ``bar`` fonksiyonu da çağrılabilir. Çünkü ``+``, ``-``, ``*``, ``/`` gibi
+operatörlerin soldaki operand'ının mı önce ele alınacağı yoksa sağdaki operand'ının mı önce ele alınacağı konusunda bir
+belirleme yapılmamıştır (*unspecified*). Tabii öncelik tablosuna bakanlar ``()`` operatörünün yanında *Soldan Sağa*
+ibaresini görünce önce ``foo`` fonksiyonun çağrılacağını sanmaktadır. Zaten bu nedenden dolayı C'de aşağıdaki gibi bir
+ifade tanımsız davranış oluşturmaktadır:
+
+.. code-block:: c
+
+   result = a + ++a;
+
+Çünkü burada ``+`` operatörünün sol tarafı önce yapılırsa farklı bir sonuç sağ tarafı önce yapılırsa farklı bir sonuç
+elde edilir. Tabii kural "önce soldaki operand ele alınır, sonra sağdaki operand ele alınır" biçiminde olsaydı hiçbir
+karışıklık oluşmazdı. Bu durumda kesinlikle ilk örnekte önce ``foo`` fonksiyonu, sonra ``bar`` fonksiyonu çağrılırdı.
+İşte temel sentaksı ve semantiği büyük ölçüde C'den alınmış olan Java ve C# gibi dillerde kesinlikle soldaki operand
+önce ele alınmaktadır. Bu nedenle bu dillerde ``a + ++a`` gibi bir ifadeden ne elde edileceği bellidir. Örneğin ``a``'nın
+içerisinde ``3`` değeri varsa bu dillerde bu ifade ``3 + 4`` değerini üretir. (İfade ``++a + a`` biçiminde olsaydı ``4 +
+4`` değerini üretilecekti.) C++17'de radikal bir değişiklik yapılarak operand'ların ele alınma sırası "önce soldaki sonra
+sağdaki" biçiminde değiştirilmiştir. Dolayısıyla artık C++'ta da ``a + ++a`` ve ``++a + a`` gibi ifadeler tanımsız
+davranış olmaktan çıkmıştır. İşte Rust'ta da aritmetik operatörlerin kesinlikle önce soldaki operand'ı sonra sağdaki
+operand'ı ele alınmaktadır.
