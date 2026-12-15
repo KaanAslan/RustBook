@@ -10,8 +10,13 @@ Programlama dillerinde bir işleme yol açan ve işlem sonucunda bir değer üre
 operatörlerin sayısı fazla olduğunda artık klavyedeki özel semboller de yetmediği için anahtar sözcüklerden de
 operatörler oluşturulmaktadır. Örneğin C'deki ``sizeof`` bir sembol olmadığı halde bir operatör belirtmektedir.
 
+Operatörlere İlişkin Temel Bilgiler
+===================================
+
+Önce operatör konusunu daha iyi anlayabilmek için operatör kavramına ilişkin temel bilgiler vereceğiz. 
+
 Operatörlerin Sınıflandırılması
-===============================
+-------------------------------
 
 Operatörler konusunun iyi anlaşılması için öncelikle operatörlerin sınıflandırılması üzerinde duracağız. 
 Operatörler üç biçimde sınıflandırılmaktadır:
@@ -83,7 +88,7 @@ araek (binary infix) bir operatördür, soldaki operand'ın sağdaki operand'a b
 - operatörü tek operand'lı önek (unary prefix) bir operatördür, operand'ının negatif değerini üretir"* gibi.
 
 Operatörler Arasındaki Öncelik İlişkisi
-=======================================
+---------------------------------------
 
 Aynı ifade içerisinde birden fazla operatör kullanıldığında bunlar birbirlerine göre belli sırada işleme sokulurlar.
 Buna *operatörler arasındaki öncelik ilişkisi (operator precedency)* denilmektedir. Örneğin:
@@ -155,7 +160,6 @@ Operatörlerin öncelik tablosunun en yalın hali şöyle oluşturulabilir:
 .. list-table::
    :header-rows: 1
    :width: 50%
-   :widths: 40 60
 
    * - Operatörler
      - Associativity
@@ -176,19 +180,8 @@ verilmemektedir. Çünkü zaten öncelik çoğu durumda BNF gramerinden doğal o
 öncelik tablosunu da oluşturmaktadır. Ancak *The Rust Reference* dokümanlarında operatörler arasındaki öncelik ilişkisi
 ayrı bir başlık altında bir tabloyla açıklanmıştır.
 
-Rust'ta İşlem Öncesi Otomatik Tür Dönüştürmesi Yoktur
-=====================================================
-
-Rust'ta daha önceden de belirttiğimiz gibi iki operand'lı operatörlerin operand'ları aynı türden olmak zorundadır.
-Dolayısıyla Rust'ta *işlem öncesi otomatik tür dönüştürmesi (usual arithmetic conversion)* yoktur. Benzer biçimde
-Rust'ta *işlem öncesinde int türüne dönüştürme (integral promotion)* biçiminde de bir kural da yoktur. Örneğin C'de biz
-``int`` ile ``long`` türlerini aritmetik işleme sokarsak ``long`` türünden bir değer elde ederiz. Ancak Rust'ta ``i64`` 
-ile ``i32`` türlerini zaten işleme sokamayız. Rust'ta operand'lar aynı türden olmak zorunda olduğu için işlemin sonucu
-da her zaman aynı türden olur. Örneğin Rust'ta iki ``i8`` türünden değeri toplarsak sonuç ``i8`` türünden olur. Fakat örneğin C'de
-``char`` türünden değer toplanırsa *int türüne yükseltme kuralı* gereği sonuç ``int`` türünden elde edilir.
-
 İki Operand'lı Operatörlerde Operand'ların Ele Alınma Sırası
-============================================================
+------------------------------------------------------------
 
 C'de ve C++17'ye kadar C++'ta aritmetik operatörlerin operand'larının ele alınış sırası *belirsiz (unspecified)*
 bırakılmıştır. C ve C++ programcılarının önemli bir bölümü operatörlerin öncelik tablosunun etkisi altında kalarak bu
@@ -220,3 +213,183 @@ içerisinde ``3`` değeri varsa bu dillerde bu ifade ``3 + 4`` değerini üretir
 sağdaki" biçiminde değiştirilmiştir. Dolayısıyla artık C++'ta da ``a + ++a`` ve ``++a + a`` gibi ifadeler tanımsız
 davranış olmaktan çıkmıştır. İşte Rust'ta da aritmetik operatörlerin kesinlikle önce soldaki operand'ı sonra sağdaki
 operand'ı ele alınmaktadır.
+
+Rust'ın Temel Operatörleri 
+==========================
+
+Operatörler konusunda temel kavramsal bilgileri gözden geçirdikten sonra artık Rust'ın temel operatörlerini ele alabiliriz. 
+
+Aritmetik Operatörler
+----------------------
+
+``*``, ``/``, ``+`` ve ``-`` operatörleri iki operand'lı araek aritmetik operatörlerdir. Klasik dört işlemi yaparlar.
+Öncelik tablosunda ``*`` ve ``/`` operatörleri, ``+`` ve ``-`` operatörlerinden daha yüksek öncelikli grupta
+bulunmaktadır:
+
+.. list-table::
+   :header-rows: 1
+   :width: 50%
+
+   * - Operatörler
+     - Associativity
+   * - ``()``
+     - Soldan Sağa
+   * - ``* /``
+     - Soldan Sağa
+   * - ``+ -``
+     - Soldan Sağa
+   * - ``=``
+     - Sağdan Sola
+
+Aritmetik operatörlerde operand'lar aynı türden olmak zorunda olduğuna göre ya sonuç bu türün sınırlarının dışına
+çıkarsa ne olacaktır? Bu duruma programlama dillerinde *taşma (overflow)* denilmektedir. C ve C++'ta işaretli tamsayı
+türlerinde taşma oluşursa *tanımsız davranış (undefined behavior)* oluşmaktadır. Ancak işaretsiz tamsayı türlerinde
+taşma oluşursa yüksek anlamlı bitler atılmakta başka bir deyişle *sarma (wrapping)* yapılmaktadır. C#'ta *checked* ve
+*unchecked* bağlam kavramı vardır. Rust'ta ise taşma olduğunda varsayılan durumda *panic* oluşmaktadır. (*panic* bir programın
+umulmadık bir durumla karşılaştığında kontrollü bir biçimde çökmesi anlamına gelmektedir. Bu nesne yönelimli dillerdeki 
+exception'a benzer bir kavramdır. *panic* durumu Rust'ta programcı tarafından ``panic!`` makrosuyla da oluşturulabilmektedir.) 
+Ayrıca Rust derleyicisi taşmayı derleme aşamasında belirleyebiliyorsa error de oluşturabilmektedir. Ancak bu durum *The Rust
+Reference* dokümanlarında derleyicileri yazanların isteğine bırakılmıştır. *The Rust Reference* dokümanları şöyle
+söylemektedir:
+
+.. container:: quote-box
+
+    *Outside of const contexts, whether overflow is detected at compile time or not is unspecified and may change across
+    compiler versions.*
+
+Örneğin:
+
+.. code-block:: rust
+
+   fn foo(a: i8, b: i8) {
+       let c: i8;
+
+       c = a + b;
+       println!("{}", c);
+   }
+
+Biz bu fonksiyonu aşağıdaki gibi çağırmış olalım:
+
+.. code-block:: rust
+
+   let a: i8 = 127;
+   let b: i8 = 1;
+
+   foo(a, b);
+
+Bu çağrıda *panic* oluşacaktır. Örneğin:
+
+.. code-block:: rust
+
+   let a:u8 = 255;
+   let b: u8 = 1;
+   let c: u8;
+
+   c = a + b;      // bu satırda error oluşabilir
+
+Burada ``a + b`` işlemindeki taşmanın derleme aşamasında kontrol edilip edilmeyeceği derleyicileri yazanların isteğine
+bırakılmıştır. Kursun yapıldığı zamanda kullanılan Rust derleyicisi bu satırda error oluşturmaktadır.
+
+Rust'ta temel türler sanki bir yapıymış gibi de kullanılmaktadır. Bu nedenle ``i32``, ``f64`` gibi temel türler bazı metotlara
+da sahiptir. Eğer taşma durumunda *sarma (wrapping)* yapılması isteniyorsa bu türlerin ``wrapping_ttt`` isimli metotları
+kullanılabilir. Burada ``ttt`` işlemin türünü belirtmektedir. Örneğin:
+
+.. code-block:: rust
+
+   fn foo(a: i8, b: i8) {
+       let c: i8;
+
+       c = a.wrapping_add(b);
+       println!("{}", c);
+   }
+
+Şimdi fonksiyonu şöyle çağırmış olalım:
+
+.. code-block:: rust
+
+   let a: i8 = 127;
+   let b: i8 = 1;
+
+   foo(a, b);
+
+Artık sarma yapılacağı için ``+127``'den sonraki işaretli sayı ``-128`` olduğu için ``-128`` elde edilecektir. Temel
+türlerin taşma için yalnızca ``wrapping_xxx`` metotları yoktur, başka metotları da vardır. Ancak biz bu bağlamda diğer
+metotlar üzerinde durmayacağız.
+
+Rust'ta gerçek sayı türlerindeki taşmalarda ``+inf`` ya da ``-inf`` değerleri üretilmektedir. Geçersiz bir değere sahip
+işlemlerden de ise ``NaN`` değeri elde edilmektedir. *The Rust Reference* dokümanları bu konuda şöyle demektedir:
+
+.. container:: quote-box
+
+   *Outside of const contexts, whether overflow is detected at compile time or not is unspecified and may change
+   across compiler versions.*
+
+Kalan Operatörü
+---------------
+
+``%`` operatörü iki operand'lı araek aritmetik operatördür. Tıpkı C'deki gibi soldaki operandın sağdaki operand'a
+bölümünden elde edilen kalan değerini üretir. Öncelik tablosunda ``*`` ve ``/`` ile aynı öncelik grubunda bulunmaktadır:
+
+.. list-table::
+   :header-rows: 1
+   :width: 50%
+   :widths: 40 60
+
+   * - Operatörler
+     - Associativity
+   * - ``()``
+     - Soldan Sağa
+   * - ``* / %``
+     - Soldan Sağa
+   * - ``+ -``
+     - Soldan Sağa
+   * - ``=``
+     - Sağdan Sola
+
+Aslında programlama dillerinde ``a % b`` gibi bir işlemin sonucu şöyle oluşturulmaktadır:
+
+.. code-block:: rust
+
+   a - a / b * b
+
+Bu durumda örneğin C, Java, C# ve Rust'ta ``-10 % 4`` işleminin sonucu ``-2``'dir:
+
+.. code-block:: rust
+
+   -10 - -10 / 4 * 4 = -2
+
+Ancak ``10 % -4`` işleminin sonucu ``2``'dir:
+
+.. code-block:: text
+
+   10 - 10 / -4 * -4 = 2
+
+Python'da tamsayılı bölmenin ``//`` operatörüyle yapıldığını ve bu operatöre *floordiv* dendiğini anımsayınız. *floor*
+işlemi kendisinden *küçük ilk tamsayı anlamına* gelmektedir. Örneğin ``-2.5`` değerinin *floor* sonucu ``-3``'tür. Bu
+durumda Python'da ``-10 % 4`` işleminin sonucu ``2`` olur:
+
+.. code-block:: text
+
+   -10 - -10 // 4 * 4 = 2
+
+C ve C++ dillerinde ``%`` operatörünün iki operandının da tamsayı türlerine ilişkin olması zorunludur. Ancak Rust'ta
+tıpkı C#, Java ve Python'da olduğu gibi bu operatörün operand'ları gerçek sayı türlerine ilişkin de olabilir. Örneğin:
+
+.. code-block:: rust
+
+   let a: f64 = 10.5;
+   let result: f64;
+
+   result = a % 2.0;
+   println!("{}", result);     // 0.5
+
+Rust'ta İşlem Öncesi Otomatik Tür Dönüştürmesi Yoktur
+-----------------------------------------------------
+
+Rust'ta daha önceden de belirttiğimiz gibi iki operand'lı operatörlerin operand'ları aynı türden olmak zorundadır.
+Dolayısıyla Rust'ta *işlem öncesi otomatik tür dönüştürmesi (usual arithmetic conversion)* yoktur. Benzer biçimde
+Rust'ta *işlem öncesinde int türüne dönüştürme (integral promotion)* biçiminde de bir kural da yoktur. Örneğin C'de biz
+``int`` ile ``long`` türlerini aritmetik işleme sokarsak ``long`` türünden bir değer elde ederiz. Ancak Rust'ta ``i64`` 
+ile ``i32`` türlerini zaten işleme sokamayız. Rust'ta operand'lar aynı türden olmak zorunda olduğu için işlemin sonucu
+da her zaman aynı türden olur. Örneğin Rust'ta iki ``i8`` türünden değeri toplarsak sonuç ``i8`` türünden olur. Fakat örneğin C'de
+``char`` türünden değer toplanırsa *int türüne yükseltme kuralı* gereği sonuç ``int`` türünden elde edilir.
