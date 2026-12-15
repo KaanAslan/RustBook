@@ -320,7 +320,7 @@ Bu konu kitabızda çeşitli bölümlerde ele elınmaktadır.
 Parametre Değişkenlerinin Değiştirilebilirliği
 ----------------------------------------------
 
-Rust'ta fonksiyonların parametre değişkenleri yine varsayılanabilecektir durumda *değiştirilemez (immutable)* biçimdedir. Örneğin:
+Rust'ta fonksiyonların parametre değişkenleri yine varsayılan durumda *değiştirilemez (immutable)* biçimdedir. Örneğin:
 
 .. code-block:: rust
 
