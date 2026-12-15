@@ -320,7 +320,7 @@ işlemlerden de ise ``NaN`` değeri elde edilmektedir. *The Rust Reference* dok�
 .. container:: quote-box
 
    *Overflow in floating-point operations does not cause a panic. Instead, the result is ±∞ or NaN, following IEEE 754 rules.*
-   
+
 ``%`` operatörü iki operand'lı araek aritmetik operatördür. Tıpkı C'deki gibi soldaki operandın sağdaki operand'a
 bölümünden elde edilen kalan değerini üretir. Öncelik tablosunda ``*`` ve ``/`` ile aynı öncelik grubunda bulunmaktadır:
 
@@ -864,3 +864,138 @@ yapılmaktadır. Örneğin:
 
    result = a >> 2;
    println!("{}", result);     // -3
+
+Bir tamsayı sola bir kez ötelendiğinde tüm bitler bir sola kaydırılır, sayı en sağdan ``0`` ile beslenir. Bu da sayıyı 2
+ile çarpmak anlamına gelmektedir. Rust'ta sayı ister işaretli olsun isterse işaretsiz olsun sola öteleme aynı biçimde
+yapılmaktadır ve taşma dikkate alınmamaktadır. Oysa C'de işaretli bir tamsayı sola ötelenirken taşma olursa bu durumun
+*tanımsız davranışa (undefined behavior)* yol açtığını anımsayınız. C'de de işaretsiz tamsayılarda her zaman bitler bir
+sola ötelenmektedir. Örneğin:
+
+.. code-block:: rust
+
+   let a: u8 = 0x78;            // 120
+   let result: u8;
+
+   result = a << 1;
+   println!("{}", result);     // 240 = F0
+
+Tabii işaretli bir tamsayı sola ötelenirken taşma nedeniyle işaretini de değiştirebilir. Örneğin:
+
+.. code-block:: rust
+
+   let a = 120;                // hex 78
+   let result: i8;
+
+   result = a << 1;
+   println!("{}", result);     // -16 hex F0
+
+Rust'ta genel olarak iki operand'lı operatörlerin operand'larının aynı türden olması gerektiğini belirtmiştik. Ancak
+öteleme operatörleri buna bir istisna oluşturmaktadır. Öteleme operatörlerinde ötelenecek miktar (yani sağ taraftaki
+operand) herhangi bir tamsayı türünden olabilir. Ancak öteleme miktarı (yani sağdaki operand'ın değeri) negatifse ya da
+ötelenecek türün bit uzunluğunu aşarsa panic oluşmaktadır. Örneğin:
+
+.. code-block:: rust
+
+   fn main() {
+       foo(-5);     // panic oluşur!
+       foo(10);     // sorun yok
+   }
+
+   fn foo(n: i32) {
+       let a: u8 = 1;
+       let result: u8;
+
+       result = a << n;
+       println!("{}", result);
+   }
+
+*The Rust Reference* dokümanlarına göre ötelenecek değerde (yani sağ taraftaki operand'da) yukarıda bahsettiğimiz
+anomali eğer derleme aşamasında tespit edilebiliyorsa derleyicileri yazanların isteğine bağlı olarak derleyici error de
+oluşturabilmektedir.
+
+Mantıksal operatörleri ele aldığımız paragrafta da belirttiğimiz gibi Rust'ta ``!`` operatörü hem mantıksal NOT hem de
+bit düzeyinde NOT işlemi yapmaktadır. Yani Rust'ta C'deki bit NOT işlemi için bir ``~`` operatörü bulunmamaktadır.
+Örneğin:
+
+.. code-block:: rust
+
+   let a: u8 = 0xC5;               // 1100 0101
+   let result: u8;
+
+   result = !a;
+   println!("{:X}", result);         // 0011 1010 = 3A
+
+Rust'ta işaretli tamsayılar üzerinde de ``!`` operatörü uygulanabilmektedir. Örneğin:
+
+.. code-block:: rust
+
+   let a: i8 = 0x1A;               // 0001 1010
+   let result: i8;
+
+   result = !a;
+   println!("{:X}", result);         // 1110 1010 = EA
+   println!("{}", result);           // -27
+
+``&``, ``|`` ve ``^`` operatörleri kendi aralarında öncelik tablosunda pek çok programlama dilinde şu sırada
+bulunmaktadır:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Operatörler
+     - Associativity
+   * - ``&``
+     - Soldan Sağa
+   * - ``^``
+     - Soldan Sağa
+   * - ``|``
+     - Soldan Sağa
+
+``!`` operatörünün tek operand'lı operatörlerin grubunda olduğunu görmüştük. ``<<`` ve ``>>`` operatörleri pek çok
+programlama dilinde hemen aritmetik operatörlerden sonraki satırdadır. Rust'ta (tıpkı Java ve C#'ta olduğu gibi) ``&``,
+``|`` ve ``^`` operatörleri karşılaştırma operatörlerinden daha yüksek önceliğe konumlandırılmıştır. Konuya girişte de
+belirttiğimiz gibi C'de durum böyle değildir. Örneğin:
+
+.. code-block:: rust
+
+   if x & 1 == 0 {
+       //...
+   }
+   else {
+       //...
+   }
+
+Burada önce ``x & 1`` işlemi yapılıp daha sonra karşılaştırma yapılmaktadır. Halbuki C'de önce ``1 == 0`` işlemi yapılıp
+bunun sonucu ``&`` işlemine sokulmaktadır.
+
+Bu operatörleri de yerleştirdiğimizde Rust'ta görmüş olduğumuz operatör için öncelik tablosu şöyle olacaktır:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Operatörler
+     - Associativity
+   * - ``()``
+     - Soldan Sağa
+   * - ``- !``
+     - Sağdan Sola
+   * - ``* / %``
+     - Soldan Sağa
+   * - ``+ -``
+     - Soldan Sağa
+   * - ``<< >>``
+     - Soldan Sağa
+   * - ``&``
+     - Soldan Sağa
+   * - ``^``
+     - Soldan Sağa
+   * - ``|``
+     - Soldan Sağa
+   * - ``< > >= <= == !=``
+     - Parantezsiz Kombine Edilemez
+   * - ``&&``
+     - Soldan Sağa
+   * - ``||``
+     - Soldan Sağa
+   * - ``=``
+     - Sağdan Sola

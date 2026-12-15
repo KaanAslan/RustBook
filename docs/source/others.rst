@@ -3,92 +3,18 @@
 
 
 
-
-Sola Öteleme
-------------
-
-Bir tamsayı sola bir kez ötelendiğinde tüm bitler bir sola kaydırılır, sayı en sağdan ``0`` ile beslenir. Bu da sayıyı 2
-ile çarpmak anlamına gelmektedir. Rust'ta sayı ister işaretli olsun isterse işaretsiz olsun sola öteleme aynı biçimde
-yapılmaktadır ve taşma dikkate alınmamaktadır. Oysa C'de işaretli bir tamsayı sola ötelenirken taşma olursa bu durumun
-*tanımsız davranışa (undefined behavior)* yol açtığını anımsayınız. C'de de işaretsiz tamsayılarda her zaman bitler bir
-sola ötelenmektedir. Örneğin:
-
-.. code-block:: rust
-
-   let a: u8 = 0x78;            // 120
-   let result: u8;
-
-   result = a << 1;
-   println!("{}", result);     // 240 = F0
-
-Tabii işaretli bir tamsayı sola ötelenirken taşma nedeniyle işaretini de değiştirebilir. Örneğin:
-
-.. code-block:: rust
-
-   let a = 120;                // hex 78
-   let result: i8;
-
-   result = a << 1;
-   println!("{}", result);     // -16 hex F0
-
-Öteleme Miktarı
 ---------------
 
-Rust'ta genel olarak iki operand'lı operatörlerin operand'larının aynı türden olması gerektiğini belirtmiştik. Ancak
-öteleme operatörleri buna bir istisna oluşturmaktadır. Öteleme operatörlerinde ötelenecek miktar (yani sağ taraftaki
-operand) herhangi bir tamsayı türünden olabilir. Ancak öteleme miktarı (yani sağdaki operand'ın değeri) negatifse ya da
-ötelenecek türün bit uzunluğunu aşarsa panic oluşmaktadır. Örneğin:
 
-.. code-block:: rust
-
-   fn main() {
-       foo(-5);     // panic oluşur!
-       foo(10);     // sorun yok
-   }
-
-   fn foo(n: i32) {
-       let a: u8 = 1;
-       let result: u8;
-
-       result = a << n;
-       println!("{}", result);
-   }
-
-*The Rust Reference* dokümanlarına göre ötelenecek değerde (yani sağ taraftaki operand'da) yukarıda bahsettiğimiz
-anomali eğer derleme aşamasında tespit edilebiliyorsa derleyicileri yazanların isteğine bağlı olarak derleyici error de
-oluşturabilmektedir.
 
 Bit NOT İşlemi
 ==============
 
-Mantıksal operatörleri ele aldığımız paragrafta da belirttiğimiz gibi Rust'ta ``!`` operatörü hem mantıksal NOT hem de
-bit düzeyinde NOT işlemi yapmaktadır. Yani Rust'ta C'deki bit NOT işlemi için bir ``~`` operatörü bulunmamaktadır.
-Örneğin:
 
-.. code-block:: rust
-
-   let a: u8 = 0xC5;               // 1100 0101
-   let result: u8;
-
-   result = !a;
-   println!("{:X}", result);         // 0011 1010 = 3A
-
-Rust'ta işaretli tamsayılar üzerinde de ``!`` operatörü uygulanabilmektedir. Örneğin:
-
-.. code-block:: rust
-
-   let a: i8 = 0x1A;               // 0001 1010
-   let result: i8;
-
-   result = !a;
-   println!("{:X}", result);         // 1110 1010 = EA
-   println!("{}", result);           // -27
 
 Bit Operatörlerinin Öncelik Tablosu
 ===================================
 
-``&``, ``|`` ve ``^`` operatörleri kendi aralarında öncelik tablosunda pek çok programlama dilinde şu sırada
-bulunmaktadır:
 
 ============ ==============
 Operatörler  Associativity
