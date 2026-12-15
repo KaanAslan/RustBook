@@ -319,9 +319,8 @@ işlemlerden de ise ``NaN`` değeri elde edilmektedir. *The Rust Reference* dok�
 
 .. container:: quote-box
 
-   *Outside of const contexts, whether overflow is detected at compile time or not is unspecified and may change
-   across compiler versions.*
-
+   *Overflow in floating-point operations does not cause a panic. Instead, the result is ±∞ or NaN, following IEEE 754 rules.*
+   
 ``%`` operatörü iki operand'lı araek aritmetik operatördür. Tıpkı C'deki gibi soldaki operandın sağdaki operand'a
 bölümünden elde edilen kalan değerini üretir. Öncelik tablosunda ``*`` ve ``/`` ile aynı öncelik grubunda bulunmaktadır:
 
