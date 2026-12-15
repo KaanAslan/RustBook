@@ -806,3 +806,6 @@ Never türünden bir değerin olmamasının nedeni bu türün "akış buradan de
    Örneğin biz C'de *bir yapı nesnesi* derken Rust'ta *bir yapı değişkeni* deriz. C'de *fonksiyon bir yapı nesnesine
    geri döner* derken Rust'ta *fonksiyon bir yapı değerine geri döner* deriz.
 
+
+
+

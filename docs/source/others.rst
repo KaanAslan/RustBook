@@ -6,18 +6,9 @@
 Aritmetik, Karşılaştırma, Mantıksal ve Bit Operatörleri
 =======================================================
 
-İşaret Operatörü
-================
 
 
 
-Artırma ve Eksiltme Operatörleri Yoktur
-=======================================
-
-C'de, Java'da ve C#'ta bulunan ``++`` ve ``--`` operatörleri Rust'ta yoktur. Aslında fonksiyonel programlama modelini
-(functional programming paradigm) destekleyen yeni programlama dillerinin bazılarına da bu operatör sokulmamıştır.
-Örneğin bu operatörler Python'da da yoktur. Swift'te eskiden vardı ancak 2.0 versiyonu ile birlikte dilden çıkartıldı.
-Bu operatörlerin ifade içerisinde yan etkiye yol açması fonksiyonel programlamaya uygun değildir.
 
 Karşılaştırma Operatörleri
 ==========================
@@ -42,8 +33,8 @@ C'de ve C++'ta karşılaştırma operatörleri de kombine edilerek kullanılabil
 
    result = a == b > c;
 
-Böyle bir ifade C'de geçerlidir. Burada önce ``b > c`` işlemi yapılır. Buradan int türden ``1`` ya da ``0`` değeri elde
-edilir. Bu int değer a ile karşılaştırılır. Ancak Rust'ta bu operatörler parantezsiz biçimde birbirleriyle kombine
+Böyle bir ifade C'de geçerlidir. Burada önce ``b > c`` işlemi yapılır. Buradan ``int`` türden ``1`` ya da ``0`` değeri elde
+edilir. Bu ``int`` değer ``a`` ile karşılaştırılır. Ancak Rust'ta bu operatörler parantezsiz biçimde birbirleriyle kombine
 edilerek kullanılamamaktadır. C'de ``>``, ``<``, ``>=``, ``<=`` operatörlerinin öncelik tablosunda ``==``, ``!=``
 operatörlerinden daha yüksek öncelikte bulunduğunu anımsayınız. Rust'ta zaten bunlar parantezsiz biçimde kombine
 edilemediği için bunların aralarında da bir öncelik ilişkisi de yoktur. Python gibi bazı dillerde karşılaştırma

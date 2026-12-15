@@ -416,8 +416,16 @@ Burada işlemler şu sırada yapılacaktır:
    İ3: -İ2 => -3
    İ4: a = İ3 => ()
 
+Rust'ta Artırma ve Eksiltme Operatörleri Yoktur
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+C'de, Java'da ve C#'ta ve diğer bazı dillerde bulunan ``++`` ve ``--`` operatörleri Rust'ta yoktur. Aslında fonksiyonel programlama modelini
+(functional programming paradigm) destekleyen yeni programlama dillerinin bazılarına da bu operatör sokulmamıştır.
+Örneğin bu operatörler Python'da da yoktur. Swift'te eskiden vardı ancak 2.0 versiyonu ile birlikte dilden çıkartıldı.
+Bu operatörlerin ifade içerisinde yan etkiye yol açması fonksiyonel programlamanın prensiplerine uygun değildir.
+
 Rust'ta İşlem Öncesi Otomatik Tür Dönüştürmesi Yoktur
------------------------------------------------------
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Rust'ta daha önceden de belirttiğimiz gibi iki operand'lı operatörlerin operand'ları aynı türden olmak zorundadır.
 Dolayısıyla Rust'ta *işlem öncesi otomatik tür dönüştürmesi (usual arithmetic conversion)* yoktur. Benzer biçimde
@@ -426,3 +434,51 @@ Rust'ta *işlem öncesinde int türüne dönüştürme (integral promotion)* bi�
 ile ``i32`` türlerini zaten işleme sokamayız. Rust'ta operand'lar aynı türden olmak zorunda olduğu için işlemin sonucu
 da her zaman aynı türden olur. Örneğin Rust'ta iki ``i8`` türünden değeri toplarsak sonuç ``i8`` türünden olur. Fakat örneğin C'de
 ``char`` türünden değer toplanırsa *int türüne yükseltme kuralı* gereği sonuç ``int`` türünden elde edilir.
+
+Karşılaştırma Operatörleri
+--------------------------
+
+Rust'ta diğer dillerin çoğunda da var olan altı karşılaştırma operatörü bulunmaktadır. Bu operatörlerin hepsi iki
+operand'lı araek (*binary infix*) operatörlerdir. Rust'ta karşılaştırma operatörleri tıpkı C++'ta, Java'da, C#'ta ve Python gibi
+``bool`` türünden değer üretmektedir. (C'de karşılaştırma operatörlerinin ``int`` türden değer ürettiğini anımsayınız.) Örneğin:
+
+.. code-block:: rust
+
+   let a:i32 = 10;
+   let b:i32 = 20;
+   let result: bool;
+
+   result = a < b;
+   println!("{}", result);     // true
+
+C'de ve C++'ta karşılaştırma operatörleri de kombine edilerek kullanılabilmektedir. Örneğin:
+
+.. code-block:: c
+
+   result = a == b > c;
+
+Böyle bir ifade C'de geçerlidir. Burada önce ``b > c`` işlemi yapılır. Buradan ``int`` türden ``1`` ya da ``0`` değeri elde
+edilir. Bu ``int`` değer ``a`` ile karşılaştırılır. Ancak Rust'ta bu operatörler parantezsiz biçimde birbirleriyle kombine
+edilerek kullanılamamaktadır. C'de ``>``, ``<``, ``>=``, ``<=`` operatörlerinin öncelik tablosunda ``==``, ``!=``
+operatörlerinden daha yüksek öncelikte bulunduğunu anımsayınız. Rust'ta zaten bunlar parantezsiz biçimde kombine
+edilemediği için bunların aralarında da bir öncelik ilişkisi de yoktur. Python gibi bazı dillerde karşılaştırma
+operatörlerinin kombine edilmesi ise tamamen başka bir anlama gelmektedir. Örneğin:
+
+.. code-block:: python
+
+   result = a == b > c
+
+Bu ifade Python'da aşağıdaki ile eşdeğerdir:
+
+.. code-block:: python
+
+   result = a == b and b > c
+
+Programlama dillerinin büyük çoğunluğunda karşılaştırma operatörleri aritmetik operatörlerden düşük önceliktedir.
+Rust'ta da durum böyledir. Örneğin:
+
+.. code-block:: rust
+
+   result = a + b > c + d;
+
+Burada ``a + b`` ile ``c + d`` karşılaştırılmaktadır.
