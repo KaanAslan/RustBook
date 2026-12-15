@@ -108,7 +108,6 @@ Tamsayı sabitlerinin sonlarına onların türlerini belirten ekler getirilebilm
 isimlerinden oluşmaktadır:
 
 .. list-table::
-   :widths: 10 10
 
    * - ``i8``
      - ``u8``
@@ -790,15 +789,20 @@ Never türünden bir değerin olmamasının nedeni bu türün "akış buradan de
    Eğer hem değişken hem de değeri kastetmek istiyorsanız *ifade (expression)* terimini kullanabilirsiniz. Aşağıda
    C'deki terimlerin Rust karşılıklarını veriyoruz:
 
-   =============== ===============
-   C               Rust
-   =============== ===============
-   Nesne           Değişken
-   Geçici nesne    Değer
-   Sabit           Sabit/Değer
-   İfade           İfade
-   =============== ===============
+   .. list-table::
+      :header-rows: 1
+ 
+      * - C
+        - Rust
+      * - Nesne
+        - Değişken
+      * - Geçici nesne
+        - Değer
+      * - Sabit
+        - Sabit/Değer
+      * - İfade
+        - İfade
 
-   Örneğin biz C'de "bir yapı nesnesi*s derken Rust'ta "bir yapı değişkeni* deriz. C'de "fonksiyon bir yapı nesnesine
-   geri döner" derken Rust'ta "fonksiyon bir yapı değerine geri döner" deriz.
+   Örneğin biz C'de *bir yapı nesnesi* derken Rust'ta *bir yapı değişkeni* deriz. C'de *fonksiyon bir yapı nesnesine
+   geri döner* derken Rust'ta *fonksiyon bir yapı değerine geri döner* deriz.
 

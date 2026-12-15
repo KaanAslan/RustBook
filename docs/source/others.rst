@@ -9,39 +9,7 @@ Aritmetik, Karşılaştırma, Mantıksal ve Bit Operatörleri
 İşaret Operatörü
 ================
 
-Rust'ta işaret ``-`` operatörü vardır ancak gereksiz olduğu nedeniyle işaret ``+`` operatörü dile sokulmamıştır. İşaret
-``-`` operatörü tek operand'lı önek (unary prefix) bir operatördür ve operand'ının negatif değerini (ikiye tümleyen
-değerini) üretir. Ancak Rust'ta işaret ``-`` operatörü işaretsiz tamsayı türlerine uygulanamamaktadır. Yani bu
-operatörün operand'ı işaretli tamsayı türünden ya da gerçek sayı türünden olmak zorundadır. Halbuki C'de ve C#'ta işaret
-``-`` operatörü işaretsiz tamsayı türlerine de uygulanabilmektedir.
 
-İşaret ``-`` operatörü öncelik tablosunda ``*``, ``/`` ve ``%`` operatörlerinin yukarısında sağdan sola grupta
-bulunmaktadır:
-
-======================== ==============================
-Operatörler              Associativity
-======================== ==============================
-``()``                   Soldan Sağa
-``-``                    Sağdan Sola
-``* / %``                Soldan Sağa
-``+ -``                  Soldan Sağa
-``=``                    Sağdan Sola
-======================== ==============================
-
-Örneğin:
-
-.. code-block:: rust
-
-   a = ---3;
-
-Burada işlemler şu sırada yapılacaktır:
-
-.. code-block:: text
-
-   İ1: -3 => -3
-   İ2: -İ1 => 3
-   İ3: -İ2 => -3
-   İ4: a = İ3 => ()
 
 Artırma ve Eksiltme Operatörleri Yoktur
 =======================================
