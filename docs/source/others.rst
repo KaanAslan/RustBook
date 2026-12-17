@@ -8,42 +8,7 @@
 char ve bool Dönüştürmeleri, never Türü, Klavyeden Okuma ve if İfadesi
 ======================================================================
 
-char Türünün Dönüştürülmesi
-===========================
 
-``char`` türü ``as`` operatörü ile tamsayı türlerine dönüştürülebilir, ancak ``f32`` ve ``f64`` türlerine 
-dönüştürülemez. ``char`` türü tamsayı türlerine dönüştürüldüğünde ilgili karakterin Unicode UTF-32 kod numarasına
-(code point) ilişkin sayı elde edilmektedir. Rust'ta ``char`` türü Unicode UTF-32 kod numaralarını tutabilen 4 byte
-genişlikte olduğu için ``char`` türünün dönüştürüleceği en uygun tamsayı türü de ``u32`` türüdür. Örneğin:
-
-.. code-block:: rust
-
-   let c: char = 'a';
-   let a: u32;
-
-   a = c as u32;
-   println!("a: {}", a);           // 97
-
-``char`` türü ``u32`` türünden daha küçük türlere dönüştürüldüğünde yüksek anlamlı byte'lar kırpılmaktadır. Örneğin:
-
-.. code-block:: rust
-
-   let c: char = 'ş';
-   let a: i8;
-
-   a = c as i8;            // kırpılma olacak
-   println!("a: {}", a);
-
-Rust'ta yalnızca ``u8`` türü ``as`` operatörüyle ``char`` türüne dönüştürülebilmektedir. Diğer türlerden ``char`` 
-türüne dönüştürme yoktur. Örneğin:
-
-.. code-block:: rust
-
-   let c: char;
-   let a: u8 = 97;
-
-   c = a as char;
-   println!("a: {}", c);       // a
 
 bool Türünün Dönüştürülmesi
 ===========================

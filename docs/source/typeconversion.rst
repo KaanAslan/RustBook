@@ -10,6 +10,9 @@ alınmaktadır. Yani bu bağlamlarda da atama işlemindeki semantik uygulanmakta
 operatörünün kaynak ve hedef türleri aynı olmak zorundaysa argümanın türüyle parametre değişkeninin türünün, ``return``
 ifadesinin türüyle fonksiyonun geri dönüş değeri türünün de aynı olması gerekmektedir.
 
+Biz bu bölümde temel türler arasındaki dönüştürmeleri göreceğiz. Ancak bu dönüştürmelerin dışında ``enum`` dönüştürmelerini ve
+adres dönüştürmelerini bu konuların anlatıldığı bölümlerde ele alacağız. 
+
 as Operatörü
 ============
 
@@ -129,10 +132,10 @@ Tamsayı Türleri Arasındaki Dönüştürmeler
 
 Rust'ta tamasayı türleri arasında ``as`` operatörü ile dönüştürme uygulanırken aşağıdaki kurallar uygulanmaktadır:
 
-* Küçük işaretli tamsayı türünden büyük işaretli tamsayı türüne, küçük işaretsiz tamsayı türünden büyük işaretsiz
+| **1.** Küçük işaretli tamsayı türünden büyük işaretli tamsayı türüne, küçük işaretsiz tamsayı türünden büyük işaretsiz
   tamsayı türüne yapılan dönüştürmelerde bilgi kaybı oluşmaz. Kaynak değer aynı biçimde hedef türle ifade edilir.
 
-* Aynı tamsayı türünün işaretli ve işaretsiz biçimler arasında yapılan dönüştürmelerde sayının bitleri değişmez,
+| **2.** Aynı tamsayı türünün işaretli ve işaretsiz biçimler arasında yapılan dönüştürmelerde sayının bitleri değişmez,
   yalnızca işaret bitinin anlamı değişir. Örneğin:
 
 .. code-block:: rust
@@ -154,7 +157,7 @@ bir değişkenin içerisine yerleştirilirse bu değer en büyük pozitif sayı 
    b = a as i32;
    println!("{}", b);                  // -2
 
-* Büyük tamsayı türünden (işaretli ya da işaretsiz) küçük tamsayı türüne (işaretli ya da işaretsiz) dönüştürmelerde
+| **3.** Büyük tamsayı türünden (işaretli ya da işaretsiz) küçük tamsayı türüne (işaretli ya da işaretsiz) dönüştürmelerde
   sayının yüksek anlamlı bitleri atılır, düşük anlamlı bitleri atanır. Tabii eğer kaynak türe ilişkin değer hedef türün
   sınırları içerisinde kalıyorsa bir bilgi kaybı söz konusu olmaz.
 
@@ -185,7 +188,7 @@ Burada yine ``i32`` içerisindeki değerin yüksek anlamlı byte'ları atılıp 
 ``0xFE`` bitleridir. Tabii bu bitler işaretsiz ``1`` byte'lık bir değişkenin içerisine yerleştirildiği için ``254`` olarak
 ele alınacaktır.
 
-* Küçük işaretli tamsayı türünden büyük işaretli ya da büyük işaretsiz türe dönüştürme yapılırken önce küçük işaretli
+| **4.** Küçük işaretli tamsayı türünden büyük işaretli ya da büyük işaretsiz türe dönüştürme yapılırken önce küçük işaretli
   türdeki bitlerin hepsi büyük tamsayı türünün düşük anlamlı bitlerine yerleştirilir. Sonra geri kalan bitler kaynak
   türe ilişkin değer negatif ise ``1``'lerle pozitif ise ``0``'larla doldurulur. Örneğin:
 
@@ -221,7 +224,7 @@ Gerçek Sayı Türleri ile Tamsayı Türleri Arasındaki Dönüştürmeler
 Rust'ta gerçek sayı türleriyle tamsayı türleri arasında ``as`` operatörü ile dönüştürme uygulanırken aşağıdaki kurallar 
 uygulanmaktadır:
 
-* ``f32`` ya da ``f64`` türünden bir değer tamsayı türlerine dönüştürüldüğünde noktadan sonraki kısım atılır, tam kısım 
+| **1.**  ``f32`` ya da ``f64`` türünden bir değer tamsayı türlerine dönüştürüldüğünde noktadan sonraki kısım atılır, tam kısım 
   elde edilir. (Noktalı pozitif ya da negatif bir sayının noktadan sonraki kısmının atılmasına İngilizce *truncation 
   toward zero* denilmektedir.) Peki sayının noktadan sonraki kısmı atıldıktan sonra tam kısmı hedef türün sınırları 
   içerisinde kalmıyorsa ne olacaktır? İşte Rust'ta bu durumda eğer gerçek sayı pozitifse hedef türle ifade edilebilen 
@@ -253,7 +256,7 @@ hedef türün sınırları içerisinde kalmıyorsa *tanımsız davranış (undef
 derleyicilerinin hemen hepsi bu tür durumlarda noktadan sonraki kısmı atılmış olan sayının yüksek anlamlı byte'larını
 atarak dönüştürmeyi yapmaktadır.)
 
-* Tamsayı türlerinden ``f32`` ve ``f64`` türlerine dönüştürme yapılırken bir bilgi kaybı oluşmayabilir ya da bilgi kaybı
+| **2.**  Tamsayı türlerinden ``f32`` ve ``f64`` türlerine dönüştürme yapılırken bir bilgi kaybı oluşmayabilir ya da bilgi kaybı
   oluşabilir. Bu tür durumlarda basamaksal kayıp değil mantis kaybı oluşuyorsa (yani sayının mertebesi aynı ama sayı tam
   olarak ifade edilemiyorsa) dönüştürülmek istenen tamsayıya en yakın hedef türe ilişkin gerçek sayı elde edilir. Burada
   en yakın demekle dönüştürülmek istenen tamsayıdan büyük ya da küçük olan (yani mutlak değerce) sayı kastedilmektedir.
@@ -284,11 +287,102 @@ Gerçek Sayı Türleri Arasındaki Döçnüştürmler
 
 Rust'ta gerçek sayı türleri arasında ``as`` operatörü ile dönüştürme uygulanırken aşağıdaki kurallar uygulanmaktadır:
 
-*  ``f32`` türünden ``f64`` türüne dönüştürmelerde bilgi kaybı oluşmaz. Dolayısıyla sayı tam olarak hedef türle ifade 
+| **1.**   ``f32`` türünden ``f64`` türüne dönüştürmelerde bilgi kaybı oluşmaz. Dolayısıyla sayı tam olarak hedef türle ifade 
    edilir.
 
-* ``f64`` türünden ``f32`` türüne dönüştürme yapılırken eğer mantis kaybı oluşuyorsa ``f32`` ile temsil edilen 
+| **2.** ``f64`` türünden ``f32`` türüne dönüştürme yapılırken eğer mantis kaybı oluşuyorsa ``f32`` ile temsil edilen 
    dönüştürülecek sayıya en yakın sayı elde edilir. Yine eşit uzaklıkta sayılarda çift olan tercih edilmektedir. Eğer
    basamaksal bir kayıp söz konusu olursa dönüştürülecek sayı pozitifse ``+inf``, negatifse ``-inf`` değeri elde 
    edilmektedir.
 
+char Türüyle İlgili Dönüştürmeler
+=================================
+
+``char`` türü ``as`` operatörü ile tamsayı türlerine dönüştürülebilir, ancak ``f32`` ve ``f64`` türlerine 
+dönüştürülemez. ``char`` türü tamsayı türlerine dönüştürüldüğünde ilgili karakterin Unicode UTF-32 kod numarasına
+(*code point*) ilişkin sayı elde edilmektedir. Rust'ta ``char`` türü Unicode UTF-32 kod numaralarını tutabilen ``4`` byte
+genişlikte olduğu için ``char`` türünün dönüştürüleceği en uygun tamsayı türü de ``u32`` türüdür. Örneğin:
+
+.. code-block:: rust
+
+   let c: char = 'a';
+   let a: u32;
+
+   a = c as u32;
+   println!("a: {}", a);           // 97
+
+``char`` türü ``u32`` türünden daha küçük türlere dönüştürüldüğünde yüksek anlamlı byte'lar kırpılmaktadır. Örneğin:
+
+.. code-block:: rust
+
+   let c: char = 'ş';
+   let a: i8;
+
+   a = c as i8;            // kırpılma olacak
+   println!("a: {}", a);
+
+Rust'ta yalnızca ``u8`` türü ``as`` operatörüyle ``char`` türüne dönüştürülebilmektedir. Diğer türlerden ``char`` 
+türüne dönüştürme yoktur. Örneğin:
+
+.. code-block:: rust
+
+   let c: char;
+   let a: u8 = 97;
+
+   c = a as char;
+   println!("a: {}", c);       // a
+
+bool Türüyle İlgili Dönüştürmeler
+=================================
+
+``bool`` türü ``as`` operatörüyle tamsayı türlerine dönüştürülebilir. Bu durumda ``true`` için ``1``, ``false`` için 
+``0`` elde edilmektedir. Ancak ``bool`` türü gerçek sayı türlerine (``f32`` ve ``f64`` türlerine) dönüştürülemez. 
+Tamsayı ya da gerçek sayı türlerinden ``bool`` türüne de ``as`` operatörüyle dönüştürme yapılamamaktadır. Örneğin:
+
+.. code-block:: rust
+
+   let b: bool = true;
+   let a: i32;
+
+   a = b as i32 + 10;
+   println!("{}", a);      // 11
+
+Mümkün Olan Tür Dönüştürmelerinin Listesi
+=========================================
+
+Şimdi de hangi temel türlerden hangi temel türlere ``as`` operatörüyle dönüştürme yapılacağını özet bir tabloyla
+belirtelim:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Kaynak Tür
+     - Hedef Tür
+     - Dönüştürme Durumu
+   * - Tamsayı Türleri
+     - Gerçek Sayı Türleri
+     - VAR
+   * - Gerçek Sayı Türleri
+     - Tamsayı Türleri
+     - VAR
+   * - ``bool`` Türü
+     - Tamsayı Türleri
+     - VAR
+   * - ``bool`` Türü
+     - Gerçek Sayı Türleri
+     - YOK
+   * - Herhangi Bir Tür
+     - ``bool`` Türü
+     - YOK
+   * - ``char`` Türü
+     - Tamsayı Türleri
+     - VAR
+   * - ``char`` Türü
+     - Gerçek Sayı Türleri
+     - YOK
+   * - ``u8`` Türü
+     - ``char`` Türü
+     - VAR
+   * - ``u8`` Dışındaki Türler
+     - ``char`` Türü
+     - YOK
