@@ -214,3 +214,81 @@ olsaydı doldurma ``0`` bitleriyle yapılacak ve aslında yine aynı pozitif say
 Yalnızca C standartlarında değişik bir anlatım kullanılmıştır.  C standartlarında küçük işaretli tamsayı türünden büyük 
 işaretsiz tamsayı türüne dönüştürmenin iki aşamada yapılacağı söylenmiştir: Önce kaynak değer hedef türün işaretli 
 biçimine sonra hedef türün işaretli biçiminden işaretsiz biçimine dönüştürülmektedir.
+
+Gerçek Sayı Türleri ile Tamsayı Türleri Arasındaki Dönüştürmeler
+================================================================
+
+Rust'ta gerçek sayı türleriyle tamsayı türleri arasında ``as`` operatörü ile dönüştürme uygulanırken aşağıdaki kurallar 
+uygulanmaktadır:
+
+* ``f32`` ya da ``f64`` türünden bir değer tamsayı türlerine dönüştürüldüğünde noktadan sonraki kısım atılır, tam kısım 
+  elde edilir. (Noktalı pozitif ya da negatif bir sayının noktadan sonraki kısmının atılmasına İngilizce *truncation 
+  toward zero* denilmektedir.) Peki sayının noktadan sonraki kısmı atıldıktan sonra tam kısmı hedef türün sınırları 
+  içerisinde kalmıyorsa ne olacaktır? İşte Rust'ta bu durumda eğer gerçek sayı pozitifse hedef türle ifade edilebilen 
+  en büyük pozitif tamsayı, gerçek sayı negatif ise hedef türle ifade edilebilen en küçük negatif sayı elde edilmektedir.
+  Örneğin:
+
+.. code-block:: rust
+
+   let f: f64 = 1000.12;
+   let b: u8;
+
+   b = f as u8;
+   println!("{}", b);      // 255
+
+Burada ``1000.12`` sayısının noktadan sonraki kısmı atıldıktan sonra ``1000`` değeri elde edilir. Ancak bu ``1000``
+değeri hedef tür olan ``u8``'in sınırları dışında kalmaktadır. ``u8`` ile ifade edilecek en büyük pozitif sayı 
+``255``'tir. Örneğin:
+
+.. code-block:: rust
+
+   let f: f64 = -1000.12;
+   let b: i8;
+
+   b = f as i8;
+   println!("{}", b);      // -128
+
+C'de gerçek sayı türlerine ilişkin bir değerin noktadan sonraki kısmı atılıp tam kısmı elde edildiğine bu değer hala
+hedef türün sınırları içerisinde kalmıyorsa *tanımsız davranış (undefined behavior)* oluşmaktadır. (Ancak C
+derleyicilerinin hemen hepsi bu tür durumlarda noktadan sonraki kısmı atılmış olan sayının yüksek anlamlı byte'larını
+atarak dönüştürmeyi yapmaktadır.)
+
+* Tamsayı türlerinden ``f32`` ve ``f64`` türlerine dönüştürme yapılırken bir bilgi kaybı oluşmayabilir ya da bilgi kaybı
+  oluşabilir. Bu tür durumlarda basamaksal kayıp değil mantis kaybı oluşuyorsa (yani sayının mertebesi aynı ama sayı tam
+  olarak ifade edilemiyorsa) dönüştürülmek istenen tamsayıya en yakın hedef türe ilişkin gerçek sayı elde edilir. Burada
+  en yakın demekle dönüştürülmek istenen tamsayıdan büyük ya da küçük olan (yani mutlak değerce) sayı kastedilmektedir.
+  Örneğin ``i64`` türünden bir değer tam olarak ``f32`` türü ile ifade edilemeyebilir. Bu durumda ``i64`` değerine en 
+  yakın ``f32`` değeri elde edilmektedir. (Bazen dönüştürülecek tamsayı değere en yakın ondan büyük ve ondan küçük iki 
+  gerçek sayı birlikte bulunuyor olabilir. Bu durumda çift olan sayı tercih edilmektedir.) Örneğin:
+
+.. code-block:: rust
+
+   let a: i32 = 1234567890;
+   let b: f32;
+
+   b = a as f32;
+   println!("{}", b);      // 1234568000
+
+Burada ``1234567890`` sayısı ``f32`` türü ile tam olarak ifade edilememiştir. Ancak mantis kaybıyla ona en yakın bir sayı
+elde edilmiştir.
+
+Tamsayı türlerinden gerçek sayı türlerine dönüştürme yapılırken aynı basamakta bir sayı elde edilemiyorsa (yani hedef
+gerçek sayı türünün basamaksal sınırları aşılıyorsa) bu duruma *basamaksal kayıp* denilmektedir. Programlama dillerinde
+genel olarak basamaksal kayıplar tolere edilmemektedir. Rust'ta eğer dönüştürülecek tamsayı türünden değer hedef türün
+sınırları içerisinde kalmıyorsa (yani basamaksal bir kayıp oluşuyorsa) bu durumda kaynak tamsayı pozitifse hedef türden
+``+inf``, kaynak tamsayı negatifse hedef türden ``-inf`` değeri elde edilmektedir. Fakat böylesi bir durum ancak
+``u128``'den ``f32`` yapılan dönüştürmelerde söz konusu olabilir.
+
+Gerçek Sayı Türleri Arasındaki Döçnüştürmler
+============================================
+
+Rust'ta gerçek sayı türleri arasında ``as`` operatörü ile dönüştürme uygulanırken aşağıdaki kurallar uygulanmaktadır:
+
+*  ``f32`` türünden ``f64`` türüne dönüştürmelerde bilgi kaybı oluşmaz. Dolayısıyla sayı tam olarak hedef türle ifade 
+   edilir.
+
+* ``f64`` türünden ``f32`` türüne dönüştürme yapılırken eğer mantis kaybı oluşuyorsa ``f32`` ile temsil edilen 
+   dönüştürülecek sayıya en yakın sayı elde edilir. Yine eşit uzaklıkta sayılarda çift olan tercih edilmektedir. Eğer
+   basamaksal bir kayıp söz konusu olursa dönüştürülecek sayı pozitifse ``+inf``, negatifse ``-inf`` değeri elde 
+   edilmektedir.
+
