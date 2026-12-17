@@ -26,6 +26,7 @@ html_static_path = ['_static']
 html_logo = '_static/logo.jpeg'
 html_favicon = '_static/favicon.ico'
 html_css_files = ['custom.css']
+html_baseurl = "https://rustbook.readthedocs.io/"
 
 # -- Tema seçenekleri ---------------------------------------------------
 html_theme_options = {
