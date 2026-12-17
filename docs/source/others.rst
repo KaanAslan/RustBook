@@ -1,38 +1,7 @@
 
 
 
-Bileşik Atama Operatörleri
-==========================
 
-Rust'ta da tıpkı C, Java ve C#'ta olduğu gibi *bileşik atama operatörleri de (compound assignment operators)*
-bulunmaktadır. Bunların listesi şöyledir:
-
-.. code-block:: text
-
-   += -= *= /= %= &= |= ^= <<= >>=
-
-op bir operatör olmak üzere ``a op= b`` tamamen ``a = a op b`` ile eşdeğerdir. Bileşik atama operatörleri öncelik
-tablosunda atama operatörüyle sağdan sola aynı gruptadır:
-
-========================================== ==============================
-Operatörler                                Associativity
-========================================== ==============================
-``()``                                     Soldan Sağa
-``- !``                                    Sağdan Sola
-``* / %``                                  Soldan Sağa
-``+ -``                                    Soldan Sağa
-``<< >>``                                  Soldan Sağa
-``&``                                      Soldan Sağa
-``^``                                      Soldan Sağa
-``|``                                      Soldan Sağa
-``< > >= <= == !=``                        Parantezsiz Kombine Edilemez
-``&&``                                     Soldan Sağa
-``||``                                     Soldan Sağa
-``= += -= *= /= %= &= |= ^= <<= >>=``      Sağdan Sola
-========================================== ==============================
-
-Bileşik atama operatörlerinden de yine birim (unit) değeri (yani ``()`` değeri) elde edilmektedir. Yani bu operatörler
-de kombine edilememektedir.
 
 ==================
 Tür Dönüştürmeleri

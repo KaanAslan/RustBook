@@ -1051,3 +1051,56 @@ Burada ``b = c`` işleminden birim değeri elde edildiği için ``a`` da birim t
 
 Atama operatörünün öncelik tablosunun en sonunda (her ne kadar kombine etmek anlamsızsa da) sağdan sola grupta
 bulunduğuna dikkat ediniz.
+
+Bileşik Atama Operatörleri
+--------------------------
+
+Rust'ta da tıpkı C, Java ve C#'ta olduğu gibi *bileşik atama operatörleri de (compound assignment operators)*
+bulunmaktadır. Bunların listesi şöyledir:
+
+.. code-block:: text
+
+   += -= *= /= %= &= |= ^= <<= >>=
+
+``op`` bir operatör olmak üzere ``a op= b`` tamamen ``a = a op b`` ile eşdeğerdir. Bileşik atama operatörleri öncelik
+tablosunda atama operatörüyle sağdan sola aynı gruptadır:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Operatörler
+     - Associativity
+   * - ``()``
+     - Soldan Sağa
+   * - ``- !``
+     - Sağdan Sola
+   * - ``* / %``
+     - Soldan Sağa
+   * - ``+ -``
+     - Soldan Sağa
+   * - ``<< >>``
+     - Soldan Sağa
+   * - ``&``
+     - Soldan Sağa
+   * - ``^``
+     - Soldan Sağa
+   * - ``|``
+     - Soldan Sağa
+   * - ``< > >= <= == !=``
+     - Parantezsiz Kombine Edilemez
+   * - ``&&``
+     - Soldan Sağa
+   * - ``||``
+     - Soldan Sağa
+   * - ``= += -= *= /= %= &= |= ^= <<= >>=``
+     - Sağdan Sola
+
+Bileşik atama operatörlerinden de yine birim (unit) değeri (yani ``()`` değeri) elde edilmektedir. Yani bu operatörler
+de kombine edilememektedir.
+
+Rust'ta ``++`` ve ``--`` operatörlerinin bulunmadığını söylemiştik. O halde örneğin bir değişkenin içerisindeki
+değerin ``1`` artırılması tipik olarak şöyle yapılmaktadır:
+
+.. code-block:: rust
+
+    a += 1
