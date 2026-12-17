@@ -257,6 +257,89 @@ yer tutucu olarak kullanılan isme bağlama yapabilirsiniz. Örneğin:
 
    let _ = foo();
 
+Temel türleri görürken ``!`` ile temsil edilen *never* isimli bir tür de görmüştük. Bu tür fonksiyonların geri dönüş
+değerlerinde kullanıldığında fonksiyonların geri dönmeyeceği anlamına geliyordu. Örneğin:
+
+.. code-block:: rust
+
+   fn foo() -> ! {
+       //...
+   }
+
+Burada ``foo`` fonksiyonu çağrıldığında akış bu fonksiyondan geri dönmeyecektir. Yani fonksiyonu yazan kişi derleyiciye
+fonksiyonun geri dönmeyeceği sözünü vermektedir. Ancak programcı bu sözünde durmazsa derleme aşamasında error oluşur.
+Örneğin:
+
+.. code-block:: rust
+
+   fn foo() -> ! {
+       println!("foo");
+   }
+
+Burada programcı ``foo`` fonksiyonu çağrıldığında fonksiyonun geri dönmeyeceği sözünü vermiştir. Ancak bu sözü yerine
+getirmemiştir. Buradaki ``foo`` fonksiyonu çağrıldığında fonksiyon geri dönecektir. Bu nedenle bu fonksiyonda derleme
+sırasında error oluşacaktır. Örneğin:
+
+.. code-block:: rust
+
+   fn foo() -> ! {
+       loop {
+       }
+   }
+
+``loop`` deyimi sonsuz döngü oluşturmaktadır. (Biz bu kitabımızda deyimi kontrol deyimlerini anlattığımız bölümde ele alacağız.) 
+Dolayısıyla burada ``foo`` fonksiyonu geri dönmeyecektir. Programcı verdiği sözü tutmuştur. Örneğin:
+
+.. code-block:: rust
+
+   fn foo() -> ! {
+       println!("foo");
+       std::process::exit(0);
+   }
+
+Burada ``foo`` içerisinde ``exit`` fonksiyonu ile program sonlandırılmıştır. ``exit`` fonksiyonu da ``!`` geri dönüş
+değerine sahiptir. Dolayısıyla derleyici ``exit`` fonksiyonu geri dönmediği için ``foo`` fonksiyonun da geri
+dönmeyeceğini anlar. Kod geçerli olarak derlenir.
+
+Bir fonksiyonun geri dönmeyeceği bilgisi derleyicinin o fonksiyon için daha kısa bir kod üretmesini sağlamaktadır. C++'a
+bu özellik resmi olarak C++11 ile eklenen ``[[noreturn]]`` özniteliği ile gelmiştir. Örneğin:
+
+.. code-block:: cpp
+
+   [[noreturn]] void foo()
+   {
+       //...
+
+       exit(0);
+   }
+
+C11 ile C'ye ``_Noreturn`` anahtar sözcüğü eklenmiştir. Ancak C23 ile birlikte C'ye de C++'taki gibi öznitelikler
+(attributes) eklenince bu işlem artık C'de de C++'ta olduğu gibi ``[[noreturn]]`` ile yapılabilmektedir.
+
+Rust'ta never türü *akış geriye gelmeyecek* anlamına geldiği için never türünden herhangi bir türe otomatik dönüştürme
+vardır. Örneğin:
+
+.. code-block:: rust
+
+   fn main() {
+       let a: i32;
+
+       a = foo();      // geçerli
+       //...
+   }
+
+   fn foo() -> ! {
+       println!("foo");
+       std::process::exit(0);
+   }
+
+Burada ``foo`` fonksiyonun geri dönüş değeri ``never`` türündendir. ``Never`` türü de *fonksiyon geriye dönmeyecek* anlamına
+gelir. Akış zaten geriye dönmeyeceğine göre ``foo()`` çağrım ifadesinin herhangi bir türe atanmasında sakınca
+görülmemiştir.
+
+Rust'ta geri dönüş değerinin türü ``!`` olan yani geri dönmeyen fonksiyonlara *ıraksak (divergent)* fonksiyonlar da denilmektedir. 
+Biz kitabımızda bu terimi de kullanacağız.
+
 Fonksiyon Tanımlamalarında Sıra
 ===============================
 
