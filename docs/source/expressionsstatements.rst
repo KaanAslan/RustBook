@@ -282,8 +282,8 @@ gibi deyimler programda bir durum değişikliği yaratmadığı halde Rust'ta ge
 olduğu programlama dillerinde derleyiciler bu tür durumlarda *uyarı mesajı (warning)* verebilmektedir. Java ve C# gibi 
 bazı dillerde ise etkisiz ifadelerden deyim yapılamamaktadır.
 
-Bloklu Yapılar: Deyim midir, İfade midir?
------------------------------------------
+Bloklu Yapılar Deyim midir, İfade midir?
+----------------------------------------
 
 Peki Rust gramerine göre Rust'taki ``if`` gibi ``while`` gibi bloklu yapılar bir deyim midir yoksa bir ifade midir? İşte Rust
 gramerine göre bu bloklu yapılar birer ifadedir. Ancak bunlar bir değer üretmiyorsa aynı zamanda bir deyim de belirtmektedir. 

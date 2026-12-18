@@ -347,8 +347,8 @@ Tamsayı ya da gerçek sayı türlerinden ``bool`` türüne de ``as`` operatör�
    a = b as i32 + 10;
    println!("{}", a);      // 11
 
-Mümkün Olan Tür Dönüştürmelerinin Listesi
-=========================================
+Geçerli Olan Tür Dönüştürmelerinin Listesi
+==========================================
 
 Şimdi de hangi temel türlerden hangi temel türlere ``as`` operatörüyle dönüştürme yapılacağını özet bir tabloyla
 belirtelim:
