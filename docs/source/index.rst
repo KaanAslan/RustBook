@@ -35,7 +35,7 @@
    literals
    functions
    expressionsstatements
-   operators
+   basicoperators
    typeconversion
    blockstatements
    

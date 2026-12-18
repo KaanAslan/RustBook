@@ -1,6 +1,6 @@
-================
-**Operatörler**
-================
+=====================
+**Temel Operatörler**
+=====================
 
 Bir programlama dilinde ilk öğrenilmesi gereken konulardan biri dildeki temel operatörlerdir. Bu bölümde Rust'taki
 temel operatörleri ele alacağız. Özel amaçlı operatörleri ise  özel kıonulartın anlatıldığı bölümlerde ele alacağız.
