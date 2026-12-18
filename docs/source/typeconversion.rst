@@ -282,7 +282,7 @@ sınırları içerisinde kalmıyorsa (yani basamaksal bir kayıp oluşuyorsa) bu
 ``+inf``, kaynak tamsayı negatifse hedef türden ``-inf`` değeri elde edilmektedir. Fakat böylesi bir durum ancak
 ``u128``'den ``f32`` yapılan dönüştürmelerde söz konusu olabilir.
 
-Gerçek Sayı Türleri Arasındaki Döçnüştürmler
+Gerçek Sayı Türleri Arasındaki Dönüştürmeler
 ============================================
 
 Rust'ta gerçek sayı türleri arasında ``as`` operatörü ile dönüştürme uygulanırken aşağıdaki kurallar uygulanmaktadır:
