@@ -4,6 +4,10 @@
 **Rust Programlama Dili**
 #########################
 
+.. meta::
+   :description: Rust programlama dili: Rust'a girişten sistem programlamaya uzanan, C ve Sistem Programcıları Derneği tarafından hazırlanan Türkçe kitap.
+   :keywords: Rust, Rust Programlama Dili, Rust'a Giriş, Rust dersleri, Rust öğrenmek, Sistem Programlama, C ve Sistem Programcıları Derneği
+   
 .. rst-class:: lead
 
    Bu kitap **Kaan ASLAN** ve **Sebahat ERSOY** tarafından *C ve Sistem Programcıları Derneği*'ndeki **Kaan ASLAN** tarafından verilen 
