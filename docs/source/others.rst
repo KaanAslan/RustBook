@@ -20563,7 +20563,7 @@ destekleyen tür ile değil ``Self`` anahtar sözcüğü ile belirtmenin yapılm
     }
 
 Burada ``foo`` metodunun ikinci parametresinin türü ``Sample::Item`` biçiminde değil ``Self::Item`` biçiminde
-belirtilmek zorundadır. Ancak ``Item`` türü ``i32`` anlamına geldiğine göre ``Self::Item`` yerine ``i32``
+belirtilmek zorundadır. Ancak ``Item`` türü ``i32`` anlamına geldiğine göre ``Self::Item`` yerine ``i32`` yazabiliriz.
 
 .. code-block:: rust
 
@@ -21561,9 +21561,9 @@ sezgisel olarak da anlayabileceğiniz gibi ``(x, y)`` biçimindeki bir yazının
         println!("{}", pt);     // geçerli
     }
 
-Şimdi ``Print`` isimli başka bir trait'in olduğunu varsayalım. Bu trait'te ``print`` isimli bir bulunduğunu varsayalım.
-``print`` metodu ``Print`` trait'ini destekleyen türün alanlarını ``stdout`` dosyasına (ekrana) yazdırmakta
-kullanılıyor olsun:
+Şimdi ``Print`` isimli başka bir trait'in olduğunu varsayalım. Bu trait'te ``print`` isimli bir metod bulunduğunu 
+varsayalım. ``print`` metodu ``Print`` trait'ini destekleyen türün alanlarını ``stdout`` dosyasına (ekrana) 
+yazdırmakta kullanılıyor olsun:
 
 .. code-block:: rust
 
@@ -22328,7 +22328,7 @@ programın akışı içerisinde o trait'i destekleyen farklı türlerden değiş
 
 .. code-block:: rust
 
-    let s = Sample {val: 10}
+    let s = Sample {val: 10};
     let m = Mample {val: 20};
     let mut t: &dyn Test;
 
@@ -23708,7 +23708,7 @@ fonksiyonu çağrılmaktadır. Burada ``new`` ilişkili fonksiyonunun şöyle ç
 
 .. code-block:: rust
 
-    let pt: Point<i32> = Point::<i32> { x: 10, y: 20 }     // geçerli
+    let pt: Point<i32> = Point::<i32> { x: 10, y: 20 };     // geçerli
 
 Bu örnekte türü belirtirken ``Point<i32>`` sentaksının kullanıldığına ancak o türe ilişkin bir işlem yaparken
 ``Point::<i32>`` sentaksının kullanıldığına dikkat ediniz.
@@ -23956,7 +23956,7 @@ yapılabilmektedir. Biz sınırlamaları daha sonra yeniden tümden gözden geç
         }
     }
 
-Eğer sınırlama yapıya uygulanırsa bu durumda sınırlama bu hem somut tür oluştururken hem de tüm ``impl`` bloklarında
+Eğer sınırlama yapıya uygulanırsa bu durumda sınırlama hem somut tür oluştururken hem de tüm ``impl`` bloklarında
 etkili olmaktadır. Zaten eğer sınırlama yapıya uygulanmışsa tüm ``impl`` bloklarında da bu sınırlamaların belirtilmesi
 zorunlu olmaktadır. Örneğin:
 
@@ -24096,7 +24096,7 @@ Kuyruğa eleman ekleyen ve kuyruktan eleman alan metotlar da şöyle tanımlanm�
         self.head = (self.head + 1) % SIZE;
         self.count -= 1;
 
-        Some(self.queue[self.head])
+        Some(self.queue[self.head]);
     }
 
 ``push`` metodunun ``bool`` türüne geri dönmesi uygundur. Çünkü bu metot kuyruk doluysa başarısız olacaktır. ``pop``
