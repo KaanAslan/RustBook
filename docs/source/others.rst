@@ -1,11 +1,6 @@
-
-
-
-
-
-
-
-
+=======================
+Ele Alınmamış İçerikler
+=======================
 
 Blok İfadeleri
 ==============
@@ -323,6 +318,9 @@ gramer olarak buraya yerleştirilmiştir.
 
 loop İfadesi
 ============
+
+``loop`` ifadesi
+
 
 Sonsuz Döngü
 ------------
@@ -48649,3 +48647,2875 @@ onun alanları elde edilmiş ve yeni alan oluşturulup ``insert`` edilmiştir.
 
         quote!(#st).into()
     }
+
+=======================
+Rust'ta Dosya İşlemleri
+=======================
+
+Bu bölümde Rust'ta dosya işlemlerini ele alacağız. Rust'ta dosya işlemleri Rust standart kütüphanesindeki yapılarla
+gerçekleştirilmektedir. Dosya işlemleri için sık başvurulan türler şunlardır:
+
+.. image:: _static/temel-moduller.png
+   :alt: Dosya işlemlerinde kullanılan modüller, işlevleri ve temel türler
+
+Dosya işlemleri için dört ana tür vardır: ``File``, ``Read``, ``Write`` ve ``Seek``. ``File`` bir yapıdır ve açık
+dosyayı temsil etmektedir. ``Read`` ve ``Write`` ise birer trait'tir. ``File`` yapısı bu trait'leri desteklemektedir.
+Yani açık dosya üzerinde işlem yapmak için ``Read`` ve ``Write`` trait'lerinden gelen metotlar kullanılmaktadır.
+``Read`` ve ``Write`` trait'leri yalnızca ``File`` yapısı tarafından değil dosya gibi işlem gören diğer yapılar
+tarafından da desteklenmektedir. ``Read`` ve ``Write`` trait'lerini destekleyen *dosya gibi kullanılan* yapıların
+bazıları şunlardır:
+
+.. image:: _static/akis-turleri.png
+   :alt: Read, Write ve Seek trait'lerini destekleyen türler
+
+Dosyaların Açılması
+===================
+
+Disk dosyaları ``std::fs::File`` yapısıyla temsil edilmektedir. Dosya açmak için bu yapıdaki aşağıdaki ilişkili
+fonksiyonlar kullanılmaktadır:
+
+.. code-block:: rust
+
+   pub fn open<P: AsRef<Path>>(path: P) -> Result<File>
+   pub fn create<P: AsRef<Path>>(path: P) -> Result<File>
+   pub fn create_new<P: AsRef<Path>>(path: P) -> Result<File>
+
+Bu fonksiyonların generic olduklarına dikkat ediniz. Fonksiyonların generic olmasının nedeni Rust'ta yol ifadelerinin
+(path names) değişik biçimlerde oluşturulabilmesidir. Yol ifadeleri izleyen paragraflarda da ele alacağımız gibi
+``AsRef<Path>`` trait'ini destekleyen herhangi bir yapı türünden olabilmektedir. ``str`` türü ve ``String`` türleri de
+``AsRef<Path>`` trait'ini desteklemektedir.
+
+``open`` fonksiyonu parametre olarak yol ifadesini alır, zaten var olan dosyayı açar. Eğer dosya yoksa fonksiyon
+başarısız olmaktadır. ``open`` fonksiyonu ile açılan dosyadan yalnızca okuma yapılabilir. ``create`` fonksiyonu dosya
+varsa olanı sıfırlayarak açar, dosya yoksa onu yaratır ve açar. ``create`` fonksiyonu ile açılan dosyalara yalnızca
+yazma yapılabilir. ``create_new`` fonksiyonu var olmayan bir dosyayı yaratıp açar. Eğer dosya varsa fonksiyon başarısız
+olmaktadır. Bu açım fonksiyonlarının C mod ve POSIX bayrak karşılıkları şöyledir:
+
+.. image:: _static/acim-modlari.png
+   :alt: Açım fonksiyonlarının C fopen modu ve POSIX open() bayrak karşılıkları
+
+Klasik C'de *exclusive* açım için bir yol yoktu. Bunun için C11'de *wx* modu da C'ye eklendi.
+
+Yukarıdaki açım fonksiyonlarının yetersiz olduğunu fark etmişsinizdir. Örneğin olan bir dosyayı hem ondan okuma yapmak
+hem de ona yazma yapmak için açmaya yönelik bir fonksiyon yoktur. Ancak bu işlemi yapmanın izleyen paragraflarda
+açıklayacağımız gibi yolları vardır.
+
+Açım Fonksiyonlarının Geri Dönüş Değeri
+=======================================
+
+Yukarıdaki üç ``open`` fonksiyonunun da geri dönüş değerine dikkat ediniz. Hepsi ``Result<File>`` türündendir. Rust'ta
+başarısız olabilen fonksiyonların ``Option`` ya da ``Result`` enum türleriyle geri döndüğünü biliyoruz. Ancak
+``std::result::Result`` türünün iki generic parametresi vardır:
+
+.. code-block:: rust
+
+   pub enum Result<T, E> {
+       Ok(T),
+       Err(E),
+   }
+
+Oysa buradaki ``Result`` türünün bir tane generic parametresi olduğuna dikkat ediniz. Bu generic parametre ``Ok``
+durumunda elde edilecek türü belirtmektedir. Buradaki ``Result`` türü Rust'ın temel ``std::result`` modülündeki
+``Result`` türü değil ``std::io`` modülündeki başka bir ``Result`` türüdür. ``std::io::Result`` türü şöyle
+tanımlanmıştır:
+
+.. code-block:: rust
+
+   pub type Result<T> = Result<T, Error>;
+
+Buradaki tür tanımı C'deki typedef bildirimi gibidir. Yani ``std::io::Result<T>`` türü aslında
+``std::result::Result<T, std::io::Error>`` ile eşdeğerdir. Yani bu ``Result`` türü ``Err`` varyantını ``std::io::Error``
+türünden vermektedir. ``std::io::Error`` türü IO hataları için oluşturulmuş bir yapı belirtmektedir. Bu yapının
+metotlarından IO hatası ile ilgili bilgiler alınabilmektedir. Örneğin:
+
+.. code-block:: rust
+
+   let f: File = File::open("test.txt").unwrap();
+
+Hataların Kontrol Edilmesi
+==========================
+
+Bu örnekte eğer `test.txt` bulunamazsa ``open`` fonksiyonu ``Err`` varyantıyla geri dönecektir. ``unwrap`` metodu da
+``Err`` varyantı için panic uygulayacaktır. Tabii genellikle biz dosya açılamadıysa programı abnormal biçimde
+sonlandırmayız. Hata kontrolü yaparak durumu ele alabiliriz. Örneğin:
+
+.. code-block:: rust
+
+   let f: File;
+
+   f = match File::open("mest.txt") {
+           Ok(f) => f,
+           Err(e) => {
+               eprintln!("{}", e);
+               std::process::exit(1);
+           }
+   };
+
+Burada match deyiminin geri dönüş değeri ``f`` değişkenine atandığı için ``Err`` varyantında biz programı sonlandırmak
+zorunda kaldık. Tabii kursumuzda *hataların ele alınması* kısmında da gördüğümüz gibi bu tür kontrollerin alternatif
+yolları da vardır. Örneğin:
+
+.. code-block:: rust
+
+   let file: File;
+
+   let result = File::open("test.txt");
+   if result.is_err() {
+       eprintln!("cannot open file!..\n");
+       /* ... */
+   }
+   else {
+       unsafe {
+           file = result.unwrap_unchecked()
+       }
+   }
+
+Ya da örneğin:
+
+.. code-block:: rust
+
+   let f: File;
+
+   f = File::open("test.txt").unwrap_or_else(|e| {
+       eprintln!("cannot open file!...\n");
+       std::process::exit(1);
+   });
+
+Göreli Yol İfadeleri ve Çalışma Dizini
+======================================
+
+Dosya işlemlerinde `test.txt` gibi göreli yol ifadelerinde orijin noktasının prosesin çalışma dizini (current working
+directory) olduğunu anımsayınız. cargo programı ile *"cargo run"* yaparak programı çalıştırdığımızda prosesin çalışma
+dizini *"cargo run"* komutunun uygulandığı dizin olmaktadır. RustRover IDE'si ise prosesin çalışma dizinini ana proje
+dizini olarak set etmektedir. Maalesef *"cargo run"* komutunda prosesin çalışma dizinini ayarlamak için ek bir seçenek
+bulunmamaktadır.
+
+OpenOptions Yapısı
+==================
+
+Biz bir dosyanın ``File`` yapısının ``open``, ``create`` ve ``create_new`` isimli ilişkili fonksiyonlarıyla açıldığını
+ve açım sonrasında bu fonksiyonların eğer başarılıysa ``Ok(File)`` değerini verdiğini söylemiştik. Ancak bu açım
+modlarının da yetersiz olduğundan söz etmiştik. İşte dosyayı tam istenilen biçimde açabilmek için ``std::fs`` modülünde
+``OpenOptions`` isimli bir yapı kullanılmaktadır. Bu yapı kütüphanede demetsel biçimde tanımlanmıştır. Ancak
+kullanıcının bu demetsel yapının alanlarını bilmesine gerek yoktur. (Yapının private elemanlarına crate dışından
+erişemeyeceğimize göre onları bilmemizin de bir anlamı yoktur.) Dokümantasyonda yapının alanları hakkında bilgi
+verilmemiştir:
+
+.. code-block:: rust
+
+   pub struct OpenOptions(/* private fields */);
+
+Bu yapı türünden bir değer yaratmak için yine yapının ``new`` ilişkili fonksiyonu bulunmaktadır. ``new`` ilişkili
+fonksiyonu parametresizdir. Örneğin:
+
+.. code-block:: rust
+
+   let opop = OpenOptions::new();
+
+Biz erişemesek de yapının açış moduna ilişkin bayrakları tutan bir alanı vardır. Değer yeni yaratıldığında bu
+bayrakların hiçbiri set edilmiş değildir.
+
+Yapının açış modlarına ilişkin bayrakları set eden metotları vardır:
+
+.. code-block:: rust
+
+   pub fn append(&mut self, append: bool) -> &mut Self;
+   pub fn create(&mut self, create: bool) -> &mut Self;
+   pub fn create_new(&mut self, create_new: bool) -> &mut Self;
+   pub fn read(&mut self, read: bool) -> &mut Self;
+   pub fn truncate(&mut self, truncate: bool) -> &mut Self;
+   pub fn write(&mut self, write: bool) -> &mut Self;
+
+Bu metotlar bayrakların set mi reset mi edileceğine ilişkin ``bool`` bir parametre alıp kendi nesnesinin referansına
+(adresine) geri dönmektedir. Yani böylece bu metotların geri dönüş değerleri ile diğer metotları çağırabiliriz. Örneğin:
+
+.. code-block:: rust
+
+   let mut opop = OpenOptions::new();
+   opop.read(true).write(true);
+
+Burada yeni bir ``OpenOptions`` değeri yaratılıp onun ``read`` ve ``write`` bayrakları set edilmiştir. Aşağıdaki kodu
+çalıştırıp sonucu gözlemleyebilirsiniz:
+
+.. code-block:: rust
+
+   use std::fs::{OpenOptions, File};
+
+   fn main() {
+       let mut opop = OpenOptions::new();
+       opop.read(true).write(true);
+
+       println!("{:?}", opop);
+   }
+
+Burada biz yalnızca bayrakları set edilmiş bir ``OpenOptions`` değeri elde ettik. İşte bu değeri kullanarak ``File``
+değeri oluşturabilmek için ``OpenOptions`` yapısının ``open`` metodu kullanılmaktadır. ``open`` metodunun parametrik
+yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn open<P: AsRef<Path>>(&self, path: P) -> Result<File>
+
+Bu parametrik yapı ``File`` yapısının ``open`` ilişkili fonksiyonuna benzemektedir. Bu metot bu bayraklara uygun bir
+biçimde ``File`` değeri oluşturmaktadır. Örneğin:
+
+.. code-block:: rust
+
+   let f: File = OpenOptions::new().read(true).write(true).open("test.txt").unwrap();
+
+Burada yaratılan ``OpenOptions`` değeri ifade sonunda drop edilecektir. Ancak artık ``open`` metodu bize başarı
+durumunda açılmış olan dosyanın ``File`` değerini verecektir.
+
+Yukarıda belirtmiş olduğumuz bazı bayraklar bazı bayraklarla birlikte kullanılamamaktadır. Hangi bayrakların hangi
+bayraklar olmadan kullanılamayacağını aşağıda bir tablo halinde veriyoruz:
+
+.. image:: _static/bayrak-kombinasyonlari.png
+   :alt: Birlikte kullanılamayan bayrak kombinasyonları ve sonuçları
+
+Rust'ın 1.58.0 (Ocak 2022) sürümüyle birlikte ``File`` yapısına ``options`` ilişkili fonksiyonu da eklenmiştir. Bu
+``options`` ilişkili fonksiyonu tamamen ``OpenOptions::new()`` işlemini yapmaktadır. Fonksiyonun parametrik yapısı
+şöyledir:
+
+.. code-block:: rust
+
+   pub fn options() -> OpenOptions
+
+Dolayısıyla artık ayrıntılı açış modları ile açım işlemi ``File`` yapısının sınırlarının dışına çıkmadan da
+gerçekleştirilebilmektedir. Örneğin:
+
+.. code-block:: rust
+
+   let f: File = File::options().read(true).write(true).open("test.txt").unwrap();
+
+Read Trait'i ile Okuma İşlemleri
+================================
+
+``File`` nesnesi yaratıldıktan sonra okuma ve yazma işlemleri ``File`` yapısının ``Read`` ve ``Write`` trait'lerinden
+gelen metotlar tarafından gerçekleştirilmektedir. Bu noktada ``Read`` ve ``Write`` trait'lerinin metotları üzerinde
+duracağız. Önce ``Read`` trait'ini ele alalım.
+
+``Read`` trait'inin metotları şunlardır:
+
+.. code-block:: rust
+
+   pub trait Read {
+       // Required method
+       fn read(&mut self, buf: &mut [u8]) -> Result<usize>;
+
+       // Provided methods
+       fn read_vectored(&mut self, bufs: &mut [IoSliceMut<'_>]) -> Result<usize> { ... }
+       fn is_read_vectored(&self) -> bool { ... }
+       fn read_to_end(&mut self, buf: &mut Vec<u8>) -> Result<usize> { ... }
+       fn read_to_string(&mut self, buf: &mut String) -> Result<usize> { ... }
+       fn read_exact(&mut self, buf: &mut [u8]) -> Result<()> { ... }
+       fn read_buf(&mut self, buf: BorrowedCursor<'_>) -> Result<()> { ... }
+       fn read_buf_exact(&mut self, cursor: BorrowedCursor<'_>) -> Result<()> { ... }
+       fn by_ref(&mut self) -> &mut Self
+       where Self: Sized { ... }
+       fn bytes(self) -> Bytes<Self> 
+       where Self: Sized { ... }
+       fn chain<R: Read>(self, next: R) -> Chain<Self, R> 
+       where Self: Sized { ... }
+       fn take(self, limit: u64) -> Take<Self> 
+       where Self: Sized { ... }
+       fn read_array<const N: usize>(&mut self) -> Result<[u8; N]>
+       where Self: Sized { ... }
+   }
+
+Görüldüğü gibi trait'in tek bir zorunlu (required) metodu vardır:
+
+.. code-block:: rust
+
+   fn read(&mut self, buf: &mut [u8]) -> Result<usize>;
+
+Yani bu trait'i destekleyen türler yalnızca bu metodu yazmak zorundadır. Trait'in diğer metotları bu ``read`` metodu
+kullanılarak yazılmıştır.
+
+``read`` metodunun ``&mut self`` dışındaki parametresi (``buf`` parametresi) ``u8`` türünden bir dilim referansı
+almaktadır. Dilim referanslarının kendi içerisinde gösterici ve uzunluktan oluşan iki parçaya sahip olduğunu
+anımsayınız. İşte ``read`` metodu bu dilim referansındaki uzunluk kadar dosyadan okuma yapmaya çalışmaktadır. Metot
+dosya göstericisinin gösterdiği yerden itibaren dosya sonuna kadar talep edilen miktarda okuma yapamazsa okuyabildiği
+kadar okuma yapar ve okuyabildiği byte sayısına geri döner. Dosya göstericisi dosyanın sonundaysa metot hiç okuma
+yapamaz ve 0 ile geri döner. Metot IO hatası ya da erişim hakları nedeniyle başarısız olursa ``std::io::Error``
+değeriyle geri dönmektedir. Örneğin:
+
+.. code-block:: rust
+
+   use std::io::{Read};
+   use std::fs::{File};
+
+   fn main() {
+       let mut f: File = File::open("test.txt").unwrap_or_else(|err| {
+           eprintln!("ERROR: {}", err);
+           std::process::exit(1);
+       });
+
+       let mut buf = [0u8; 10];
+       let size: usize;
+
+       size = f.read(&mut buf).expect("cannot read file!..");
+       println!("{} bytes read: {:?}", size, buf);
+   }
+
+Burada dosyadan 10 byte okunup ekrana yazdırılmıştır. Biz ``open`` fonksiyonunda dosya açılamadıysa neden açılamadığına
+yönelik bir hata mesajını stderr dosyasına yazdırdık, ancak ``read`` metodunda doğrudan ``expect`` uyguladık. Burada da
+benzer kontrolü yapabilirdik. Yukarıdaki kodda biz diziye ilkdeğer vermek zorunda kaldık. Çünkü Rust'ta bir değişkeni
+kullanmadan önce (adresini alma işlemi de dahil olmak üzere) ona ilkdeğerin verilmesi zorunludur. Bu durum C'den
+geçenlere biraz tuhaf gelebilmektedir. (Yani *zaten ben o dizinin içeriğini bozacağım, neden ona ilkdeğer vermek zorunda
+kalıyorum* sorusu makuldur.) unsafe blok kullanmadan Rust'ta bundan kurtulmanın iyi bir yolu yoktur. Ancak unsafe blok
+içerisinde daha önce görmüş olduğumuz ``MaybeUninit`` türünü kullanabiliriz:
+
+.. code-block:: rust
+
+   let mut buf: [u8; 10] = unsafe { std::mem::MaybeUninit::uninit().assume_init() };
+
+Ancak bu konuyu ele alırken belirttiğimiz gibi Rust'ta unsafe özelliklerin mümkün olduğunca kullanılmaması
+önerilmektedir.
+
+``read`` metodunun byte düzeyinde okuma yaptığına dikkat ediniz. Eğer okuduğunuz byte'lar Unicode UTF-8 kodlamasına
+ilişkin yazılardan oluşuyorsa ondan ``String`` yapısının ``from_utf8_lossy`` ilişkili fonksiyonu ile ``String`` elde
+edebilirsiniz. Örneğin:
+
+.. code-block:: rust
+
+   size = f.read(&mut buf).expect("cannot read file!..");
+   let s = String::from_utf8_lossy(&buf);
+   println!("{}", s);
+
+.. code-block:: rust
+
+   use std::io::{Read};
+   use std::fs::{File};
+
+   fn main() {
+       let mut f: File = File::open("test.txt").unwrap_or_else(|err| {
+           eprintln!("ERROR: {}", err);
+           std::process::exit(1);
+       });
+
+       let mut buf = [0u8; 10];
+       let size: usize;
+
+       size = f.read(&mut buf).expect("cannot read file!..");
+       println!("{} bytes read: {:?}", size, buf);
+       let s = String::from_utf8_lossy(&buf);
+       println!("{}", s);
+   }
+
+===============================
+Rust'ta Dosya İşlemleri (Devam)
+===============================
+
+Read Trait'inin read_to_end ve read_to_string Metotları
+=======================================================
+
+Biz yukarıda ``Read`` trait'indeki zorunlu metodu inceledik. Yukarıda da belirttiğimiz gibi ``Read`` trait'inde bu
+zorunlu metot kullanılarak gerçekleştirilmiş olan metotlar da hazır bulunmaktadır. Trait'in ``read_to_end`` metodu
+gerekiyorsa birden fazla ``read`` çağrısı yaparak dosya göstericisinin gösterdiği yerden itibaren dosya sonuna kadar tüm
+byte'ları dosyadan okuyarak parametresiyle aldığı vektöre yerleştirmektedir. Metodun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   fn read_to_end(&mut self, buf: &mut Vec<u8>) -> Result<usize>
+
+``buf`` parametresi ``Vec<u8>`` türünden bir vektörün referansını almaktadır. Metot vektöre yerleştirdiği byte sayısıyla
+ya da hata değeri ile geri dönmektedir. Örneğin:
+
+.. code-block:: rust
+
+   let mut f: File = File::open("test.txt").unwrap_or_else(|err| {
+       eprintln!("ERROR: {}", err);
+       std::process::exit(1);
+   });
+
+   let mut v: Vec<u8> = Vec::new();
+   let n = f.read_to_end(&mut v).unwrap_or_else(|err| {
+       eprintln!("ERROR: {}", err);
+       std::process::exit(1);
+   });
+
+   println!("{} bytes read: {:?}", n, v);
+
+   let s = String::from_utf8_lossy(&v);
+   println!("{}", s);
+
+Burada ``read_to_end`` metoduyla dosyanın sonuna kadar tek hamlede okuma yapıp okunanları hem byte görüntüsüyle hem de
+``String`` nesnesine dönüştürüp yazı biçiminde ekrana (stdout dosyasına) yazdırdık.
+
+``read_to_string`` metodu yine dosya göstericisinin gösterdiği yerden itibaren dosyadaki byte'ları okuyarak onu bir
+``String`` biçiminde vermektedir. Dosyada geçersiz UTF-8 karakterleri görülürse fonksiyon başarısızlıkla geri
+dönmektedir:
+
+.. code-block:: rust
+
+   fn read_to_string(&mut self, buf: &mut String) -> Result<usize>
+
+Örneğin:
+
+.. code-block:: rust
+
+   let mut f: File = File::open("test.txt").unwrap_or_else(|err| {
+       eprintln!("ERROR: {}", err);
+       std::process::exit(1);
+   });
+
+   let mut s = String::new();
+   let n = f.read_to_string(&mut s).unwrap_or_else(|err| {
+       eprintln!("ERROR: {}", err);
+       std::process::exit(1);
+   });
+   println!("{}", s);
+
+.. code-block:: rust
+
+   use std::io::{Read};
+   use std::fs::{File};
+
+   fn main() {
+       let mut f: File = File::open("test.txt").unwrap_or_else(|err| {
+           eprintln!("ERROR: {}", err);
+           std::process::exit(1);
+       });
+
+       let mut s = String::new();
+       let n = f.read_to_string(&mut s).unwrap_or_else(|err| {
+           eprintln!("ERROR: {}", err);
+           std::process::exit(1);
+       });
+       println!("{}", s);
+   }
+
+read_exact Metodu
+=================
+
+``Read`` trait'inin ``read_exact`` metodu tam olarak parametresiyle belirtilen miktarda byte okumaya çalışmaktadır. Bu
+metodun ``read`` metodundan farkı eğer tam olarak istenilen kadar byte'ı okuyamazsa (örneğin dosyada o byte yoktur)
+hatayla geri dönmesidir. Metot kendi içerisinde birden fazla ``read`` uygulayabilir. Ancak hata oluştuğunda dosya
+göstericisinin konumu hakkında dokümanlarda tam bir belirleme yapılmamıştır, *unspecified* bir durumun oluşacağı
+söylenmiştir. Metodun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   fn read_exact(&mut self, buf: &mut [u8]) -> Result<()>
+
+Örneğin:
+
+.. code-block:: rust
+
+   let mut f: File = File::open("test.txt").unwrap_or_else(|err| {
+       eprintln!("ERROR: {}", err);
+       std::process::exit(1);
+   });
+
+   let mut buf = [0u8; 100];
+   f.read_exact(&mut buf).unwrap_or_else(|err| {
+       eprintln!("ERROR: {}", err);
+       std::process::exit(1);
+   });
+
+   let s = String::from_utf8_lossy(&buf);
+   println!("{}", s);
+
+``Read`` trait'inin diğer metotlarını *Rust Standard Library* dokümanlarından inceleyebilirsiniz.
+
+.. code-block:: rust
+
+   use std::io::{Read};
+   use std::fs::{File};
+
+   fn main() {
+       let mut f: File = File::open("test.txt").unwrap_or_else(|err| {
+           eprintln!("ERROR: {}", err);
+           std::process::exit(1);
+       });
+
+       let mut buf = [0u8; 100];
+       f.read_exact(&mut buf).unwrap_or_else(|err| {
+           eprintln!("ERROR: {}", err);
+           std::process::exit(1);
+       });
+
+       let s = String::from_utf8_lossy(&buf);
+       println!("{}", s);
+   }
+
+Write Trait'i ile Yazma İşlemleri
+=================================
+
+Şimdi de ``Write`` trait'indeki metotları inceleyelim. ``Write`` trait'inin metotları şunlardır:
+
+.. code-block:: rust
+
+   pub trait Write {
+       // Required methods
+       fn write(&mut self, buf: &[u8]) -> Result<usize>;
+       fn flush(&mut self) -> Result<()>;
+
+       // Provided methods
+       fn write_vectored(&mut self, bufs: &[IoSlice<'_>]) -> Result<usize> { ... }
+       fn is_write_vectored(&self) -> bool { ... }
+       fn write_all(&mut self, buf: &[u8]) -> Result<()> { ... }
+       fn write_all_vectored(&mut self, bufs: &mut [IoSlice<'_>]) -> Result<()> { ... }
+       fn write_fmt(&mut self, args: Arguments<'_>) -> Result<()> { ... }
+       fn by_ref(&mut self) -> &mut Self
+       where Self: Sized { ... }
+   }
+
+Görüldüğü gibi trait'te desteklenmesi zorunlu olan (required) iki metot vardır: ``write`` ve ``flush``. Diğer metotlar
+bu zorunlu metotlar kullanılarak yazılmıştır. ``write`` metodunun parametrik yapısına dikkat ediniz:
+
+.. code-block:: rust
+
+   fn write(&mut self, buf: &[u8]) -> Result<usize>;
+
+Metodun ``buf`` parametresi yazılacak byte'ları gösteren dizi dilim referansını belirtmektedir. Metot başarı durumunda
+yazılan byte sayısına, başarısızlık durumunda hata değerine geri dönmektedir. Örneğin:
+
+.. code-block:: rust
+
+   let mut f: File = File::create("test.txt").unwrap_or_else(|err| {
+       eprintln!("ERROR: {}", err);
+       std::process::exit(1);
+   });
+
+   let buf = "this is a test".as_bytes();
+   f.write(buf).expect("cannot write!..");
+
+.. code-block:: rust
+
+   use std::io::{Write};
+   use std::fs::{File};
+
+   fn main() {
+       let mut f: File = File::create("test.txt").unwrap_or_else(|err| {
+           eprintln!("ERROR: {}", err);
+           std::process::exit(1);
+       });
+
+       let buf = "this is a test".as_bytes();
+       f.write(buf).expect("cannot write!..");
+   }
+
+flush Metodu
+============
+
+``Write`` trait'inin zorunlu ``flush`` metodu bu trait'i tamponlu bir biçimde destekleyen türler için bulundurulmuştur:
+
+.. code-block:: rust
+
+   fn flush(&mut self) -> Result<()>;
+
+``File`` yapısı kendi içerisinde bir tampon uygulamamaktadır. (İzleyen paragraflarda bu durum hakkında bilgi vereceğiz.)
+Dolayısıyla ``File`` yapısı içerisinde aslında bu zorunlu ``flush`` metodunun içi tamamen boştur. Yani ``File`` türünden
+bir değişkenle ``flush`` metodunun çağrılması hiçbir etki yaratmamaktadır.
+
+write_fmt Metodu ile Formatlı Yazım
+===================================
+
+``Write`` trait'inin ``write_fmt`` metodu formatlı yazım için kullanılmaktadır. Bu metodu adeta C'nin ``fprintf``
+fonksiyonuna benzetebilirsiniz. Metodun parametrik yapısına dikkat ediniz:
+
+.. code-block:: rust
+
+   fn write_fmt(&mut self, args: Arguments<'_>) -> Result<()> { ... }
+
+Burada formatlı yazım ``Arguments`` yapısıyla temsil edilmektedir. Formatlı yazımı alıp ``Arguments`` değeri oluşturan
+``format_args`` isimli bir makro vardır. O halde bu metodun tipik kullanımı şöyledir:
+
+.. code-block:: rust
+
+   let mut f: File = File::create("test.txt").unwrap_or_else(|err| {
+       eprintln!("ERROR: {}", err);
+       std::process::exit(1);
+   });
+
+   for i in 0..10 {
+       f.write_fmt(format_args!("{} => {}\n", i, i * i));
+   }
+
+Buradaki formatlama mekanizmasının tamamen ``print`` fonksiyonlarındaki gibi olduğuna dikkat ediniz.
+
+.. code-block:: rust
+
+   use std::io::{Write};
+   use std::fs::{File};
+
+   fn main() {
+       let mut f: File = File::create("test.txt").unwrap_or_else(|err| {
+           eprintln!("ERROR: {}", err);
+           std::process::exit(1);
+       });
+
+       for i in 0..10 {
+           f.write_fmt(format_args!("{} => {}\n", i, i * i));
+       }
+   }
+
+write ve writeln Makroları
+==========================
+
+Aslında Rust'ta ``f.write_fmt`` çağrısını uygulayan ``write`` ve ``writeln`` makroları da vardır. Bu makrolar tamamen
+``print`` ve ``println`` makroları gibi kullanılmaktadır. Ancak bu makroların birinci parametresi hedefi belirten ve
+``Write`` trait'ini destekleyen değeri almaktadır. Örneğin:
+
+.. code-block:: rust
+
+   let mut f: File = File::create("test.txt").unwrap_or_else(|err| {
+       eprintln!("ERROR: {}", err);
+       std::process::exit(1);
+   });
+
+   for i in 0..10 {
+       writeln!(f, "{} => {}", i, i * i);
+   }
+
+Burada ``write`` makrolarının aslında ``write_fmt`` metotlarını çağıran kod ürettiğine dikkat ediniz.
+
+``Write`` trait'inin diğer metotlarını dokümanlardan inceleyebilirsiniz.
+
+.. code-block:: rust
+
+   use std::io::{Write};
+   use std::fs::{File};
+
+   fn main() {
+       let mut f: File = File::create("test.txt").unwrap_or_else(|err| {
+           eprintln!("ERROR: {}", err);
+           std::process::exit(1);
+       });
+
+       for i in 0..10 {
+           writeln!(f, "{} => {}", i, i * i);
+       }
+   }
+
+write_all Metodu
+================
+
+``Write`` trait'inin ``write_all`` metodu mantıksal olarak ``Read`` trait'inin ``read_exact`` metoduna benzemektedir. Bu
+metot kendi içerisinde ``write`` çağrıları ile parametresiyle belirtilen dizi dilimindeki byte'ların hepsini yazmaya
+çalışır. Eğer yazım başarısız olursa hata değeri ile, başarı durumunda birim değeriyle geri dönmektedir:
+
+.. code-block:: rust
+
+   fn write_all(&mut self, buf: &[u8]) -> Result<()>
+
+Başarısızlık durumunda dosya göstericisinin konumu belirsiz biçimdedir.
+
+``Write`` trait'inin diğer metotlarını *Rust Standard Library* dokümanlarından inceleyebilirsiniz.
+
+Dosya Göstericisinin Konumlandırılması
+======================================
+
+Şimdi de dosya göstericisinin konumlandırılmasının nasıl yapıldığını görelim. Rust'ta dosya göstericisinin
+konumlandırılması eylemi ``Seek`` isimli trait ile soyutlanmıştır. ``Seek`` trait'inin elemanları şunlardır:
+
+.. code-block:: rust
+
+   pub trait Seek {
+       // Required method
+       fn seek(&mut self, pos: SeekFrom) -> Result<u64>;
+
+       // Provided methods
+       fn rewind(&mut self) -> Result<()> { ... }
+       fn stream_len(&mut self) -> Result<u64> { ... }
+       fn stream_position(&mut self) -> Result<u64> { ... }
+       fn seek_relative(&mut self, offset: i64) -> Result<()> { ... }
+   }
+
+Görüldüğü gibi trait'in yalnızca bir tane ``seek`` isimli zorunlu metodu vardır:
+
+.. code-block:: rust
+
+   fn seek(&mut self, pos: SeekFrom) -> Result<u64>;
+
+Metodun ``pos`` parametresi ``SeekFrom`` isimli enum türündedir:
+
+.. code-block:: rust
+
+   pub enum SeekFrom {
+       Start(u64),
+       End(i64),
+       Current(i64),
+   }
+
+Bu enum türünün tek elemanlı demetsel varyantlarına sahip olduğuna dikkat ediniz. Yani biz bu enum türünden değeri
+örneğin ``SeekFrom::Start(1000)`` gibi oluştururuz. Tabii bildiğiniz gibi hedef tür zaten belliyse (``seek`` metodunda
+bellidir) bu durumda Rust'ta enum varyantları için enum isminin kullanılmasına gerek yoktur. Metot başarı durumunda
+konumlandırılan offset değerine, başarısızlık durumunda hata değerine geri dönmektedir. ``Start``, ``End`` ve
+``Current`` varyantları diğer programlama dillerinde olduğu gibi sırasıyla dosyanın başından itibaren, EOF durumundan
+itibaren ve dosya göstericisinin gösterdiği yerden itibaren konumlandırma yapmaktadır. ``Start`` varyantının ``u64``
+türünden, ``End`` ve ``Current`` varyantlarının ``i64`` türünden değere sahip olduğuna dikkat ediniz. Örneğin:
+
+.. code-block:: rust
+
+   let mut f: File = File::open("test.txt").unwrap_or_else(|err| {
+       eprintln!("ERROR: {}", err);
+       std::process::exit(1);
+   });
+
+   f.seek(Start(8)).expect("seek failed!..");
+
+   let mut s = String::new();
+   f.read_to_string(&mut s).expect("read failed!..");
+   println!("{}", s);
+
+Burada dosya göstericisi 8'inci offset'e konumlandırılıp geri kalan tüm byte'lar bir string biçiminde okunmuştur. Tabii
+text dosyaları üzerinde böylesi işlemlere aslında dikkat edilmelidir. Konumlandırma yapılan yer UTF-8 byte'larının
+başına denk gelmezse ``String`` dönüştürmesi yapılamayacaktır.
+
+.. code-block:: rust
+
+   use std::io::{Read, Seek};
+   use std::fs::{File};
+   use std::io::SeekFrom::{Start};
+
+   fn main() {
+       let mut f: File = File::open("test.txt").unwrap_or_else(|err| {
+           eprintln!("ERROR: {}", err);
+           std::process::exit(1);
+       });
+
+       f.seek(Start(8)).expect("seek failed!..");
+
+       let mut s = String::new();
+       f.read_to_string(&mut s).expect("read failed!..");
+       println!("{}", s);
+   }
+
+Dosyanın Sonuna Ekleme Yapılması
+================================
+
+Şimdi de bir dosyanın sonuna ekleme yapalım. Bunun için dosyayı read/write modunda açmamız gerekir:
+
+.. code-block:: rust
+
+   let mut f: File = File::options()
+       .read(true)
+       .write(true)
+       .open("test.txt")
+       .unwrap_or_else(|err| {
+           eprintln!("ERROR: {}", err);
+           std::process::exit(1);
+       });
+
+Dosya göstericisini EOF durumuna şöyle konumlandırabiliriz:
+
+.. code-block:: rust
+
+   f.seek(End(0)).expect("cannot seek!..");
+
+Artık yazacağımız her şey dosyanın sonuna yazılacak, dolayısıyla dosya büyütülecektir:
+
+.. code-block:: rust
+
+   write!(f, "This is a test!");
+
+.. code-block:: rust
+
+   use std::io::{Write, Seek};
+   use std::fs::{File};
+   use std::io::SeekFrom::{End};
+
+   fn main() {
+       let mut f: File = File::options()
+           .read(true)
+           .write(true)
+           .open("test.txt")
+           .unwrap_or_else(|err| {
+               eprintln!("ERROR: {}", err);
+               std::process::exit(1);
+           });
+
+       f.seek(End(0)).expect("cannot seek!..");
+       write!(f, "This is a test!");
+   }
+
+Seek Trait'inin Diğer Metotları
+===============================
+
+``Seek`` trait'inin ``rewind`` metodu dosya göstericisini 0'ıncı offset'e çekmektedir:
+
+.. code-block:: rust
+
+   fn rewind(&mut self) -> Result<()> { ... }
+
+Trait'in ``seek_relative`` metodu kendi içerisinde ``Current`` varyantını kullanarak dosya göstericisinin gösterdiği
+yerden itibaren konumlandırma yapmaktadır:
+
+.. code-block:: rust
+
+   fn seek_relative(&mut self, offset: i64) -> Result<()> { ... }
+
+Trait'in ``stream_position`` metodu dosya göstericisinin konumunu vermektedir:
+
+.. code-block:: rust
+
+   fn stream_position(&mut self) -> Result<u64> { ... }
+
+Tamponlu Okuma ve Yazma İşlemleri
+=================================
+
+Şimdi de tamponlu okuma yazma işlemleri üzerinde duralım. ``File`` yapısı okuma yazma işlemini bir tampon kullanmadan
+doğrudan yapmaktadır. Örneğin biz Rust'ta bir döngü içerisinde ``File`` yapısının ``read`` metodu ile okumalar
+yaptığımızda bu metot her defasında arka planda işletim sisteminin düşük seviyeli ``read``/``write`` fonksiyonlarını
+çağırıp tekrar tekrar transfer yapmaktadır. Bir dosyadaki karakterleri tek tek sırasıyla okuyup parse etmek isteyelim.
+Her karakteri okurken yeniden ``read``/``write`` işleminin yapılması oldukça verimsizdir. İşte programlama dillerinin
+standart kütüphaneleri bu ``read``/``write`` çağrılarını azaltmak için tamponlama (buffering) uygulamaktadır. C'nin
+stdio fonksiyonları, C++'ın iostream fonksiyonları, Java ve C#'taki dosya sınıfları hep tamponlu bir biçimde
+çalışmaktadır. Tamponlu çalışmada okuma sırasında talep edilenden daha fazla okuma yapılarak tampon doldurulur. Sonraki
+okumalarda ``read`` işlemi yapmak yerine doğrudan bu tampondan istek karşılanır. Tamponun dışına çıkıldığında yeniden
+``read`` işlemi yapılır. Yazma durumu da benzerdir. Yazma da doğrudan tampona yapılmaktadır. Ancak tampon dolduğunda
+``write`` fonksiyonları ile aygıta aktarım yapılmaktadır. Tabii bazen programcı tampondakilerin o anda diskteki dosyaya
+yazılmasını isteyebilir. Bu işleme *flush* işlemi denilmektedir.
+
+Rust'ta ``File`` yapısının herhangi bir tampon kullanmadığını belirtmiştik. İşte Rust'ta tamponlu okuma ve yazmalar için
+``BufReader`` ve ``BufWriter`` isimli yapılar kullanılmaktadır.
+
+BufReader Yapısı
+================
+
+Rust'ta ``BufReader`` ve ``BufWriter`` yapıları yalnızca ``File`` yapısı için tasarlanmamıştır. Bu trait'ler aslında
+``Read`` ve ``Write`` trait'lerini destekleyen herhangi bir tür için tamponlama yapabilmektedir. Biz önce ``BufReader``
+yapısını sonra ``BufWriter`` yapısını ele alacağız.
+
+``BufReader`` yapısı şöyle tanımlanmıştır:
+
+.. code-block:: rust
+
+   pub struct BufReader<R: ?Sized> { /* private fields */ }
+
+``BufReader`` yapısının impl bloğu şöyle oluşturulmuştur:
+
+.. code-block:: rust
+
+   impl<R: Read> BufReader<R> {
+       //...
+   }
+
+Görüldüğü gibi ``BufReader`` yapısının generic parametresi ``Read`` trait'ini destekleyen bir tür türünden olmak
+zorundadır. ``File`` yapısı ``Read`` trait'ini desteklediğine göre generic parametre kullanılabilir.
+
+Bir ``BufReader`` nesnesi yapının ilişkili ``new`` fonksiyonuyla yaratılmaktadır. ``new`` fonksiyonunun parametrik
+yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn new(inner: R) -> BufReader<R>
+
+Görüldüğü gibi ``new`` fonksiyonu ``Read`` trait'ini destekleyen bir değeri parametre olarak alıp ``BufReader`` değeri
+ile geri dönmektedir. Örneğin:
+
+.. code-block:: rust
+
+   let mut f: File = File::open("test.txt").unwrap_or_else(|err| {
+       eprintln!("ERROR: {}", err);
+       std::process::exit(1);
+   });
+   let mut buf_reader = BufReader::new(f);
+
+``BufReader`` yapısı ``BufRead`` isimli trait'i desteklemektedir. ``BufRead`` trait'i tamponlama işlemleri için arayüz
+oluşturmaktadır:
+
+.. code-block:: rust
+
+   pub trait BufRead: Read {
+       // Required methods
+       fn fill_buf(&mut self) -> Result<&[u8]>;
+       fn consume(&mut self, amount: usize);
+
+       // Provided methods
+       fn has_data_left(&mut self) -> Result<bool> { ... }
+       fn read_until(&mut self, byte: u8, buf: &mut Vec<u8>) -> Result<usize> { ... }
+       fn skip_until(&mut self, byte: u8) -> Result<usize> { ... }
+       fn read_line(&mut self, buf: &mut String) -> Result<usize> { ... }
+       fn split(self, byte: u8) -> Split<Self>
+       where Self: Sized { ... }
+       fn lines(self) -> Lines<Self>
+       where Self: Sized { ... }
+   }
+
+Trait'in ``Read`` trait'inden türetildiğine dikkat ediniz. Yani bunu destekleyecek tür ``Read`` trait'ini de desteklemek
+zorundadır. Görüldüğü gibi ``BufRead`` trait'inin iki zorunlu metodu vardır: ``fill_buf`` ve ``consume``. ``fill_buf``
+metodu ``read`` metodunu çağırarak tamponu doldurur ve başarı durumunda içsel tampona ilişkin dilim referansıyla geri
+döner. Bu metodun çağrıldığında tamponu ne kadar dolduracağı konusunda bir belirleme yapılmamıştır. EOF durumuna
+gelindiyse metot boş bir dilime ilişkin referansla geri dönmektedir. ``consume`` metodu içsel tampondaki belli miktarda
+byte okunmuş gibi işaretleme yapmaktadır.
+
+read_line Metodu
+================
+
+Trait'in isteğe bağlı (provided) metotları zorunlu metotlar kullanılarak yazılmıştır. ``read_line`` metodu dosyadan bir
+satırlık bilgiyi okumak için kullanılmaktadır. Metodun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   fn read_line(&mut self, buf: &mut String) -> Result<usize>
+
+Metot okuduğu byte'ları ``String`` nesnesine yerleştirir, okuduğu byte sayısıyla geri döner. ``read_line`` metodu satır
+sonundaki ``'\n'`` karakterini de okur ve onu da ``String`` içerisine yerleştirir. Satır okuması yapan metotların tampon
+kullanması gerektiğine dikkat ediniz. (Eğer satır okuyan metotlar tampon kullanmasaydı mecburen ``'\n'`` karakterini
+görene kadar dosyadan byte'ları döngü içerisinde okumak zorunda kalırdı. Bu da çok yavaş olurdu.) Metot dosyanın sonuna
+gelindiğinde başarısız olmaz ancak 0 değeri ile geri döner. Örneğin:
+
+.. code-block:: rust
+
+   use std::fs::{File};
+   use std::io::{BufReader, BufRead};
+
+   fn main() {
+       let mut f: File = File::open("test.txt").unwrap_or_else(|err| {
+           eprintln!("ERROR: {}", err);
+           std::process::exit(1);
+       });
+
+       let mut buf_reader = BufReader::new(f);
+       let mut s = String::new();
+       let mut n: usize;
+
+       loop {
+           n = buf_reader.read_line(&mut s).unwrap_or_else(|err| {
+               eprintln!("ERROR: {}", err);
+               std::process::exit(1);
+           });
+           if n == 0 {
+               break;
+           }
+           print!("{}", s);
+           s.clear();
+       }
+   }
+
+Burada döngü içerisinde ``read_line`` metodu ile satırlar okunmuştur. ``read_line`` metodunun başarı durumunda geri
+dönüş değeri kontrol edilmiş ve eğer dosyadan 0 byte okunmuşsa artık döngüden çıkılmıştır. ``read_line`` metodu
+okunanları ``String``'in sonuna ``push`` etmektedir. Bu nedenle biz her okumadan sonra ``String`` değişkenini ``clear``
+ettik.
+
+read_until ve skip_until Metotları
+==================================
+
+``BufRead`` trait'inin ``read_until`` metodu belli bir byte'ı görene kadar (o byte dahil olmak üzere) tamponlu okuma
+yapmaktadır. Okunanlar ``Vec<u8>`` içerisine yerleştirilmektedir. Metodun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   fn read_until(&mut self, byte: u8, buf: &mut Vec<u8>) -> Result<usize>
+
+Metot yine başarı durumunda yerleştirilen byte sayısı ile geri dönmektedir. EOF durumu başarısızlık anlamına gelmez. Bu
+durumda yine metot 0 değeriyle geri döner. Örneğin:
+
+.. code-block:: rust
+
+   n = buf_reader.read_until(0x61u8, &mut v).unwrap_or_else(|err| {
+       eprintln!("ERROR: {}", err);
+       std::process::exit(1);
+   });
+
+0x61 numaralı karakter 'a' karakteridir. ``read_until`` bu karakteri görene kadar okuma yapmaktadır.
+
+.. code-block:: rust
+
+   use std::fs::{File};
+   use std::io::{BufReader, BufRead};
+
+   fn main() {
+       let mut f: File = File::open("test.txt").unwrap_or_else(|err| {
+           eprintln!("ERROR: {}", err);
+           std::process::exit(1);
+       });
+
+       let mut buf_reader = BufReader::new(f);
+       let mut v = Vec::<u8>::new();
+       let mut n: usize;
+
+       n = buf_reader.read_until(0x61u8, &mut v).unwrap_or_else(|err| {
+           eprintln!("ERROR: {}", err);
+           std::process::exit(1);
+       });
+       let s = String::from_utf8(v).expect("invalid string!..");
+       println!("{}", s);
+   }
+
+``read_until`` metodunun ters işlemini yapan ``skip_until`` isimli metot da vardır. ``skip_until`` metodu belli bir byte
+görülene kadarki byte'ları geçmektedir.
+
+lines Metodu
+============
+
+``BufRead`` trait'inin ``lines`` isimli metodu dosyayı satır satır okuyan bir iterator değeri geri döndürmektedir:
+
+.. code-block:: rust
+
+   fn lines(self) -> Lines<Self>
+
+Geri döndürülen ``Lines`` yapısı bir iteratör belirtmektedir. Dolayısıyla biz bu metodun geri dönüş değerini for döngüsü
+ile kullanabiliriz. Örneğin:
+
+.. code-block:: rust
+
+   for line in buf_reader.lines() {
+       //...
+   }
+
+Burada ``line`` değişkeni ``Lines`` yapısının ``next`` metodunun geri döndürdüğü tür olan ``Result<String>``
+türündendir. Örnek kullanım şöyle olabilir:
+
+.. code-block:: rust
+
+   use std::fs::{File};
+   use std::io::{BufReader, BufRead};
+
+   fn main() {
+       let mut f: File = File::open("test.txt").unwrap_or_else(|err| {
+           eprintln!("ERROR: {}", err);
+           std::process::exit(1);
+       });
+       let mut buf_reader = BufReader::new(f);
+
+       for line in buf_reader.lines() {
+           let s = line.unwrap_or_else(|err| {
+               eprintln!("ERROR: {}", err);
+               std::process::exit(1);
+           });
+           println!("{}", s);
+       }
+   }
+
+Bu biçimde iteratör yoluyla dolaşım yapılırken elde edilen ``String`` içerisine ``'\n'`` karakteri
+yerleştirilmemektedir.
+
+split Metodu
+============
+
+``BufRead`` trait'inin ``split`` metodu dosyayı belli bir ayıraç (delimiter) byte'tan ayrıştırarak onu kısım kısım veren
+bir iteratöre geri dönmektedir. Örneğin:
+
+.. code-block:: rust
+
+   for name in buf_reader.split(b',') {
+       //...
+   }
+
+Burada dosya ',' karakterlerinden ayrıştırılmak istenmiştir. Döngünün her yinelenmesinde iki virgül karakterinin
+arasındaki kısım elde edilmektedir. ``split`` metodunun geri döndürdüğü iteratörün ``next`` metodu elde edilen kısımları
+``Result<Vec<u8>>`` olarak vermektedir. Aşağıdaki örnekte dosyanın içerisindekiler ',' karakterlerinden ayrıştırılıp
+ekrana (stdout dosyasına) yazdırılmaktadır:
+
+.. code-block:: rust
+
+   use std::fs::{File};
+   use std::io::{BufReader, BufRead};
+
+   fn main() {
+       let mut f: File = File::open("test.txt").unwrap_or_else(|err| {
+           eprintln!("ERROR: {}", err);
+           std::process::exit(1);
+       });
+       let mut buf_reader = BufReader::new(f);
+
+       for name in buf_reader.split(b',') {
+           let v = name.unwrap_or_else(|err| {
+               eprintln!("ERROR: {}", err);
+               std::process::exit(1);
+           });
+           let s = String::from_utf8(v).expect("invalid character");
+           println!("{}", s);
+       }
+   }
+
+Dosyanın içeriğinin aşağıdaki gibi olduğunu varsayalım:
+
+.. code-block:: text
+
+   ali,veli,selami
+   ayşe,fatma
+
+Metot döngü yinelendikçe önce *ali*, *veli* yazılarını, sonra *selami\\nayşe* yazısını sonra da *fatma* yazısını
+verecektir.
+
+BufReader ile Byte Byte Okuma
+=============================
+
+``BufRead`` trait'inin ``Read`` trait'inden türetildiğini belirtmiştik. İşte ``BufReader`` yapısı ``Read`` trait'indeki
+metotları da tampon kullanacak biçimde desteklemektedir. ``Read`` trait'inin zorunlu ``read`` metodunu anımsayınız:
+
+.. code-block:: rust
+
+   fn read(&mut self, buf: &mut [u8]) -> Result<usize>
+
+Bu metot ``BufReader`` tarafından tampon kullanacak biçimde tanımlanmıştır. Örneğin biz dosyayı tamponlu bir biçimde
+byte byte şöyle okuyabiliriz:
+
+.. code-block:: rust
+
+   use std::fs::{File};
+   use std::io::{BufReader, Read};
+
+   fn main() {
+       let mut f: File = File::open("test.txt").unwrap_or_else(|err| {
+           eprintln!("ERROR: {}", err);
+           std::process::exit(1);
+       });
+       let mut buf_reader = BufReader::new(f);
+       let mut buf = [0u8; 1];
+
+       let mut count = 0;
+       loop {
+           let n = buf_reader.read(&mut buf).unwrap_or_else(|err| {
+               eprintln!("ERROR: {}", err);
+               std::process::exit(1);
+           });
+           if n == 0 {
+               break;
+           }
+           print!("{:02X}{}", buf[0], if count % 16 == 15 {'\n'} else {' '});
+           count += 1;
+       }
+   }
+
+Anımsayacağınız gibi ``Read`` trait'inde byte byte okumak için ``bytes`` isimli bir iteratör de vardı. Aynı işlemi
+onunla da yapabiliriz:
+
+.. code-block:: rust
+
+   use std::fs::{File};
+   use std::io::{BufReader, Read};
+
+   fn main() {
+       let mut f: File = File::open("test.txt").unwrap_or_else(|err| {
+           eprintln!("ERROR: {}", err);
+           std::process::exit(1);
+       });
+       let mut buf_reader = BufReader::new(f);
+       let mut buf = [0u8; 1];
+
+       let mut count = 0;
+       for rb in buf_reader.bytes() {
+           let b = rb.unwrap_or_else(|err| {
+               eprintln!("ERROR: {}", err);
+               std::process::exit(1);
+           });
+
+           print!("{:02X}{}", b, if count % 16 == 15 {'\n'} else {' '});
+           count += 1;
+       }
+   }
+
+BufWriter Yapısı
+================
+
+Şimdi de tamponlu yazım işlemlerini görelim. Tamponlu yazım işlemleri için ``BufWriter`` isimli yapı kullanılmaktadır:
+
+.. code-block:: rust
+
+   pub struct BufWriter<W: ?Sized + Write> { /* private fields */ }
+
+``BufWriter`` yapısı ``Write`` trait'ini destekleyen generic parametreye sahiptir. Burada ``BufRead`` trait'inin
+karşılığı olan ``BufWrite`` gibi bir trait bulunmamaktadır.
+
+Tamponlu yazımda byte'lar tampona yazılır. Tampon dolduğunda ya da açıkça flush işlemi yapıldığında tampondakiler tek
+bir çağrı ile hedefe aktarılmaktadır. ``BufWriter`` nesnesi yine yapının ``new`` ilişkili fonksiyonuyla yaratılmaktadır:
+
+.. code-block:: rust
+
+   pub fn new(inner: W) -> BufWriter<W>
+
+Burada ``W`` generic parametresi ``Write`` trait'ini destekleyen bir türden olmak zorundadır. Örneğin:
+
+.. code-block:: rust
+
+   let mut f: File = File::create("test.txt").unwrap_or_else(|err| {
+       eprintln!("ERROR: {}", err);
+       std::process::exit(1);
+   });
+
+   let buf_writer = BufWriter::new(&f);
+
+====================================
+Rust'ta Dosya ve Dizin Fonksiyonları
+====================================
+
+BufWriter ile Tamponlu Yazma
+============================
+
+``BufWriter`` yapısının kendi metotlarından ziyade aslında ``Write`` trait'inden gelen metotlar kullanılmaktadır.
+Örneğin biz tamponlu bir biçimde bir dosyaya byte byte değer yazacak olalım. Bu durumda ``Write`` trait'inden gelen
+``write`` metodunu kullanabiliriz. ``Write`` trait'inden gelen ``write`` metodunun parametrik yapısını anımsayınız:
+
+.. code-block:: rust
+
+   fn write(&mut self, buf: &[u8]) -> Result<usize>
+
+Metodun ``buf`` parametresi yazılacak byte'ların bulunduğu ``u8`` türünden dizi dilim referansını belirtmektedir. Metot
+başarı durumunda yazılan byte sayısına geri dönmektedir. Aşağıdaki örnekte ``write`` metodu ile byte byte dosyaya
+yazdırma yapılmıştır. Ancak bu ``write`` çağrıları aslında doğrudan dosyaya yazmak yerine tampona yazmaktadır. Dosya
+tamponu dolduğunda, flush işlemi yapıldığında ya da dosya kapatıldığında tampondaki bilgiler dosyaya aktarılmaktadır.
+
+.. code-block:: rust
+
+   use std::fs::{File};
+   use std::io::{BufWriter, Write};
+
+   fn main() {
+       let mut f: File = File::create("test.txt").unwrap_or_else(|err| {
+           eprintln!("ERROR: {}", err);
+           std::process::exit(1);
+       });
+
+       let mut buf_writer = BufWriter::new(&f);
+       let some_bytes: [u8; 5] = [0x10, 0x20, 0x30, 0x40, 0x50];
+       let mut b = [0u8; 1];
+
+       for i in 0..some_bytes.len() {
+           b[0] = some_bytes[i];
+           buf_writer.write(&b).unwrap_or_else(|err| {
+               eprintln!("ERROR: {}", err);
+               std::process::exit(1);
+           });
+       }
+   }
+
+Dosyaları Açmadan Yapılan İşlemler
+==================================
+
+Biz şimdiye kadar açık dosyalar üzerinde işlemler yapan yapıları inceledik. Rust'ta dosyalar üzerinde onları açmadan
+işlemler yapan yardımcı yapılar ve fonksiyonlar da bulunmaktadır. Bunlar ``std::fs`` modülü içerisinde
+tanımlanmışlardır. Şimdi bunların önemli olanlarını gözden geçirelim. Bu modüldeki fonksiyonların birçoğu aslında
+doğrudan Linux ve macOS sistemlerinde POSIX fonksiyonlarını Windows sistemlerinde ise Windows API fonksiyonlarını
+çağırmaktadır.
+
+exists Fonksiyonu
+=================
+
+``exists`` isimli fonksiyon bir dosyanın var olup olmadığı bilgisini vermektedir. Fonksiyonun parametrik yapısı
+şöyledir:
+
+.. code-block:: rust
+
+   pub fn exists<P: AsRef<Path>>(path: P) -> Result<bool>
+
+Fonksiyon başarı durumunda dosyanın var olup olmadığı bilgisine geri dönmektedir.
+
+Aşağıdaki örnekte klavyeden (stdin dosyasından) bir yol ifadesi okunmuştur. Bu yol ifadesine ilişkin dosyanın var olup
+olmadığı yazdırılmıştır.
+
+.. code-block:: rust
+
+   use std::io::{Write};
+   use std::fs::{exists};
+
+
+   fn main() {
+       let mut path: String = String::new();
+
+       print!("Path:");
+       std::io::stdout().flush().expect("cannot flush!..");
+       std::io::stdin().read_line(&mut path).expect("cannot read line!..");
+
+       let result = exists(path.trim()).expect("Invalid path!..");
+       if result {
+           println!("File exists...");
+       }
+       else {
+           println!("File doesn't exist");
+       }
+   }
+
+rename Fonksiyonu
+=================
+
+``rename`` fonksiyonu bir dosyanın ismini değiştirmek için kullanılmaktadır. Tabii dosyanın ismini değiştirmekle taşımak
+aynı anlamdadır. Fonksiyonun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn rename<P: AsRef<Path>, Q: AsRef<Path>>(from: P, to: Q) -> Result<()>
+
+Fonksiyon başarı durumunda birim değerine geri dönmektedir. (Yani fonksiyon başarı durumunda bir değer vermemektedir.)
+Örneğin:
+
+.. code-block:: rust
+
+   rename("test.txt", "mest.txt").unwrap_or_else(|err| {
+       eprintln!("ERROR: {}", err);
+       std::process::exit(1);
+   });
+
+Dizin Yaratma ve Silme
+======================
+
+``create_dir`` fonksiyonu dizin yaratmak için kullanılmaktadır. Fonksiyonun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn create_dir<P: AsRef<Path>>(path: P) -> Result<()>
+
+Fonksiyon başarı durumunda birim değerine geri dönmektedir. (Yani fonksiyon başarı durumunda bir değer vermemektedir.)
+Örneğin:
+
+.. code-block:: rust
+
+   create_dir("mydir").unwrap_or_else(|err| {
+       eprintln!("ERROR: {}", err);
+       std::process::exit(1);
+   });
+
+``create_dir_all`` fonksiyonu iç içe dizinlerde olmayan dizinleri yaratarak hedef dizini yaratmaktadır. (Linux'taki
+*"mkdir -p"* komutunun yaptığını yapmaktadır.) Fonksiyonun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn create_dir_all<P: AsRef<Path>>(path: P) -> Result<()>
+
+Fonksiyon başarı durumunda birim değerine geri dönmektedir. (Yani fonksiyon başarı durumunda bir değer vermemektedir.)
+Örneğin:
+
+.. code-block:: rust
+
+   create_dir_all("x/y/z/k").unwrap_or_else(|err| {
+       eprintln!("ERROR: {}", err);
+       std::process::exit(1);
+   });
+
+Dizin silmek için ``remove_dir`` ve ``remove_dir_all`` fonksiyonları bulunmaktadır. ``remove_dir`` fonksiyonu içi boş
+bir dizini silerken ``remove_dir_all`` fonksiyonu tüm dizin ağacını silebilmektedir. Bu fonksiyonların parametrik
+yapıları şöyledir:
+
+.. code-block:: rust
+
+   pub fn remove_dir<P: AsRef<Path>>(path: P) -> Result<()>
+   pub fn remove_dir_all<P: AsRef<Path>>(path: P) -> Result<()>
+
+Fonksiyonlar başarı durumunda birim değerine geri dönmektedir. (Yani fonksiyonlar başarı durumunda bir değer
+vermemektedir.) Örneğin:
+
+.. code-block:: rust
+
+   remove_dir_all("mydir").unwrap_or_else(|err| {
+       eprintln!("ERROR: {}", err);
+       std::process::exit(1);
+   });
+
+remove_file Fonksiyonu
+======================
+
+``remove_file`` fonksiyonu dosya silmek için kullanılmaktadır. Fonksiyonun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn remove_file<P: AsRef<Path>>(path: P) -> Result<()>
+
+Fonksiyon başarı durumunda birim değerine geri dönmektedir. (Yani fonksiyon başarı durumunda bir değer vermemektedir.)
+Örneğin:
+
+.. code-block:: rust
+
+   remove_file("test.txt").unwrap_or_else(|err| {
+       eprintln!("ERROR: {}", err);
+       std::process::exit(1);
+   });
+
+read_to_string ve read Fonksiyonları
+====================================
+
+``read_to_string`` fonksiyonu tek hamlede bir text dosyayı okuyarak içeriğini bir ``String`` biçiminde bize verir.
+Fonksiyonun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn read_to_string<P: AsRef<Path>>(path: P) -> Result<String>
+
+Fonksiyon yol ifadesini parametre olarak alır ve başarı durumunda dosya içeriğini ``String`` olarak döndürür. Tabii
+``String`` UTF-8 formatında karakterleri sakladığı için text dosyanın da UTF-8 formatında olması gerekir. Örneğin:
+
+.. code-block:: rust
+
+   let text = read_to_string("test.txt").unwrap_or_else(|err| {
+       eprintln!("ERROR: {}", err);
+       std::process::exit(1);
+   });
+
+``read`` fonksiyonu tek hamlede bir dosyanın tüm byte'larını okuyup onu ``Vec<u8>`` biçiminde vermektedir. Fonksiyonun
+parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn read<P: AsRef<Path>>(path: P) -> Result<Vec<u8>>
+
+Aşağıdaki örnekte dosyanın içeriği tek hamlede okunup hex sistemde ekrana (stdout dosyasına) yazdırılmıştır.
+
+.. code-block:: rust
+
+   use std::fs::{read};
+
+   fn main() {
+       let v = read("test.txt").unwrap_or_else(|err| {
+           eprintln!("ERROR: {}", err);
+           std::process::exit(1);
+       });
+
+       for i in 0..v.len() {
+           if i % 16 == 0 {
+               print!("{0:08X} ", i);
+           }
+           print!("{:02X}{}", v[i], if i % 16 == 15 {'\n'} else {' '});
+       }
+   }
+
+write Fonksiyonu
+================
+
+``write`` fonksiyonu bir yol ifadesini ve ``&[u8]`` türüne ``AsRef`` ile dönüştürülebilen bir türden değeri parametre
+olarak alır, tüm byte dizgesini dosyaya yazar. Eğer dosya varsa tamamen içini silip (truncate edip) byte'ları
+yazmaktadır. Eğer dosya yoksa onu yaratıp byte'ları yazmaktadır. Fonksiyonun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn write<P: AsRef<Path>, C: AsRef<[u8]>>(path: P, contents: C) -> Result<()>
+
+Anımsanacağı gibi aşağıdaki türler ``AsRef<[u8]>`` trait'ini desteklemektedir. Yani aşağıdaki türleri biz fonksiyonun
+ikinci parametresi için argüman olarak geçebiliriz:
+
+* ``&str``
+* ``String``
+* ``Vec<u8>``
+* ``&[u8; N]``
+
+Fonksiyon başarı durumunda birim değerine geri dönmektedir. (Yani fonksiyon başarı durumunda bir değer vermemektedir.)
+Örneğin:
+
+.. code-block:: rust
+
+   use std::fs::{read, write};
+
+   fn main() {
+       let v = read("test.txt").unwrap_or_else(|err| {
+           eprintln!("ERROR: {}", err);
+           std::process::exit(1);
+       });
+
+       write("mest.txt", v).unwrap_or_else(|err| {
+           eprintln!("ERROR: {}", err);
+           std::process::exit(1);
+       });
+
+       print!("ok");
+   }
+
+Burada bir dosyanın içeriği ``Vec<u8>`` olarak elde edilmiş ve bu içerik diğer dosyaya yazdırılmıştır. Biz örneğin bir
+yazıyı tek hamlede bir dosyanın içerisine de yazabiliriz:
+
+.. code-block:: rust
+
+   write("test.txt", "ağrı dağı çok yüksek").unwrap_or_else(|err| {
+       eprintln!("ERROR: {}", err);
+       std::process::exit(1);
+   });
+
+copy Fonksiyonu
+===============
+
+Tek hamlede dosya kopyalayan ``copy`` isimli bir fonksiyon bulunmaktadır. Fonksiyonun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn copy<P: AsRef<Path>, Q: AsRef<Path>>(from: P, to: Q) -> Result<u64>
+
+Fonksiyon başarı durumunda kopyalanan dosyanın byte uzunluğuyla geri dönmektedir. Örneğin:
+
+.. code-block:: rust
+
+   let size = copy("test.txt", "mest.txt").unwrap_or_else(|err| {
+       eprintln!("ERROR: {}", err);
+       std::process::exit(1);
+   });
+
+   println!("{} bytes copied...", size);
+
+metadata Fonksiyonu
+===================
+
+Bir dosyanın *uzunluğu* gibi *son güncelleme zamanı* gibi metadata bilgileri ``metadata`` isimli fonksiyonla elde
+edilmektedir. Fonksiyonun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn metadata<P: AsRef<Path>>(path: P) -> Result<Metadata>
+
+Fonksiyon dosya ya da dizinin yol ifadesini parametre olarak alır. Başarı durumunda ``Metadata`` isimli bir yapı
+türünden değer verir. ``Metadata`` yapısının alanları private durumdadır. Metadata bilgileri bu yapının metotlarıyla
+elde edilmektedir. ``Metadata`` yapısının önemli metotları şunlardır:
+
+.. image:: _static/metadata-metotlari.png
+   :alt: Metadata yapısının önemli metotları ve açıklamaları
+
+Aşağıdaki örnekte dosyanın uzunluğu elde edilip yazdırılmıştır.
+
+.. code-block:: rust
+
+   use std::fs::{metadata};
+
+   fn main() {
+       let md = metadata("test.txt").unwrap_or_else(|err| {
+           eprintln!("ERROR: {}", err);
+           std::process::exit(1);
+       });
+
+       println!("File length: {}", md.len());
+   }
+
+=================================
+Rust'ta Dizinler ve Yol İfadeleri
+=================================
+
+read_dir Fonksiyonu ile Dizin Dolaşımı
+======================================
+
+``read_dir`` isimli fonksiyon bir dizindeki dosyaları elde etmekte kullanılmaktadır. Fonksiyonun parametrik yapısı
+şöyledir:
+
+.. code-block:: rust
+
+   pub fn read_dir<P: AsRef<Path>>(path: P) -> Result<ReadDir>
+
+Fonksiyon dizinin yol ifadesini parametre olarak alır, başarı durumunda ``ReadDir`` isimli yapı türünden değer geri
+döndürür. ``ReadDir`` yapısı bir iteratör görevi yapmaktadır. Bu ``ReadDir`` yapısı for döngüsü ile dolaşıldığında
+``Result<DirEntry>`` değerleri elde edilmektedir. ``DirEntry`` yapısının ``file_name`` metodu dosyanın ismini,
+``metadata`` metodu ise ``Metadata`` türünden metadata bilgilerini vermektedir. Örneğin:
+
+.. code-block:: rust
+
+   use std::fs::{read_dir, DirEntry};
+
+   fn main() {
+       let dir_iter = read_dir("c:/windows").unwrap_or_else(|err| {
+           eprintln!("ERROR: {}", err);
+           std::process::exit(1);
+       });
+
+       for der in dir_iter {
+           let de = match der {
+               Ok(de) => de,
+               Err(e) => {
+                   eprintln!("{}", e);
+                   continue;
+               }
+           };
+
+           print!(" {:<30} ", de.file_name().to_string_lossy());
+           match de.metadata() {
+               Ok(metadata) => {
+                   if metadata.is_dir() {
+                       print!("{:>10}", "<DIR>");
+                   }
+                   else {
+                       print!("{:>10}", metadata.len());
+                   }
+               },
+               Err(err) => println!("{}", err)
+           }
+           println!();
+       }
+   }
+
+Burada biz `Windows` dizini içerisindeki dizinleri ve dosyaları yazdırdık. Programın çıktısı aşağıdaki gibi olacaktır:
+
+.. code-block:: text
+
+   addins                              <DIR>
+   appcompat                           <DIR>
+   apppatch                            <DIR>
+   AppReadiness                        <DIR>
+   assembly                            <DIR>
+   bcastdvr                            <DIR>
+   bfsvc.exe                          147456
+   Boot                                <DIR>
+   bootstat.dat                        67584
+   Branding                            <DIR>
+   BrowserCore                         <DIR>
+   CbsTemp                             <DIR>
+   comsetup.log                          762
+   Core.xml                            23885
+   CoreSingleLanguage.xml              23461
+   csup.txt                               12
+   Cursors                             <DIR>
+   debug                               <DIR>
+   diagnostics                         <DIR>
+   DiagTrack                           <DIR>
+   DigitalLocker                       <DIR>
+   Downloaded Program Files            <DIR>
+   DPINST.LOG                         103336
+   DtcInstall.log                       2516
+
+OsString ve OsStr Türleri
+=========================
+
+İşletim sistemlerinin dosya sistemlerinde dizin girişlerinin isimsel formatları farklıdır. Dosya isimlerinin taşınabilir
+bir biçimde ifade edilebilmesi için Rust'taki dosya işlemlerinde ``std::ffi`` modülü içerisinde ``OsString`` ve bunun
+dilimsel biçimi olan ``OsStr`` isimli iki tür bulundurulmuştur. Bu iki tür o anda hangi işletim sisteminde çalışılıyorsa
+o sistemin kurallarına göre değişebilmektedir. Örneğin bazı işletim sistemlerinde dosya isimleri UTF-8 kodlamasıyla
+tutulurken bazılarında UTF-16 kodlamasıyla tutulabilmektedir. Biz yukarıdaki örneklerde ``read_dir`` ile dizini
+dolaştığımızda dizin girişinin ismini ``DirEntry`` yapısının ``file_name`` metodu ile elde ettik. Bu metodun parametrik
+yapısına dikkat ediniz:
+
+.. code-block:: rust
+
+   pub fn file_name(&self) -> OsString
+
+Görüldüğü gibi bu metot dizin girişinin ismini ``String`` olarak değil ``OsString`` olarak vermektedir. Çünkü dosya
+isimlerinin temsili işletim sisteminden işletim sistemine değişebilmektedir. ``OsString`` türü ``String`` türüne oldukça
+benzemektedir. ``OsString`` türünden bir değeri ``String`` türüne dönüştürmek için ``into_string`` metodu
+kullanılmaktadır. Metodun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn into_string(self) -> Result<String, OsString>;
+
+``OsString`` içerisindeki yazı UTF-8 formatıyla ifade edilemiyorsa metot başarısız olmaktadır.
+
+Örneğin:
+
+.. code-block:: rust
+
+   let mut os = OsString::new();
+
+   os.push("a.dat");
+
+   let s = os.into_string().expect("cannot convert String");
+   println!("{}", s);
+
+``to_string_lossy`` metodu ``Deref<Target=OsString>`` trait'inden gelmektedir. Bu metot eğer ``OsString`` içerisindeki
+yazı UTF-8 formatında geçerli değilse dönüştürmeyi yapar ancak geçersiz karakterlere ? yerleştirir. Örneğin:
+
+.. code-block:: rust
+
+   let mut os = OsString::new();
+   os.push("a.dat");
+
+   let s = os.to_string_lossy();
+   println!("{}", s);
+
+Elimizde ``OsString`` türünden bir değer varsa biz doğrudan ``to_str`` metodu ile onu string dilim referansına
+dönüştürebiliriz. Metodun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn to_str(&self) -> Option<&str>
+
+Örneğin:
+
+.. code-block:: rust
+
+   let mut os = OsString::new();
+   os.push("a.dat");
+
+   let s: &str = os.to_str().expect("invalid conversion!..");
+   println!("{}", s);
+
+``OsStr`` türü ``OsString`` türünün statik biçimi için düşünülmüştür. Başka bir deyişle ``String`` ile ``str``
+arasındaki ilişki ``OsString`` ile ``OsStr`` arasındaki ilişki gibidir. ``OsStr`` türünden bir değer yaratılamaz. Ancak
+bir referans oluşturulabilir. Örneğin:
+
+.. code-block:: rust
+
+   let os_str: &OsStr = OsStr::new("foo");
+
+Burada ``os_str`` değişkeni aslında bir adres ve bir uzunluk tutmaktadır. Elimizde bir ``OsStr`` varsa ``OsString``
+yapısının ``from`` ilişkili fonksiyonu ile onu ``OsString`` türüne dönüştürebiliriz. Örneğin:
+
+.. code-block:: rust
+
+   let os_str = OsStr::new("foo");
+   let os = OsString::from(os_str);
+
+Benzer biçimde elimizde ``OsStr`` türünden bir değer varsa ``to_os_string`` metodu ile onu ``OsString`` türüne
+dönüştürebiliriz:
+
+.. code-block:: rust
+
+   let os_str = OsStr::new("foo");
+   let os: OsString = os_str.to_os_string();
+
+AsRef Trait'i ve Yol İfadeleri
+==============================
+
+Rust'taki dosya işlemlerinde yol ifadeleri söz konusu olduğunda ilgili fonksiyonlar yol ifadelerini ``AsRef<Path>``
+türüyle almaktadır. Örneğin ``File`` yapısının ``open`` ilişkili fonksiyonunu anımsayınız:
+
+.. code-block:: rust
+
+   pub fn open<P: AsRef<Path>>(path: P) -> Result<File>
+
+Bu fonksiyon generic bir fonksiyondur. Generic parametresi ``AsRef<Path>`` trait'ini desteklemek zorundadır.
+Anımsanacağı gibi ``AsRef<T>`` trait'i şöyle tanımlanmıştır:
+
+.. code-block:: rust
+
+   pub trait AsRef<T>
+   where
+       T: ?Sized,
+   {
+       // Required method
+       fn as_ref(&self) -> &T;
+   }
+
+Görüldüğü gibi trait'in ``as_ref`` isminde zorunlu bir metodu vardır. Bu metot çağrıldığında ``T`` türünden bir referans
+vermektedir. ``open`` ilişkili fonksiyonunun tür sınırlamasına dikkat ediniz:
+
+.. code-block:: rust
+
+   <P: AsRef<Path>>
+
+O halde bir türün yol ifadesi olarak kullanılabilmesi için ``AsRef<Path>`` trait'ini destekliyor olması gerekir. Başka
+bir deyişle o tür içerisinde aşağıdaki gibi bir metodun bulunuyor olması gerekir:
+
+.. code-block:: rust
+
+   fn as_ref(&self) -> &Path
+
+``AsRef<Path>`` trait'ini destekleyen önemli türler şunlardır:
+
+.. image:: _static/path-asref-turleri.png
+   :alt: AsRef<Path> trait'ini destekleyen önemli türler
+
+Burada bizim için en önemli olan türler şunlardır: ``&str``, ``String``, ``&OsStr``, ``OsString``, ``Path`` ve
+``PathBuf``.
+
+Path Yapısı
+===========
+
+Yol ifadelerinin ``Path`` isimli türle temsil edildiğini gördük. ``Path`` ``std::path`` modülünde bir yapı biçiminde
+tanımlanmıştır. ``Path`` yapısı içerisinde pek çok faydalı metodu da barındırmaktadır. Örneğin bu yapı ile biz yol
+ifadelerini bileşenlerine ayırabiliriz. ``Path`` türünden bir değer oluşturabilmek için yine yapının ``new`` ilişkili
+fonksiyonu kullanılır. ``new`` fonksiyonunun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn new<S: AsRef<OsStr> + ?Sized>(s: &S) -> &Path
+
+Görüldüğü gibi ``new`` ilişkili fonksiyonu generic bir fonksiyondur. ``OsStr`` türüne ``AsRef`` ile dönüştürme yapabilen
+herhangi bir türden referansı parametre olarak alabilmektedir. ``str`` ve ``String`` türleri ``AsRef<OsStr>`` trait'ini
+desteklemektedir. Örneğin:
+
+.. code-block:: rust
+
+   let path: &Path = Path::new(r"c:\temp\test.txt");
+
+``Path::new`` çağrısı ile ``Path`` türünden değer elde edilmemektedir, ``&Path`` türünden değer elde edilmektedir.
+``Path`` türü tıpkı ``str`` ve ``OsStr`` türleri gibi unsized bir türdür. Yani aslında ``&Path`` referansı şişman bir
+göstericidir ve bir dilim referansı gibidir. Kendi içerisinde adres ve uzunluk tutmaktadır.
+
+``Path`` yapısının yol bileşenlerini elde etmek için üç metodu vardır: ``file_name``, ``file_stem``, ``file_prefix`` ve
+``extension``. ``file_name`` uzantısıyla birlikte yol ifadesinin son bileşenini, ``file_stem`` yalnızca son bileşenin
+ismini, ``file_prefix`` önceki bileşenlerin hepsini, ``extension`` ise son bileşenin uzantısını vermektedir. Bu
+metotların parametrik yapıları şöyledir:
+
+.. code-block:: rust
+
+   pub fn file_name(&self) -> Option<&OsStr>
+   pub fn file_stem(&self) -> Option<&OsStr>
+   pub fn file_prefix(&self) -> Option<&OsStr>
+   pub fn extension(&self) -> Option<&OsStr>
+
+Görüldüğü gibi bu metotların hepsi başarısız olma potansiyeline sahiptir. Bu nedenle geri dönüş değerleri
+``Option<&OsStr>`` türündendir. Anımsayacağınız gibi ``OsStr`` türünü ``&str`` türüne dönüştürmek için ``to_str`` metodu
+kullanılıyordu. Bu metot da ``Option<&str>`` veriyordu. Örneğin:
+
+.. code-block:: rust
+
+   use std::path::Path;
+
+   fn main() {
+       let path = Path::new(r"c:\temp\test.txt");
+       let file_name = path.file_name().unwrap();
+       let file_stem = path.file_stem().unwrap();
+       let extension = path.extension().unwrap();
+
+
+       println!("{}", file_name.to_str().unwrap());        // test.txt
+       println!("{}", file_stem.to_str().unwrap());        // test
+       println!("{}", extension.to_str().unwrap());        // txt
+   }
+
+Bir ``Path`` değerinin belirttiği yol ifadesine ilişkin dizin girişinin var olup olmadığı ``Path`` yapısının ``exists``
+metodu ile tespit edilebilir. Metodun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+   pub fn exists(&self) -> bool
+
+Örneğin:
+
+.. code-block:: rust
+
+   use std::path::Path;
+
+   fn main() {
+       let path = Path::new(r"test.txt");
+
+       println!("{}", if path.exists() {"exists"} else {"doesn't exist"});
+   }
+
+``Path`` yapısının ``starts_with`` metodu yol ifadesinin belli bir önekle başlayıp başlamadığını, ``ends_with`` metodu
+belli bir sonekle bitip bitmediğini belirlemekte kullanılır. Bu metotların parametrik yapıları şöyledir:
+
+.. code-block:: rust
+
+   pub fn starts_with<P: AsRef<Path>>(&self, base: P) -> bool
+   pub fn ends_with<P: AsRef<Path>>(&self, child: P) -> bool
+
+Örneğin:
+
+.. code-block:: rust
+
+   use std::path::Path;
+
+   fn main() {
+       let path = Path::new(r"c:\windows\test.txt");
+
+       println!("{}", if path.starts_with(r"c:\windows") {"Ok"} else {"Not Ok"});      // Ok
+   }
+
+Yapının ``components`` metodu bir iteratör verir. Bu iteratör dolaşıldıkça ``Component`` isimli bir enum elde edilir. Bu
+enum şöyle tanımlanmıştır:
+
+.. code-block:: rust
+
+   pub enum Component<'a> {
+       Prefix(PrefixComponent<'a>),
+       RootDir,
+       CurDir,
+       ParentDir,
+       Normal(&'a OsStr),
+   }
+
+Örneğin:
+
+.. code-block:: rust
+
+   use std::path::{Path, Component};
+
+   fn main() {
+       let path = Path::new(r"c:\windows\..\test.txt");
+
+       for c in path.components() {
+           match c {
+               Component::Prefix(pc) => println!("prefix: {}", pc.as_os_str().to_str().unwrap()),
+               Component::RootDir => println!("root dir"),
+               Component::CurDir => println!("current dir"),
+               Component::ParentDir => println!("parent dir"),
+               Component::Normal(s) => println!("normal: {}", s.to_str().unwrap())
+           }
+       }
+   }
+
+``iter`` metodu da iterator vermektedir. Ancak ``iter`` metodu ile dolaşım yapılırken yol bileşenleri ``&OsStr``
+türünden elde edilmektedir. Örneğin:
+
+.. code-block:: rust
+
+   use std::path::{Path, Component};
+
+   fn main() {
+       let path = Path::new(r"c:\windows\..\test.txt");
+
+       for c in path.iter() {
+           println!("{}", c.to_str().unwrap());
+       }
+   }
+
+Burada ekranda sırasıyla şunlar görünecektir:
+
+.. code-block:: text
+
+   c:
+   \
+   windows
+   ..
+   test.txt
+
+PathBuf Yapısı
+==============
+
+``Path`` türü ``str`` türüne benzetilebilir. Anımsanacağı gibi ``Path`` türünden bir değer yaratılamamaktadır, ancak bir
+referans yaratılmaktadır. Biz ``&Path`` türü ile onun belirttiği yol ifadesinde bir değişiklik yapamayız. İşte nasıl
+``str`` türü için ``String`` isimli bir yapı türü varsa, ``Path`` türü için de ``PathBuf`` isimli bir yapı türü vardır.
+Biz bir ``PathBuf`` değeri oluşturup onun belirttiği yol bileşenleri üzerinde değişiklikler yapabiliriz.
+
+Bir ``PathBuf`` değeri yine yapının ``new`` ilişkili fonksiyonu ile yaratılabilir:
+
+.. code-block:: rust
+
+   pub const fn new() -> PathBuf
+
+``new`` ilişkili fonksiyonunun parametresiz olduğuna dikkat ediniz. Bu fonksiyon içi boş bir ``Path`` değeri
+yaratmaktadır. ``push`` metodu ``PathBuf`` yapısına yeni bir yol ifadesi eklemektedir:
+
+.. code-block:: rust
+
+   pub fn push<P: AsRef<Path>>(&mut self, path: P)
+
+Örneğin:
+
+.. code-block:: rust
+
+   use std::path::{PathBuf};
+
+   fn main() {
+       let mut pb = PathBuf::new();
+
+       pb.push("/home/kaan/test.txt");
+       println!("{}", pb.as_path().to_str().unwrap());     // /home/kaan/test.txt
+   }
+
+``pop`` metodu da yol ifadesinin son bileşenini kırpmaktadır:
+
+.. code-block:: rust
+
+   pub fn pop(&mut self) -> bool
+
+Örneğin:
+
+.. code-block:: rust
+
+   let mut pb = PathBuf::new();
+
+   pb.push("/home/kaan/test.txt");
+   println!("{}", pb.as_path().to_str().unwrap());     // /home/kaan/test.txt
+   pb.pop();
+   println!("{}", pb.as_path().to_str().unwrap());     // /home/kaan
+
+``clear`` metodu ``PathBuf`` içerisindeki yol ifadesini silmektedir. ``add_extension`` metodu yol ifadesinin sonuna bir
+uzantı eklemektedir.
+
+``PathBuf`` yapısı ``Deref<Target=Path>`` trait'ini desteklediği için adresi alınarak bundan bir ``&Path`` değeri elde
+edilebilmektedir. Örneğin:
+
+.. code-block:: rust
+
+   let mut pb = PathBuf::new();
+   pb.push("/home/kaan/test.txt");
+
+   let p: &Path = &pb;
+
+``PathBuf`` yapısının ``set_file_name`` metodu dosyanın ismini, ``set_extension`` metodu da uzantısını oluşturmaktadır.
+Örneğin:
+
+.. code-block:: rust
+
+   let mut pb = PathBuf::new();
+
+   pb.set_file_name("test");
+   pb.set_extension("dat");
+   println!("{}", pb.as_path().to_str().unwrap());     // test.dat
+
+``PathBuf`` yapısının başka pek çok metodu da vardır. Bunlar için *The Rust Standard Library* dokümanlarına
+başvurabilirsiniz.
+
+=========================
+Rust'ta Birlikler (union)
+=========================
+
+Bu bölümde Rust'ta *birlikler (union)* konusu üzerinde duracağız.
+
+Birlik Kavramı
+==============
+
+Rust'ta birlikler tıpkı C'de olduğu gibi alanların çakışık yerleştirildiği veri yapılarıdır. Biz enum türünün de
+elemanlarının çakışık yerleştirildiğini görmüştük. Doğal olarak *mademki enum türü de birlik gibi çakışık
+yerleştiriliyor, o zaman birliklere ne gerek var?* sorusu aklınıza gelebilir. Rust'ın enum türü kalıp uyuşumu ile
+çalışan daha karmaşık bir türdür. enum türünde kalıp uyuşumu için enum varyantının hangisinin set edildiğini belirten
+bir *ayırıcı değerin de (discriminant)* değişken içerisinde yer kapladığını anımsayınız. Rust'ın birlikleri C'nin
+birliklerine benzemektedir. Dolayısıyla bir birlik türünden değerde bir ayırıcı değer bulundurulmaz. Rust'ın birlikleri
+özellikle C ile etkileşim amacıyla bulundurulmuştur. Aşağıdaki tabloda Rust'taki enum türüyle union türü arasındaki
+farklılıklar belirtilmektedir:
+
+.. image:: _static/enum-union-farklari.png
+   :alt: enum ve union türleri arasındaki farklılıklar
+
+Birlik Bildirimi
+================
+
+Bir birlik union anahtar sözcüğüyle tanımlanır. Alan bildirimleri yapılarla aynıdır. Örneğin:
+
+.. code-block:: rust
+
+   union U {
+       a: i32,
+       b: i64,
+       c: [u8; 12]
+   }
+
+Burada birliğin üç alanı vardır. Bu alanlar tıpkı C'de olduğu gibi çakışık yerleştirilmektedir. Bir birlik türünden
+değer için C'de olduğu gibi birliğin en büyük elemanı kadar yer ayrılmaktadır. Örneğin:
+
+.. code-block:: rust
+
+   fn main() {
+       println!("{}", std::mem::size_of::<U>());       // 16
+   }
+
+   union U {
+       a: i32,
+       b: i64,
+       c: [u8; 12]
+   }
+
+Birlik Alanlarının Türleri
+==========================
+
+Birliğin alanları herhangi bir türden olamaz. Birlik alanları ``Copy`` türünden olmak zorundadır. Ancak ``Copy``
+türünden dizi ve demet de içerebilir. Birlik alanları gösterici ve referans da olabilir. Örneğin:
+
+.. code-block:: rust
+
+   union U {
+       a: i32,
+       b: i64,
+       c: Sample       // error!
+   }
+
+   struct Sample {
+       name: &'static str,
+       no: i32
+   }
+
+Ancak örneğin:
+
+.. code-block:: rust
+
+   union U {
+       a: i32,
+       b: i64,
+       c: Sample       // geçerli
+   }
+
+   #[derive(Copy, Clone)]
+   struct Sample {
+       name: &'static str,
+       no: i32
+   }
+
+Örneğin:
+
+.. code-block:: rust
+
+   union U<'a> {
+       a: i32,
+       b: i64,
+       c: &'a Sample
+   }
+
+   struct Sample {
+       name: &'static str,
+       no: i32
+   }
+
+Bu örnekte yapı ``Copy`` türünden değildir. Ancak birlik elemanı bir referanstır.
+
+Birlik Değişkenleri ve Alanlara Erişim
+======================================
+
+Bir birlik türünden değişken bildirilirken birliğin yalnızca tek bir alanına değer verilebilir. Örneğin:
+
+.. code-block:: rust
+
+   union U {
+       a: i32,
+       b: f64,
+       c: [i32; 3]
+   }
+   //...
+
+   let x = U {b: 10.2};
+   let y = U {c: [10, 20, 30]};
+
+Birlik alanlarına erişim yine nokta operatörüyle yapılmaktadır. Ancak değer verilmemiş elemana erişilirse derleyici
+tarafından bir kontrol yapılmadığından dolayı tanımsız davranış oluşur. Bu nedenle erişim her zaman unsafe blok
+içerisinden yapılmak zorundadır. Örneğin:
+
+.. code-block:: rust
+
+   let x = U { a: 10 };
+
+   unsafe {
+       println!("{}", x.a);
+   }
+
+Tabii birlikler de ilişkili fonksiyonlara ve metotlara sahip olabilir. Örneğin:
+
+.. code-block:: rust
+
+   union U {
+       a: i32,
+       b: f64,
+       c: [i32; 3]
+   }
+
+   impl U {
+       fn foo(&self) {
+           println!("foo");
+       }
+   }
+
+Burada ``foo`` ``U`` birliğinin bir metodudur.
+
+Bellek Yerleşimi ve C ile Etkileşim
+===================================
+
+Her ne kadar Rust'taki birlikler C'deki gibi çakışık yerleştiriliyorsa da bunların çakışıklığının biçimi C'deki ile aynı
+olmak zorunda değildir. Bu nedenle Rust ile C arasında bir etkileşim kurulacaksa ``#[repr(C)]`` özniteliğinin birliğe
+iliştirilmesi gerekir. Örneğin:
+
+.. code-block:: rust
+
+   #[repr(C)]
+   union U {
+       a: i32,
+       b: f64,
+       c: [i32; 3]
+   }
+
+=========================
+Rust'ta Birlikler (Devam)
+=========================
+
+Birlikler ve Drop Trait'i
+=========================
+
+Birliğin alanlarının ``Copy`` türünden olması gerektiğini belirtmiştik. Ancak birliğin kendisi varsayılan durumda
+``Copy`` türünden değildir. Örneğin:
+
+.. code-block:: rust
+
+   fn main() {
+       let x = U {a: 10};
+       let y: U;
+
+       y = x;
+
+       unsafe {
+           println!("{}", x.a);            // error!
+       }
+   }
+
+   union U {
+       a: i32,
+       b: f64,
+       c: [i32; 3]
+   }
+
+Her ne kadar birliğin alanları ``Copy`` türlerine ilişkin olsa da birliğin kendisi ``Copy`` türüne ilişkin olmadığı için
+``Drop`` trait'ini destekleyebilir. Bu özellik Rust'ın 1.49 sürümüyle dile eklenmiştir. Örneğin:
+
+.. code-block:: rust
+
+   impl Drop for U {
+       fn drop(&mut self) {
+           println!("drop");
+       }
+   }
+
+ManuallyDrop Türünden Alanlar
+=============================
+
+Alanları ``Copy`` türünden olan bir türün drop edilmesinin ne anlamı olabilir? İşte Rust'ın 1.49 versiyonuyla birlikte
+artık birlik türleri ``ManuallyDrop<T>`` türünden alanlara sahip olabilmektedir. Biz kursumuzda bu türü ele almadık.
+Ancak ``ManuallyDrop<T>`` türü ``Copy`` türünden olmayan değerleri bünyesine alarak onu eğer açıkça ``drop`` ilişkili
+fonksiyonu çağrılmışsa drop etmektedir. Örneğin:
+
+.. code-block:: rust
+
+   let mut s = std::mem::ManuallyDrop::<Sample>::new(Sample(10));
+
+   unsafe {
+       std::mem::ManuallyDrop::drop(&mut s);
+   }
+
+Burada ``Sample`` türünden bir demetsel yapı ``ManuallyDrop<T>`` ile kullanılmaktadır. ``ManuallyDrop<T>`` türünden
+değişken faaliyet alanını bitirdiğinde otomatik olarak onun tuttuğu değer için ``drop`` çağrılmamaktadır. Ancak
+programcı açıkça ``std::mem::ManuallyDrop::drop`` çağrısı yaparsa çağrılmaktadır. Örneğin:
+
+.. code-block:: rust
+
+   fn main() {
+       let u = U {s: std::mem::ManuallyDrop::<Sample>::new(Sample(10))};
+
+       //...
+   }
+
+   struct Sample(i32);
+
+   impl Drop for Sample {
+       fn drop(&mut self) {
+           println!("drop...");
+       }
+   }
+
+   union U {
+       a: i32,
+       b: f64,
+       c: [i32; 3],
+       s: std::mem::ManuallyDrop<Sample>,
+   }
+
+   impl Drop for U {
+       fn drop(&mut self) {
+           unsafe {
+               std::mem::ManuallyDrop::drop(&mut self.s)
+           }
+       }
+   }
+
+Birlik Türünden Alanlar
+=======================
+
+Birliğin alanı başka bir birlik türünden de olabilir. Ancak bu durumda alana ilişkin birliğin ``Copy`` türünden olması
+gerekir. Örneğin:
+
+.. code-block:: rust
+
+   #[derive(Copy, Clone)]
+   union K {
+       a: i32, b: f64
+   }
+
+   union U {
+       a: i32,
+       b: f64,
+       c: [i32; 3],
+       k: K                // geçerli
+   }
+
+===============
+Rust'ta Prelude
+===============
+
+Prelude Nedir?
+==============
+
+Şimdi de kursumuzda daha önce sıklıkla sözünü ettiğimiz *prelude* konusu üzerinde duracağız. Rust'ta *prelude* bazı use
+işlemlerinin otomatik yapılmasını sağlayan mekanizmalardır. Örneğin biz ``Vec`` yapısını hiç niteliklendirmeden ve use
+işlemi yapmadan doğrudan kullanabilmekteyiz:
+
+.. code-block:: rust
+
+   let v = Vec::<i32>::new();
+
+Biz kursumuzda daha önce bunu yapabilmemizin gerekçesi olarak ``Vec`` yapısının standart prelude içerisinde use edilmiş
+olduğunu söylemiştik.
+
+Standart prelude sayesinde Rust her crate'in kök modülüne ``extern crate std;`` bildirimini, her modülüne de
+``use std::prelude::rust_2024::*;`` (versiyona göre değişebilir) bildirimini otomatik olarak eklemektedir:
+
+.. code-block:: rust
+
+   extern crate std;                   // crate'in kök modülüne yerleştirildiği varsayılmaktadır
+   use std::prelude::rust_2024::*;     // her modüle yerleştirildiği varsayılmaktadır.
+
+``std::prelude`` modülünün alt modülleri şöyledir:
+
+.. image:: _static/prelude-modulleri.png
+   :alt: std::prelude modülünün alt modülleri
+
+Standart prelude içerisinde hangi isimlerin use edildiği Rust Standart Kütüphanesinde ``std::prelude`` modülü içerisinde
+açıklanmıştır. Biz şu anda ``std::prelude::rust_2024`` sürümüne tabi durumdayız. Dokümantasyonda
+``std::prelude::rust_2024`` modülünde aşağıdaki öğelerin export edildiği (yani işleme sokulduğu) belirtilmiştir:
+
+.. code-block:: rust
+
+   pub use super::v1::panic;
+   pub use super::v1::*;
+   pub use core::prelude::rust_2024::*;
+
+Bu use bildirimleri ne anlam ifade etmektedir? İşte biz ``panic`` ismini doğrudan kullanabiliriz. ``std::v1``
+modülündeki tüm isimleri de doğrudan kullanabiliriz. ``core::prelude::rust_2024`` modülü içerisindeki isimleri de
+doğrudan kullanabiliriz. ``std::v1`` modülündeki use bildirimleri şunlardır:
+
+.. code-block:: rust
+
+   pub use crate::marker::Send;
+   pub use crate::marker::Sized;
+   pub use crate::marker::Sync;
+   pub use crate::marker::Unpin;
+   pub use crate::ops::Drop;
+   pub use crate::ops::Fn;
+   pub use crate::ops::FnMut;
+   pub use crate::ops::FnOnce;
+   pub use crate::ops::AsyncFn;
+   pub use crate::ops::AsyncFnMut;
+   pub use crate::ops::AsyncFnOnce;
+   pub use crate::mem::drop;
+   pub use crate::mem::align_of;
+   pub use crate::mem::align_of_val;
+   pub use crate::mem::size_of;
+   pub use crate::mem::size_of_val;
+   pub use crate::convert::AsMut;
+   pub use crate::convert::AsRef;
+   pub use crate::convert::From;
+   pub use crate::convert::Into;
+   pub use crate::iter::DoubleEndedIterator;
+   pub use crate::iter::ExactSizeIterator;
+   pub use crate::iter::Extend;
+   pub use crate::iter::IntoIterator;
+   pub use crate::iter::Iterator;
+   pub use crate::option::Option;
+   pub use crate::option::Option::None;
+   pub use crate::option::Option::Some;
+   pub use crate::result::Result;
+   pub use crate::result::Result::Err;
+   pub use crate::result::Result::Ok;
+   pub use core::prelude::v1::assert;
+   pub use core::prelude::v1::assert_eq;
+   pub use core::prelude::v1::assert_ne;
+   pub use core::prelude::v1::cfg;
+   pub use core::prelude::v1::column;
+   pub use core::prelude::v1::compile_error;
+   pub use core::prelude::v1::concat;
+   pub use core::prelude::v1::debug_assert;
+   pub use core::prelude::v1::debug_assert_eq;
+   pub use core::prelude::v1::debug_assert_ne;
+   pub use core::prelude::v1::env;
+   pub use core::prelude::v1::file;
+   pub use core::prelude::v1::format_args;
+   pub use core::prelude::v1::include;
+   pub use core::prelude::v1::include_bytes;
+   pub use core::prelude::v1::include_str;
+   pub use core::prelude::v1::line;
+   pub use core::prelude::v1::matches;
+   pub use core::prelude::v1::module_path;
+   pub use core::prelude::v1::option_env;
+   pub use core::prelude::v1::stringify;
+   pub use core::prelude::v1::todo;
+   pub use core::prelude::v1::try;                  // Deprecated
+   pub use core::prelude::v1::unimplemented;
+   pub use core::prelude::v1::unreachable;
+   pub use core::prelude::v1::write;
+   pub use core::prelude::v1::writeln;
+   pub use core::prelude::v1::Clone;
+   pub use core::prelude::v1::Copy;
+   pub use core::prelude::v1::Debug;
+   pub use core::prelude::v1::Default;
+   pub use core::prelude::v1::Eq;
+   pub use core::prelude::v1::Hash;
+   pub use core::prelude::v1::Ord;
+   pub use core::prelude::v1::PartialEq;
+   pub use core::prelude::v1::PartialOrd;
+   pub use crate::dbg;
+   pub use crate::eprint;
+   pub use crate::eprintln;
+   pub use crate::format;
+   pub use crate::is_x86_feature_detected;
+   pub use crate::print;
+   pub use crate::println;
+   pub use crate::thread_local;
+   pub use self::ambiguous_macros_only::vec;
+   pub use self::ambiguous_macros_only::panic;
+   pub use core::prelude::v1::cfg_select;
+   pub use core::prelude::v1::derive;
+   pub use crate::borrow::ToOwned;
+   pub use crate::boxed::Box;
+   pub use crate::string::String;
+   pub use crate::string::ToString;
+   pub use crate::vec::Vec;
+   pub use core::prelude::v1::concat_bytes;         // Experimental
+   pub use core::prelude::v1::const_format_args;    // Experimental
+   pub use core::prelude::v1::log_syntax;           // Experimental
+   pub use core::prelude::v1::trace_macros;         // Experimental
+
+Bu isimleri aşağıda daha düzenli bir biçimde bir tablo halinde de veriyoruz:
+
+.. image:: _static/prelude-ogeleri.png
+   :alt: Standart prelude içerisindeki öğelerin kategorileri
+
+Biz bu isimlerin hepsini standard prelude'te olduğu için her modülde doğrudan kullanabiliriz. Bu listede ``print``
+isminin ``println`` isminin, ``Vec`` isminin de bulunduğuna dikkat ediniz. ``core::prelude::rust_2024`` modülündeki use
+bildirimleri de şunlardır:
+
+.. code-block:: rust
+
+   pub use crate::iter::FromIterator;
+   pub use crate::convert::TryFrom;
+   pub use crate::convert::TryInto;
+   pub use crate::future::Future;
+   pub use crate::future::IntoFuture;
+   pub use super::v1::*;
+
+Bu isimleri de doğrudan kullanabilmekteyiz.
+
+no_std Özniteliği
+=================
+
+Eğer programcı modülün en yukarısına ``#![no_std]`` özniteliğini yerleştirirse bu durumda Rust derleyicisi
+``std::prelude::rust_2024`` modülü yerine ``core::prelude::rust_2024`` modülünü işleme sokmaktadır.
+``core::prelude::rust_2024`` modülü ``std::prelude::rust_2024`` modülünden daha az use içermektedir. Aşağıdaki tabloda
+her iki modülün de use edilmiş isimlerini karşılaştırmalı bir biçimde veriyoruz:
+
+.. image:: _static/core-std-prelude.png
+   :alt: core ve std prelude modüllerindeki isimlerin karşılaştırılması
+
+Prelude İçerisinde Olmayan İsimler
+==================================
+
+Rust programcıları bazı isimlerin standart prelude içerisinde olduğu hissine kapılabilmektedir. Aşağıdaki tabloda
+standard prelude içerisinde olması gerektiği hissini uyandıran ancak aslında olmayan isimlerin listesini veriyoruz:
+
+.. image:: _static/prelude-disi-isimler.png
+   :alt: Standart prelude içerisinde olmayan isimler ve gereken use bildirimleri
+
+Kendi Prelude Modülümüz
+=======================
+
+Biz yukarıda standard prelude sayesinde hiç use işlemi yapmadan doğrudan kullanabileceğimiz isimleri listeledik. Rust'ta
+standard prelude'e programcı yeni bir öğe ekleyememektedir. Eğer programcı yukarıdaki standard prelude içerisinde
+olmayan pek çok farklı ismi kullanmak isterse en pratik yöntem bir crate oluşturup onun kökünde use bildirimlerini
+yapıp, modülü `Cargo.toml` dosyasında belirtip onu use etmektir. Örneğin:
+
+.. code-block:: rust
+
+   use myprelude::*;
+
+Bu örnekten de anlaşılacağı gibi içerisinde pub use bildirimleri olan crate'ler derlenip başka bir modülden use
+edilebilmektedir.
+
+İsim Arama Sırası
+=================
+
+Standard prelude'teki isimler ezilebilir mi? Bunlara isim araması sırasında hangi aşamada başvurulmaktadır? İşte her ne
+kadar biz standart prelude'ün içerisindeki use deyimlerinin sanki modülün başına yerleştirilmiş gibi etki gösterdiğini
+belirtsek de aslında isim araması bakımından bazı farklılıklar da söz konusudur:
+
+* Modülde tanımlı bir öğe (item) prelude'teki isimleri gölgeler.
+* Açık bir use bildirimi prelude içerisindeki isimleri gölgeler.
+* Bir glob import (yani ``use m::*`` işlemi) prelude içerisindeki isimleri gölgeler.
+
+Standard prelude bağlamında isim araması da şöyle yapılmaktadır (else-if biçiminde):
+
+1) İsim önce yerel bloklarda aranır.
+2) İsim kullanılan modülde aranır.
+3) İsim glob import'larda (yani ``use m::*`` gibi) aranır.
+4) İsim standart prelude içerisinde aranır.
+
+use bildiriminin ismi ilgili faaliyet alanına soktuğunu anımsayınız. Bu sıra üzerinde bazı örnekler verelim. Örneğin:
+
+.. code-block:: rust
+
+   fn main() {
+       let v = Vec{};      // Bizim tanımladığımız Vec
+
+       v.disp();           // geçerli
+   }
+
+   struct Vec {
+       //...
+   }
+
+   impl Vec {
+       fn disp(&self) {
+           println!("My Vec");
+       }
+   }
+
+``Vec`` ismi standart prelude içerisinde bulunmaktadır. Ancak yukarıdaki isim arama sırasına bakıldığında isim önce
+``main`` fonksiyonunun yerel bloğunda, sonra modülün kökünde aranacaktır. Standard prelude arama sırasının sonundadır.
+Bu nedenle buradaki ``Vec`` bizim tanımladığımız ``Vec`` yapısıdır. Örneğin:
+
+.. code-block:: rust
+
+   fn main() {
+       //...
+   }
+
+   mod module_a {
+       pub struct Vec {
+           //...
+       }
+
+       impl Vec {
+           fn disp(&self) {
+               println!("My Vec");
+           }
+       }
+
+       mod module_b {
+           fn foo() {
+               let v = Vec {};      // error! prelude içerisindeki standart Vec
+
+               v.disp();           // error!
+           }
+       }
+   }
+
+Burada C++, C# gibi dillerden geçenler ``module_b`` içerisindeki ``foo`` fonksiyonunda kullanılan ``Vec`` isminin üst
+modüldeki ``Vec`` olması gerektiğini düşünebilmektedir. Oysa anımsanacağı gibi Rust'ta isim araması sırasında üst modüle
+hiç bakılmamaktadır. Dolayısıyla buradaki ``Vec`` artık bizim tanımladığımız ``Vec`` değil standart prelude içerisinde
+bulunan standart kütüphanedeki ``Vec`` yapısıdır.
+
+Örneğin:
+
+.. code-block:: rust
+
+   fn main() {
+       //...
+   }
+
+   pub struct Vec {
+       //...
+   }
+
+   impl Vec {
+       fn disp(&self) {
+           println!("My Vec");
+       }
+   }
+
+   mod a_module {
+       mod b_module {
+           use crate::Vec;
+
+           fn foo() {
+               let v = Vec {};      // geçerli, bizim tanımladığımız Vec
+               v.disp();           // geçerli
+           }
+       }
+   }
+
+use bildiriminin faaliyet alanına değişken soktuğuna dikkat ediniz. Bu nedenle artık ``Vec`` ismi ``b_module``
+içerisinde bildirilmiş bir isim gibidir. Dolayısıyla isim araması sırasında bulunacaktır.
+
+use bildiriminin glob biçiminde ilgili modüldeki isimlerin hepsi faaliyet alanına sokulmaktadır. Ancak isim arama
+sırasına dikkat edildiğinde ismin kullanıldığı modüle önce bakılmaktadır. Örneğin:
+
+.. code-block:: rust
+
+   fn main() {
+       //...
+   }
+
+   mod a_module {
+       struct Sample(i32);
+
+       mod b_module {
+           use super::*;
+
+           struct Sample(i32, i32);
+
+           fn foo() {
+               let s = Sample(10, 20);     // geçerli, glob daha düşük öncelikli
+               //...
+           }
+       }
+   }
+
+Burada hem ``module_a`` içerisinde hem de ``module_b`` içerisinde ``Sample`` isimli iki yapı tanımlanmıştır. Buradaki
+glob use işlemi bir isim çakışmasına yol açmayacaktır. Çünkü yukarıdaki sıraya göre ``Sample`` ismi modülde bulunduğu
+için glob ile sokulan ``Sample`` dikkate alınmayacaktır.
+
+============================================
+Rust'ta main Fonksiyonunun Geri Dönüş Değeri
+============================================
+
+Termination Trait'i
+===================
+
+Anımsanacağı gibi C'de ve C++'ta ``main`` fonksiyonunun geri dönüş değeri ``int`` olmak zorundadır. Ancak o dillerin
+standartları ``main`` fonksiyonunun geri dönüş değerinin eğer derleyici izin veriyorsa (implementation dependent) başka
+bir tür de olabileceğini belirtmektedir. Peki Rust'ta durum nasıldır?
+
+Rust'ta ``main`` fonksiyonunun parametresi yoktur. Ancak geri dönüş değeri ``std::process::Termination`` isimli bir
+trait'i destekleyen bir türden olmak zorundadır. ``Termination`` trait'i şöyle tanımlanmıştır:
+
+.. code-block:: rust
+
+   pub trait Termination {
+      // Required method
+       fn report(self) -> ExitCode;
+   }
+
+Görüldüğü gibi bu trait'i destekleyen türün ``report`` isimli bir metodu olmak zorundadır. Bu metot da ``ExitCode``
+türünden bir değerle geri dönmektedir. ``ExitCode`` ``std::process`` modülünde bir yapı biçiminde tanımlanmıştır. Bu
+yapının içerisinde ``ExitCode`` türünden iki const değişken vardır: ``FAILURE`` ve ``SUCCESS``. Yani bir ``ExitCode``
+değeri örneğin ``ExitCode::FAILURE`` ya da ``ExitCode::SUCCESS`` biçiminde oluşturulabilir.
+
+``ExitCode`` yapısı ``From<u8>`` trait'ini de desteklemektedir. Yani yapıda ``u8`` türünden parametreye sahip bir
+``from`` metodu da vardır. Bu durumda biz ``ExitCode`` yapısı türünden değeri ``ExitCode::from(değer)`` biçiminde de
+oluşturabiliriz. ``ExitCode`` yapısının ifade ettiği çıkış kodunun ``u8`` türünden (yani 0 ile 255 arasında) olmak
+zorunda olduğuna dikkat ediniz.
+
+``ExitCode`` yapısının aşağıdaki biçimde tanımlanmış olduğunu varsayabilirsiniz:
+
+.. code-block:: rust
+
+   struct ExitCode(u8);
+
+   impl ExitCode {
+       const FAILURE: ExitCode = ExitCode(1);
+       const SUCCESS: ExitCode = ExitCode(0);
+   }
+
+   impl std::convert::From<u8> for ExitCode {
+       fn from(value: u8) -> Self {
+           ExitCode(value)
+       }
+   }
+
+Ancak Rust'ta ``ExitCode::SUCCESS`` değerinin 0, ``ExitCode::FAILURE`` değerinin de 1 olacağı yönünde bir garanti
+verilmemiştir. Eğer ``main`` fonksiyonunu belli bir değerle sonlandırmak için ``ExitCode::from(status)`` ifadesini
+kullanmalısınız. ``main`` fonksiyonu bittiğinde Rust derleyicisinin ``ExitCode`` içerisindeki değerle prosesi
+sonlandırdığına dikkat ediniz. Bu değeri Rust kütüphanesi elde edebilmektedir ancak kullanıcının elde edebilmesine
+olanak verilmemiştir.
+
+Kendi Türümüzle Geri Dönmek
+===========================
+
+Şimdi biz ``main`` fonksiyonunu kendi yapımız türünden bir değerle geri döndürmek isteyelim. Yapımızın
+``std::process::Termination`` trait'ini destekliyor olması gerekir. Örneğin:
+
+.. code-block:: rust
+
+   fn main() -> MyExitStruct {
+       println!("main...");
+       MyExitStruct
+   }
+
+   struct MyExitStruct;
+
+   impl std::process::Termination for MyExitStruct {
+       fn report(self) -> std::process::ExitCode {
+           println!("my report method");
+           std::process::ExitCode::SUCCESS
+       }
+   }
+
+``main`` fonksiyonu sonlanırken ``report`` metodu çağrılıp onun geri döndürdüğü değer kullanılmaktadır. Dolayısıyla bu
+programı çalıştırdığımızda ekranda şunları göreceğiz:
+
+.. code-block:: text
+
+   main...
+   my report method
+
+Termination Trait'ini Destekleyen Türler
+========================================
+
+Tabii uygulamada programcılar nadiren ``main`` fonksiyonunu kendi türlerine ilişkin bir değerle geri döndürmektedir.
+Rust'ta aşağıdaki türler zaten ``Termination`` trait'ini desteklemektedir:
+
+* ``()``
+* ``!``
+* ``Infallible``
+* ``ExitCode``
+* ``Result<T, E> where T: Termination, E: Debug``
+
+Örneğin birim türü ``Termination`` trait'ini desteklemektedir. Zaten biz şimdiye kadar ``main`` fonksiyonuna bir geri
+dönüş değeri türü yazmadık. ``main`` fonksiyonunu hep şöyle kullandık:
+
+.. code-block:: rust
+
+   fn main() {
+       //...
+   }
+
+Anımsanacağı gibi Rust'ta bir fonksiyonda ``->`` atomu ile geri dönüş değerinin türü belirtilmezse fonksiyonun geri
+dönüş değeri ``()`` türünden (*birim (unit)* türünden) kabul edilmektedir. Yani aşağıdaki iki tanımlama tamamen
+eşdeğerdir:
+
+.. code-block:: rust
+
+   fn main() {
+       //...
+   }
+
+   fn main() -> () {
+       //...
+   }
+
+Maalesef Rust dokümantasyonlarında birim türünün ``report`` metodunun hangi ``ExitCode`` değeriyle geri döndüğü açık bir
+biçimde değil örtük bir biçimde ``ExitCode::SUCCESS`` ile geri döndüğü belirtilmiştir. Standart kütüphane dokümanlarında
+birim türünün ``report`` metodunun aşağıdaki gibi yazıldığı görülmektedir:
+
+.. code-block:: rust
+
+   impl Termination for () {
+       #[inline]
+       fn report(self) -> ExitCode {
+           ExitCode::SUCCESS
+       }
+   }
+
+``!`` türü (yani *never* türü) *geri dönmemeyi* belirttiğinden dolayı ``Termination`` trait'ini de şeklen
+desteklemektedir.
+
+``ExitCode`` yapısının kendisi de ``Termination`` trait'ini desteklemektedir. O halde örneğin biz ``main`` fonksiyonunu
+şöyle geri döndürebiliriz:
+
+.. code-block:: rust
+
+   fn main() -> std::process::ExitCode {
+       println!("main...");
+
+       std::process::ExitCode::SUCCESS
+   }
+
+Standart kütüphane kaynak kodlarında ``ExitCode`` yapısında ``report`` metodu şöyle yazılmıştır:
+
+.. code-block:: rust
+
+   impl Termination for ExitCode {
+       #[inline]
+       fn report(self) -> ExitCode {
+           self
+       }
+   }
+
+Bu durumda örneğin biz yukarıdaki ``main`` fonksiyonunu ``std::process::ExitCode::SUCCESS`` değeriyle geri
+döndürdüğümüzde ``main`` biterken bu değer ile ``report`` metodu çağrılacak, ``report`` metodu da ``self`` ile geri
+döndüğü için ``std::process::ExitCode::SUCCESS`` değeri elde edilecektir.
+
+Result Türü ile Geri Dönmek
+===========================
+
+Aşağıdaki generic parametre koşulunu sağlayan ``Result`` türü de ``Termination`` trait'ini desteklemektedir:
+
+.. code-block:: rust
+
+   Result<T, E> where T: Termination, E: Debug
+
+Görüldüğü gibi eğer ``Result`` enum türünün ``Ok`` varyantının türü ``Termination`` trait'ini destekliyorsa ve ``Err``
+varyantının türü de ``std::fmt::Debug`` trait'ini destekliyorsa ``Result`` türü ``main`` fonksiyonunun geri dönüş değeri
+türü olarak kullanılabilmektedir. Türlerin çoğu zaten ``std::fmt::Debug`` trait'ini desteklemektedir. Bu türün
+``report`` metodu da standart kütüphane kaynak kodlarında şöyle yazılmıştır:
+
+.. code-block:: rust
+
+   impl<T: Termination, E: fmt::Debug> Termination for Result<T, E> {
+       fn report(self) -> ExitCode {
+           match self {
+               Ok(val) => val.report(),
+               Err(err) => {
+                   io::attempt_print_to_stderr(format_args_nl!("Error: {err:?}"));
+                   ExitCode::FAILURE
+               }
+           }
+       }
+   }
+
+Buradan şu sonuç çıkmaktadır: Eğer biz ``main`` fonksiyonunu ``Ok(ok_val)`` değeri ile geri döndürürsek geri
+döndürdüğümüz ``ok_val`` değeri ile ``report`` metodu çağrılıp ``report`` metodunun geri dönüş değeriyle ``main``
+fonksiyonu geri döndürülmektedir. Eğer biz ``main`` fonksiyonunu ``Err(err_val)`` değeri ile geri döndürürsek bu durumda
+da ``err_val`` değeri debug mesajı olarak standart error dosyasına yazdırılıp ``main`` fonksiyonu
+``std::process::ExitCode::FAILURE`` değeri ile geri döndürülmektedir. Örneğin:
+
+.. code-block:: rust
+
+   fn main() -> Result<MyExitStruct, &'static str> {
+       println!("main...");
+
+       Ok(MyExitStruct)
+   }
+
+   struct MyExitStruct;
+
+   impl std::process::Termination for MyExitStruct {
+       fn report(self) -> std::process::ExitCode {
+           println!("my report method");
+           std::process::ExitCode::SUCCESS
+       }
+   }
+
+Burada biz ``main`` fonksiyonunu ``Ok(MyExitStruct)`` ile geri döndürdük. ``MyExitStruct`` türü ``Termination``
+trait'ini desteklediği için aslında bu türün ``report`` metodu çağrılacaktır. ``main`` fonksiyonunu şöyle yazmış olalım:
+
+.. code-block:: rust
+
+   fn main() -> Result<MyExitStruct, &'static str> {
+       println!("main...");
+
+       Err("termination error!..")
+   }
+
+Burada önce *termination error!..* mesajı standart error dosyasına debug mesajı olarak basılacak ve ``main`` fonksiyonu
+``std::process::ExitCode::FAILURE`` değeriyle geri dönecektir.
+
+Enum Türü ile Geri Dönme Örneği
+===============================
+
+Gördüğünüz gibi Rust'ta ``main`` fonksiyonunun geri dönüş değeri konusu biraz karışıktır. Tabii programcı bu karışıklığa
+hiç girmeden ``main`` fonksiyonunu birim değeriyle geri döndürebilir. Ancak bu tasarım çok daha gelişmiş geri dönüş
+durumlarını desteklemektedir. Aşağıda ``main`` fonksiyonunun geri dönüş değeri olarak bir enum türünün kullanıldığı bir
+örnek görüyorsunuz:
+
+.. code-block:: rust
+
+   fn main() -> Outcome {
+       Outcome::Warnings(4)
+   }
+
+   use std::process::{ExitCode, Termination};
+
+   enum Outcome {
+       Clean,
+       Warnings(u8),
+       Fatal(String),
+   }
+
+   impl Termination for Outcome {
+       fn report(self) -> ExitCode {
+           match self {
+               Outcome::Clean => ExitCode::SUCCESS,
+               Outcome::Warnings(n) => {
+                   eprintln!("{n} warning(s)");
+                   ExitCode::from(2)
+               }
+               Outcome::Fatal(msg) => {
+                   eprintln!("fatal: {msg}");
+                   ExitCode::from(3)
+               }
+           }
+       }
+   }
+
+========================
+Rust'ta Thread Kullanımı
+========================
+
+Artık biz Rust Programlama Dilindeki kuralların neredeyse hepsini gözden geçirdik. Şimdi kursumuzun sonlarına doğru
+uygulama programlarında sıkça karşımıza çıkan çeşitli konular üzerinde duracağız. Önce Rust'ta thread kullanımını ele
+alacağız.
+
+Proses ve Thread Kavramları
+===========================
+
+İşletim sistemlerinde çalışmakta olan programlara *proses (process)* denilmektedir. Proses canlı bir varlıktır. İşletim
+sistemi bir programı çalıştırdığında çekirdek içerisinde çalıştırılan program için pek çok veri yapısı oluşturmaktadır.
+Proses yalnızca bir akış değildir. Çalışmakta olan programın bütün bilgilerini temsil etmektedir.
+
+Thread'ler bir prosesin ayrı bir biçimde çizelgelenen farklı akışlarıdır. Bir proses çalışmaya tek bir thread'le başlar.
+Buna prosesin ana thread'i (main thread) denilmektedir. Diğer thread'ler daha sonra programcı tarafından
+yaratılmaktadır. Thread'ler aynı program üzerinde ilerleyen farklı akışlardır. Thread'ler işletim sistemlerine 90'lı
+yıllarda sokulmuştur. Thread kullanımının mümkün olduğu işletim sistemlerine *çok thread'li (multi-threaded)* işletim
+sistemleri denilmektedir. Windows, Linux, macOS thread kullanımının mümkün olduğu *çok thread'li (multi-threaded)*
+işletim sistemleridir.
+
+Zaman Paylaşımlı Çalışma
+========================
+
+Modern çok prosesli ve çok thread'li işletim sistemlerinde thread'ler *zaman paylaşımlı (time sharing)* bir biçimde
+çalıştırılmaktadır. İşletim sistemi thread'leri bir kuyrukta tutar. Bu kuyruğa genellikle *çalışma kuyruğu (run queue)*
+denilmektedir. Sonra kuyruktan bir thread'i alır. Onu CPU'ya atar. O thread'in belli bir süre çalışmasını sağlar. Sonra
+o süre dolduğunda thread'in çalışmasına ara verir. Sıradaki thread'i CPU'ya atar ve çalışma *biraz ondan biraz bundan*
+biçiminde devam ettirilir. Kullanıcılar programların aynı anda çalıştığını sanırlar. Ancak aslında programlar bu biçimde
+kesikli kesikli çalışmaktadır. Bir thread'in CPU'ya atanıp çalıştırıldığı parçalı zaman süresine *quantum süresi (time
+quantum)* denilmektedir. Quantum süresini bitiren (ya da bloke olan) bir thread'in CPU'dan koparılarak sıradaki
+thread'in CPU'ya atanması sürecine ise *bağlamsal geçiş (context switch)* ya da *görev geçişi (task switch)*
+denilmektedir. Quantum süreleri işletim sistemi tarafından uygun biçimde belirlenmektedir.
+
+Birden fazla CPU'nun ya da çekirdeğin bulunduğu durumda zaman paylaşımlı çalışma benzer biçimde yürütülmektedir.
+Genellikle işletim sistemleri her CPU ya da çekirdek için ayrı bir çalışma kuyruğu oluştururlar. Böylece toplamda birim
+zamanda yapılan iş miktarı da artırılmış olur. Bu durumu süpermarketlerdeki birden fazla kasanın bulunmasına
+benzetebiliriz. Bazı işletim sistemleri tek bir çalışma kuyruğu oluşturup bir CPU ya da çekirdekte thread'ler arası
+geçiş olacağı zaman o tek kuyruktan çizelgeleme yapmaktadır. Bu tarzda kuyruklar yine gündelik hayatta karşımıza
+çıkabilmektedir. Yani çok CPU ya da çekirdek olması zaman paylaşımlı çalışmayı ortadan kaldırmamaktadır.
+
+İşletim sistemlerinde thread'lerin CPU kuyruklarına yerleştirilmesi, CPU'ya atanması, bağlamsal geçiş (context switch)
+işlemlerini yapan alt sisteme *çizelgeleyici (scheduler)* denilmektedir.
