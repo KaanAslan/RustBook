@@ -51519,3 +51519,3222 @@ geçiş olacağı zaman o tek kuyruktan çizelgeleme yapmaktadır. Bu tarzda kuy
 
 İşletim sistemlerinde thread'lerin CPU kuyruklarına yerleştirilmesi, CPU'ya atanması, bağlamsal geçiş (context switch)
 işlemlerini yapan alt sisteme *çizelgeleyici (scheduler)* denilmektedir.
+
+==================
+Rust'ta Thread'ler
+==================
+
+Thread'lere Neden Gereksinim Duyulmaktadır?
+===========================================
+
+Peki thread'lere neden gereksinim duyulmaktadır? Bunları birkaç madde halinde özetleyebiliriz:
+
+1) Thread'ler arka plan periyodik işlemlerin yapılabilmesi için iyi bir araç oluşturmaktadır. Örneğin bir program
+   çalışırken aynı zamanda saati ekranın bir yerine basacak olsun. Tek bir akışla bu işlemi yapmak çok zordur. Çünkü ana
+   akış ``input`` gibi bir fonksiyona girdiğinde artık saati basma imkanı kalmaz. Ana akış ``input`` gibi bir fonksiyona
+   girmese bile hem bir işi yaparken periyodik başka bir işlemi yapması çok zordur. Halbuki çok thread'li programlamada
+   bir thread yaratılır ve arka plan periyodik işlemler bu thread'e havale edilir. Böylece programın ana akışı
+   ilerlemeye devam eder. Ondan bağımsız bir biçimde yaratılan thread periyodik işlemleri yapar. Thread'ler birbirinden
+   bağımsız olarak sanki ayrı programlarmış gibi çalışmaktadır. Bir thread'in bir noktada beklemesi (teknik olarak
+   *bloke olması*) diğer thread'lerin çalışmasını engellememektedir.
+
+2) Thread'ler bir işi hızlandırmak için de kullanılmaktadır. Bir işi tek bir akışa yaptırmak yerine birden fazla akışa
+   yaptırabilirsek o işin daha hızlı bitirilmesini sağlayabiliriz.
+
+3) Thread'ler *paralel programlama (parallel programming)* ortamı oluşturmak için de kullanılmaktadır.
+
+4) GUI programlama modelinde bir mesaj oluştuğunda bir işlem yapmak istediğimizde o işlemi uzatmamalıyız. Aksi takdirde
+   mesaj döngüsü işletilmemiş olur ve program donmuş gibi bir etki oluşur. Bu tür durumlarda bir mesaj oluştuğunda uzun
+   süren bir işlem yapılacaksa bir thread yaratılır, uzun sürecek işlem thread'e havale edilir. Eğer işlem iptal
+   edilecekse o thread öldürülür. Yani GUI programlama modelinde thread'ler bazen mecburen kullanılmaktadır.
+
+Thread Yaratılması
+==================
+
+Şimdi de Rust'ta temel thread işlemleri üzerinde duralım. Rust'ta thread işlemleri için ``std::thread`` modülündeki
+fonksiyonlar ve yapılar kullanılmaktadır. Genellikle Rust programcıları bu modülü programın başında ``use`` ederler:
+
+.. code-block:: rust
+
+    use std::thread;
+
+Yeni bir thread yaratmak için ``spawn`` fonksiyonu kullanılmaktadır. Fonksiyonun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub fn spawn<F, T>(f: F) -> JoinHandle<T>
+    where
+        F: FnOnce() -> T + Send + 'static,
+        T: Send + 'static,
+
+Bu parametrik yapı biraz karmaşık görünümdedir. Ancak burada ilk göze çarpan şey ``spawn`` fonksiyonunun generic bir
+fonksiyon olmasıdır. Fonksiyonun iki generic parametresi vardır. Bu generic parametreler zaten girilen argümandan
+otomatik çıkarsanmaktadır. ``spawn`` fonksiyonu *çağrılabilen (callable)* bir değeri parametre olarak alır. ``spawn``
+fonksiyonuna geri dönüş değeri ``T`` türünden olan (``T`` burada generic herhangi bir türü temsil ediyor) parametresi
+olmayan bir fonksiyon, kapanım (closure) ya da çağrılabilen bir yapı türünden değişken olabilir. Söz konusu çağrılabilen
+nesne ancak ``'static`` ömre sahip olan dış bloklardaki değerleri kullanabilmektedir. Çağrılabilen nesnenin geri dönüş
+değeri de thread'ler arası taşınabilirliği olan (yani ``Send`` trait'ini destekleyen) bir tür türünden olmalıdır.
+``spawn`` fonksiyonu ``JoinHandle<T>`` türünden bir değerle geri dönmektedir. ``JoinHandle`` ``std::thread`` modülündeki
+bir yapıdır. ``JoinHandle`` yapısı da generic bir yapıdır. Generic parametresi çağrılabilen nesnenin geri dönüş değeri
+türündendir. Örneğin biz ``spawn`` fonksiyonuna geri dönüş değeri ``i32`` türünden olan bir fonksiyonu argüman olarak
+geçirirsek ``spawn`` fonksiyonu da ``JoinHandle<i32>`` türüyle geri dönmektedir. Örneğin biz ``spawn`` fonksiyonuna geri
+dönüş değeri birim olan (yani ``()`` türünden olan) bir fonksiyonu parametre olarak geçirirsek ``spawn`` fonksiyonu bu
+durumda ``JoinHandle<()>`` türüyle geri dönecektir. Örneğin:
+
+.. code-block:: rust
+
+    let jh = thread::spawn(thread_proc);
+
+Burada örneğin ``thread_proc`` şöyle bir fonksiyon olabilir:
+
+.. code-block:: rust
+
+    fn thread_proc() {
+        //...
+    }
+
+``spawn`` fonksiyonu yeni bir thread'in yaratılarak o thread'in belirtilen fonksiyonla (örneğimizdeki ``thread_proc``)
+çalışmasını sağlamaktadır. Artık yukarıdaki işlemle birlikte programda iki thread söz konusu olmaktadır. Birincisi
+programın ana thread'i, ikincisi bizim ``spawn`` ile yarattığımız thread. Programın ana thread'i yukarıda da
+belirttiğimiz gibi işletim sistemi tarafından yaratılmaktadır. Ana thread'in başlangıç fonksiyonunun ``main`` olduğunu
+düşünebilirsiniz. Artık yukarıdaki örnekte birbirinden bağımsız olarak çizelgelenen (yani biri dursa da diğeri çalışmaya
+devam edebilecek olan) iki ayrı thread vardır.
+
+``spawn`` ile thread yaratımı başarısız da olabilir. (Örneğin işletim sistemlerinde bir prosesin ya da kullanıcının
+yaratabileceği thread sayısı sınırlandırılabilmektedir.) Bu durumda ``spawn`` panic oluşmasına yol açmaktadır.
+
+Rust'ta tıpkı C'de olduğu gibi ``main`` fonksiyonu bittiğinde yalnızca ana thread değil tüm proses sonlanmaktadır.
+Thread'ler proseslerin içerisinde akış belirtmektedir. Eğer akış ``main`` fonksiyonunun ana bloğunu bitirirse programla
+birlikte tüm thread'ler de sonlandırılmış olacaktır.
+
+Ana Thread ile Yaratılan Thread'in Birlikte Çalışması
+-----------------------------------------------------
+
+Aşağıdaki örnekte ``main`` fonksiyonu içerisinde bir thread yaratılmış sonra da hem ana thread hem de yaratılan thread
+0'dan 5'e kadar sayıları 1 saniye bekleyerek ekrana (stdout dosyasına) yazdırmıştır:
+
+.. code-block:: rust
+
+    use std::thread;
+    use std::time::Duration;
+
+    fn main() {
+        let jh = thread::spawn(thread_proc);
+
+        for i in 0..5 {
+            println!("main running: {}", i);
+            thread::sleep(Duration::from_millis(1000));
+        }
+    }
+
+    fn thread_proc() {
+        for i in 0..5 {
+            println!("thread running: {}", i);
+            thread::sleep(Duration::from_millis(1000));
+        }
+    }
+
+Bu örnekte thread akışını belli süre bekletmek için ``thread`` modülündeki ``sleep`` fonksiyonu kullanılmıştır.
+``sleep`` fonksiyonu ``time`` modülündeki ``Duration`` türünden bir değeri parametre olarak almaktadır. ``Duration``
+değerini oluşturmanın çeşitli yolları vardır. ``Duration`` yapısının ``from_millis`` ilişkili fonksiyonu belli bir
+milisaniyeye ilişkin ``Duration`` değeri oluşturmaktadır. Yukarıdaki programı çalıştırdığımızda muhtemelen ekrana
+(stdout dosyasına) şunlar basılacaktır:
+
+.. code-block:: text
+
+    main running: 0
+    thread running: 0
+    main running: 1
+    thread running: 1
+    main running: 2
+    thread running: 2
+    main running: 3
+    thread running: 3
+    main running: 4
+    thread running: 4
+
+Yukarıda biz kasten *muhtemelen* sözcüğünü kullandık. Çünkü ``main`` fonksiyonu hızlı bir biçimde işlemini bitirirse (bu
+durum çok da mümkün değildir) thread 4 değerini henüz ekrana (stdout dosyasına) basamayabilir.
+
+Aşağıdaki programda main akışı hemen biteceği için yaratılan thread de sonlandırılacaktır:
+
+.. code-block:: rust
+
+    use std::thread;
+    use std::time::Duration;
+
+    fn main() {
+        let jh = thread::spawn(thread_proc);
+
+        // dikkat! main akışı bitiyor, proses sonlanacak
+    }
+
+    fn thread_proc() {
+        for i in 0..5 {
+            println!("thread running: {}", i);
+            thread::sleep(Duration::from_millis(1000));
+        }
+    }
+
+Peki ana thread'in ``main`` fonksiyonunu bitirmesini nasıl engelleyebiliriz? İlk akla gelen ana thread'i ``main``
+fonksiyonunda bekletmektir. Örneğin:
+
+.. code-block:: rust
+
+    use std::thread;
+    use std::time::Duration;
+
+    fn main() {
+        let jh = thread::spawn(thread_proc);
+
+        std::io::stdin().read_line(&mut String::new()).unwrap();
+    }
+
+    fn thread_proc() {
+        for i in 0..5 {
+            println!("thread running: {}", i);
+            thread::sleep(Duration::from_millis(1000));
+        }
+    }
+
+Burada artık ana thread'de ENTER tuşuna basılana kadar akış bekletilmiştir.
+
+Thread'in Sonlanmasının Beklenmesi
+----------------------------------
+
+İşte aslında yaratılmış olan bir thread'in sonlanmasının beklenmesi ``JoinHandle`` yapısının ``join`` isimli metoduyla
+yapılmaktadır. ``join`` metodu ilgili thread sonlanana kadar kendisini çağıran thread akışını bloke ederek bekletir.
+``join`` metodunun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub fn join(self) -> Result<T>
+
+Görüldüğü gibi metot ``Result<T>`` türüne geri dönmektedir. Buradaki ``Result`` türü ``std::Result`` değildir. Buradaki
+``Result`` türü ``thread`` modülünde tanımlanmış olan ``Result`` türüdür:
+
+.. code-block:: rust
+
+    pub type Result<T> = Result<T, Box<dyn Any + Send + 'static>>;
+
+Buradan anlamamız gereken şey şudur: ``join`` metodu başarı durumunda ``Ok(T)`` değerine geri dönmektedir. Başarısızlık
+durumunda ise ``Box<dyn Any + Send + 'static>`` türüne geri dönmektedir. ``join`` metodu UNIX/Linux sistemlerinde sinyal
+dolayısıyla başarısız olabilir. Metot başarı durumunda thread fonksiyonunun (callable nesneyi kastediyoruz) geri dönüş
+değerini vermektedir. Örneğin:
+
+.. code-block:: rust
+
+    use std::thread;
+
+    fn main() {
+        let jh = thread::spawn(thread_proc);
+        let result = jh.join().unwrap();
+
+        println!("Result: {}", result);
+    }
+
+    fn thread_proc() -> i32 {
+        let mut total = 0;
+
+        for i in 1..=100 {
+            total += i;
+        }
+        total
+    }
+
+Burada thread fonksiyonunun geri dönüş değeri ``i32`` türündendir. ``join`` metodu da başarı durumunda ``Ok(i32)`` ile
+geri dönmektedir.
+
+.. figure:: _static/spawn-join.png
+    :alt: Ana thread'in yeni bir thread yaratıp join ile onu beklemesi
+    :align: center
+
+    ``spawn`` ile thread yaratılması ve ``join`` ile beklenmesi
+
+Zombie ve Detached Thread'ler
+-----------------------------
+
+Thread için işletim sistemleri çekirdek alanı içerisinde bazı nesneler oluşturmaktadır. Bu nesnelerin bazıları thread
+join edilene kadar çekirdekte tahsis edilmiş bir biçimde tutulabilmektedir. Dolayısıyla eğer thread join edilmezse
+işletim sistemi *her an join işlemi yapılabilir* diye bazı veri yapılarını çekirdek alanından boşaltmamaktadır. Bu
+duruma UNIX türevi sistemlerde *zombie thread* durumu da denilmektedir. İşte thread'in join edilmesi aynı zamanda
+işletim sisteminin tuttuğu kaynakların boşaltılmasını da sağlamaktadır.
+
+Çok sayıda kısa ömürlü thread'lerin yaratıldığı uygulamalar seyrek değildir. Bu tür uygulamalarda her yaratılan
+thread'in ``join`` ile beklenmesi çoğu kez mümkün olmaz. İşte bu tür durumlarda thread'ler *detached* duruma
+sokulmalıdır. Bir thread *detached* duruma sokulduğu zaman programcı işletim sistemine adeta şunları söylemektedir:
+*İşletim sistemi ben bu thread'in çıkış kodunu (yani thread fonksiyonunun geri dönüş değerini) almayacağım. Bu nedenle
+thread sonlandığında sen onun kaynaklarını hemen boşalt*. Rust'ta thread'in detached duruma sokulması için
+``JoinHandle`` değerinin drop edilmesi gerekmektedir. Drop işlemi sırasında ``drop`` fonksiyonu thread'i ilgili alt
+seviye fonksiyonu çağırarak detached duruma sokmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    use std::thread;
+    use std::time::Duration;
+
+    fn main() {
+        for _ in 0..100 {
+            let jh = thread::spawn(thread_proc);
+            drop(jh);
+        }
+        std::io::stdin().read_line(&mut String::new()).unwrap();
+    }
+
+    fn thread_proc() {
+        for i in 0..10 {
+            println!("{}", i);
+            thread::sleep(Duration::from_millis(1000));
+        }
+    }
+
+Burada her yaratılan thread hemen *detached* duruma sokulmuştur. Dolayısıyla join gereksinimi de ortadan kaldırılmıştır.
+
+Thread'ler ve Yerel Değişkenler
+-------------------------------
+
+Birden fazla thread aynı fonksiyon üzerinde ilerleyebilir. Bu durumda fonksiyonun yerel değişkenleri bozulmaz. Çünkü
+thread'lerin stack'leri birbirinden ayrılmıştır. Yerel değişkenlerin stack'te yaratıldığını anımsayınız. Her thread
+akışı yerel değişkenlerin kendine özgü kopyasını kendi stack'inde oluşturmaktadır. Böylece iki thread akışı aynı
+fonksiyon üzerinde ilerlerken aslında bu iki thread yerel değişkenlerin farklı kopyalarını kullanıyor durumda olur.
+Örneğin:
+
+.. code-block:: rust
+
+    use std::thread;
+    use std::time::Duration;
+
+    fn main() {
+        let jh1;
+        let jh2;
+
+
+        jh1 = thread::spawn(thread_proc);
+        jh2 = thread::spawn(thread_proc);
+
+        jh1.join().unwrap();
+        jh2.join().unwrap();
+    }
+
+    fn thread_proc() {
+        let mut total = 0;
+
+        for i in 1..=10 {
+            println!("{}", i);
+            thread::sleep(Duration::from_millis(1000));
+            total += i;
+        }
+        println!("Total: {}", total);
+    }
+
+Burada iki thread de ``thread_proc`` içerisindeki yerel değişkenlerin farklı kopyalarını kullanmaktadır.
+
+.. figure:: _static/thread-stack.png
+    :alt: Aynı fonksiyonu çalıştıran iki thread'in ayrı stack'leri
+    :align: center
+
+    Aynı fonksiyon üzerinde ilerleyen iki thread'in stack'leri
+
+Birden Fazla Thread'in Beklenmesi
+---------------------------------
+
+Çok sayıda thread oluşturup onların hepsini nasıl join edebiliriz? Her ``spawn`` işleminden elde edilen thread'e ilişkin
+``JoinHandle`` nesnesini ayrı bir dizide ya da ``Vec`` içerisinde tutmak gerekir. Örneğin:
+
+.. code-block:: rust
+
+    use std::thread;
+    use std::time::Duration;
+
+    fn main() {
+        let mut jhs: Vec<_> = Vec::new();
+
+        for i in 0..100 {
+            jhs.push(thread::spawn(thread_proc));
+        }
+
+        for jh in jhs {
+            jh.join().unwrap();
+        }
+    }
+
+    fn thread_proc() {
+        println!("thread_proc running");
+        thread::sleep(Duration::from_millis(1000));
+    }
+
+Bunu biraz daha pratik bir biçimde şöyle de yapabilirdik:
+
+.. code-block:: rust
+
+    use std::thread;
+    use std::time::Duration;
+
+    fn main() {
+        let jhs: Vec<_> = (0..10).map(|_| {
+            thread::spawn(thread_proc)
+        }).collect();
+
+        for jh in jhs {
+            jh.join().unwrap();
+        }
+    }
+
+    fn thread_proc() {
+        println!("thread_proc running");
+        thread::sleep(Duration::from_millis(1000));
+    }
+
+Burada vektör oluşturmanın fonksiyonel programlama tekniği ile nasıl yapıldığına dikkat ediniz. ``Range`` yapısının
+``map`` metodu aldığı fonksiyonun (callable nesnenin) geri dönüş değerlerini veren dolaşılabilir bir değer üretmektedir.
+Bu değerler ``collect`` metodu ile toplanıp bir vektöre dönüştürülmüştür.
+
+Kapanımlar ve Dış Fonksiyonun Değişkenleri
+------------------------------------------
+
+Bir thread yaratıldığında thread akışının kullanabileceği değişkenlerin ömürlerinin ``static`` olması gerekir. Örneğin
+thread akışının başlatıldığı fonksiyon bir kapanım olarak yazılmış olsun. Kapanımların dış fonksiyonların yerel
+değişkenlerini eğer sahipliğini devretmiyorsa referans yoluyla alıp kullandığını belirtmiştik. İşte dış fonksiyonun
+yerel değişkenleri referans yoluyla kapanımlarda kullanılamamaktadır. Çünkü thread akışı dış fonksiyondan daha uzun süre
+devam edebilir. Bu durumda dış fonksiyonun stack'te yaratılmış olan yerel değişkenleri fonksiyon bittiğinde boşaltıldığı
+için kapanım gerçekte var olmayan nesnelere erişmiş olur. Örneğin:
+
+.. code-block:: rust
+
+    fn foo() {
+        let a = 10;
+        let jh = thread::spawn(|| {
+            thread::sleep(Duration::from_millis(1000));
+            println!("{}", a);
+        });
+        //...
+    }
+
+Burada kapanım içerisinde dış fonksiyondaki ``a`` değişkeni kullanılmıştır. Ancak örneğimizde ``foo`` fonksiyonu
+sonlandığında ``a`` yerel değişkeni de bellekten yok edilecektir. İşte bu nedenle thread fonksiyonunda ``a`` değişkeni
+kullanılamaz. Yukarıdaki kodda Rust derleyicisi tarafından şöyle error mesajı verilmektedir:
+
+*error[E0373]: closure may outlive the current function, but it borrows `a`, which is owned by the current function*
+
+Eğer biz ``foo`` içerisindeki ``a`` değişkenini ``static`` yaparsak bu değişken tüm program boyunca bellekte kalacağı
+için sorun ortadan kalkar:
+
+.. code-block:: rust
+
+    fn foo() {
+        static a: i32 = 10;
+        let jh = thread::spawn(|| {
+            thread::sleep(Duration::from_millis(1000));
+            println!("{}", a);
+        });
+        //...
+    }
+
+Kapanımlarda move Anahtar Sözcüğü
+---------------------------------
+
+Anımsanacağı gibi kapanımlarda ``|...|`` atomlarının soluna ``move`` anahtar sözcüğü getirilirse bu durumda dış
+fonksiyondaki değişkenler kapanıma kopyalanarak başka bir ifadeyle taşınarak aktarılmaktadır. Dolayısıyla artık kapanım
+kendine özgü bir kopyayı kullanır durumda olmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    fn foo() {
+        let a = 10;
+        let jh = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(1000));
+            println!("{}", a);          // geçerli
+        });
+        //...
+    }
+
+Burada artık kapanım dış fonksiyondaki yerel ``a`` değişkenini kullanmamaktadır. Dış fonksiyondaki yerel ``a``
+değişkeninin içerisindeki değer kapanımdaki bir ``a`` değişkenine atanmıştır. Dolayısıyla artık dış fonksiyonun sonlanıp
+sonlanmamasının bu bağlamda bir önemi yoktur. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let s: String = String::from("ankara");
+        let jh = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(1000));
+            println!("{}", s);          // geçerli
+        });
+
+        println!("{}", s);              // error!
+        //...
+    }
+
+Bu örnekte dış fonksiyondaki ``s`` değişkeni sahipliğini devrederek kapanıma aktarılmıştır. Artık kapanım içerisinde
+``s`` kullanılabilir ancak sahiplik devredildiği için ``s``'yi daha sonra kullanamayız.
+
+Peki biz dış fonksiyondaki ``Copy`` türünden olmayan bir değişkeni ``move`` ile kapanıma aktardıktan sonra bu değişkeni
+dış fonksiyonda kullanmaya devam etmek istiyorsak ne yapabiliriz? İşte bu durumda ilk akla gelen yöntem eğer ilgili tür
+``Clone`` trait'ini destekliyorsa onun ``clone`` metodu ile bir kopyasını çıkartıp kopyasını move etmektir. Örneğin:
+
+.. code-block:: rust
+
+    fn main() {
+        let s: String = String::from("ankara");
+        let k = s.clone();
+
+        let jh = thread::spawn(
+            move || {
+                thread::sleep(Duration::from_millis(1000));
+                println!("{}", k);          // geçerli
+            }
+        );
+
+        println!("{}", s);                 // geçerli
+        //...
+    }
+
+Artık kapanım içerisinde ``s`` değil onun kopyası olan ``k`` kullanılmıştır. Yukarıdaki işlemi Rust'ça şöyle de
+yapabilirdik:
+
+.. code-block:: rust
+
+    fn main() {
+        let s: String = String::from("ankara");
+
+        let jh = thread::spawn({
+            let k = s.clone();
+            move || {
+                thread::sleep(Duration::from_millis(1000));
+                println!("{}", k);          // geçerli
+            }
+        });
+
+        println!("{}", s);                 // geçerli
+        //...
+    }
+
+Burada ``spawn`` fonksiyonuna argüman olarak blok ifadesi geçirilmiştir. Blok ifadesinin ürettiği değerin bloktaki son
+ifadenin değeri olduğunu anımsayınız. Örneğimizdeki son ifade kapanım ifadesidir.
+
+scope Fonksiyonu
+----------------
+
+Kapanımlar içerisinde dış fonksiyondaki değişkenlerin move edilmeden kullanılabilmesi için Rust'un 1.63 versiyonuyla
+birlikte ``scope`` isimli bir fonksiyon da eklenmiştir. ``scope`` fonksiyonunun sonunda kesinlikle join işlemi
+yapılmaktadır. Dolayısıyla thread akışı bitmeden akış ``scope`` fonksiyonundan çıkmamaktadır. Böyle bir garanti
+verildiği için thread akışı içerisinde artık dış fonksiyonların değişkenleri referans yoluyla (yani ödünç alınarak)
+kullanılabilmektedir. ``scope`` fonksiyonunun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub fn scope<'env, F, T>(f: F) -> T
+    where
+        F: for<'scope> FnOnce(&'scope Scope<'scope, 'env>) -> T,
+
+Buradan şu anlaşılmaktadır: ``scope`` fonksiyonu yine parametre olarak çağrılabilir (callable) bir değeri almaktadır.
+Ancak artık bu çağrılabilir akışta dış fonksiyonun statik ömürlü olmayan değişkenleri kullanılabilir. ``scope``
+fonksiyonuna geçirilen fonksiyonun ya da kapanımın parametresi ``Scope`` türünden bir referans olmak zorundadır.
+``Scope`` türü ``thread`` modülü içerisinde bir yapı biçiminde tanımlanmıştır. ``Scope`` yapısının ``spawn`` isimli bir
+metodu vardır. Bu metot da aslında dolaylı biçimde ``thread`` modülündeki ``spawn`` fonksiyonunu çağırmaktadır. Biz
+``scope`` fonksiyonuna geçirdiğimiz çağrılabilir ifadenin akışı içerisinde bu ``Scope`` yapısının ``spawn`` metodunu
+kullanarak thread'ler yaratabiliriz. Ancak yarattığımız bu thread'ler ``scope`` tarafından daha ``scope`` geri dönmeden
+join edilmektedir. Böylece ``scope`` fonksiyonu geri döndüğünde yaratılmış olan thread'lerin bitmiş olduğu garanti
+edilmektedir. Örneğin:
+
+.. code-block:: rust
+
+    thread::scope(|s| {
+        s.spawn(|| {
+            println!("thread-1");
+        });
+
+        s.spawn(|| {
+            println!("thread-2");
+        });
+    });
+    // akış bu noktaya geldiğinde kesinlikle thread'ler sonlanmış durumda olacak
+
+Burada akış ``scope`` fonksiyonundan çıktığında kesinlikle iki thread de sonlanmış olacaktır. Bunu aşağıdaki gibi bir
+deneme koduyla doğrulayabiliriz:
+
+.. code-block:: rust
+
+    use std::thread;
+    use std::time::Duration;
+
+    fn main() {
+        thread::scope(|s| {
+            s.spawn(|| {
+                thread::sleep(Duration::from_millis(5000));
+                println!("thread-1");
+            });
+
+            s.spawn(|| {
+                thread::sleep(Duration::from_millis(5000));
+                println!("thread-2");
+            });
+
+        });
+        println!("main continues...");
+    }
+
+Bu örnekte thread'ler sonlandıktan sonra *main continues...* yazısı ekrana (stdout dosyasına) basılacaktır.
+
+``scope`` fonksiyonu sayesinde biz artık thread akışlarında dış fonksiyonun yerel değişkenlerini taşıma yapmadan
+kullanabiliriz. Örneğin:
+
+.. code-block:: rust
+
+    use std::thread;
+    use std::time::Duration;
+
+    fn main() {
+        let message: String = String::from("ankara");
+
+        thread::scope(|s| {
+            s.spawn(|| {
+                thread::sleep(Duration::from_millis(5000));
+                println!("thread-1: {}", message);          // geçerli
+            });
+
+            s.spawn(|| {
+                thread::sleep(Duration::from_millis(5000));
+                println!("thread-2: {}", message);          // geçerli
+            });
+
+        });
+        println!("main continues...");
+    }
+
+Burada ``scope`` içerisindeki iki thread'de de ``message`` değişkeni referans yoluyla kullanılmıştır. Çünkü bu
+``message`` değişkeni thread akışları devam ettiği sürece yaşamaya devam etmektedir.
+
+scope Fonksiyonunda Geri Dönüş Değeri
+-------------------------------------
+
+Peki ``scope`` otomatik join işlemi yaptığına göre biz thread akışının geri döndürdüğü değeri nasıl elde edebiliriz?
+``scope`` fonksiyonu parametre olarak aldığı çağrılabilir akıştan geri döndürülen değerle geri dönmektedir. Biz de
+``scope`` fonksiyonu içerisinde ``spawn`` metodundan elde ettiğimiz ``ScopedJoinHandle`` değeri ile join yapıp onun
+sonucunu iletebiliriz. Örneğin:
+
+.. code-block:: rust
+
+    use std::thread;
+    use std::time::Duration;
+
+    fn main() {
+        let message: String = String::from("ankara");
+
+        let result = thread::scope(|s| {
+            let sjh = s.spawn(|| {
+                thread::sleep(Duration::from_millis(5000));
+                println!("thread: {}", message);
+                100
+            });
+
+            sjh.join().unwrap()
+        });
+        println!("main continues: {:?}", result);
+    }
+
+Burada ``result`` değişkenine thread fonksiyonunun geri döndürdüğü 100 değeri atanacaktır.
+
+Örnek: Vektör Parçalarının Thread'lerle Toplanması
+--------------------------------------------------
+
+Bir vektörü parçalara ayırıp her parçasını ayrı bir thread yaratıp o thread'e işletmek isteyelim. Vektörümüzün
+içerisinde 1'den 1000'e kadar (1000 dahil) sayılar olsun:
+
+.. code-block:: rust
+
+    let v: Vec<i32> = (1..=1000).collect();
+
+Biz de örneğin bu vektörü 100'lük parçalara ayırarak her parçanın toplamını ayrı bir thread'e yaptıracak olalım. Bunun
+için ``scope`` fonksiyonunu kullanalım:
+
+.. code-block:: rust
+
+    let result:i32 = thread::scope(|s| {
+        let mut sjhs: Vec<_> = Vec::new();
+        //...
+    });
+
+Burada toplamları tutacak olan bir ``sjhs`` isimli vektör oluşturulmuştur. Sonra thread'ler yaratılmış
+``ScopedJoinHandle`` değerleri bu thread'in içerisinde vektöre eklenmiştir:
+
+.. code-block:: rust
+
+    let result:i32 = thread::scope(|s| {
+        let mut sjhs: Vec<_> = Vec::new();
+
+        for chunk in v.chunks(100) {
+            sjhs.push(s.spawn(|| {chunk.iter().sum::<i32>()}));
+        }
+        //...
+    });
+
+Burada ``for`` döngüsü içerisinde thread'ler yaratılmış ve onlara ilişkin ``ScopedJoinHandle`` değerleri vektöre
+eklenmiştir. Artık ``sjhs`` vektörü içerisinde yaratılmış olan thread'lere ilişkin ``ScopedJoinHandle`` değerleri
+bulunmaktadır. Tabii bu aşamada thread'ler çalışmaya devam ediyor da olabilir. Şimdi bizim vektöre yerleştirdiğimiz bu
+değerlerle join yapıp bunların sonucunu toplamamız gerekir:
+
+.. code-block:: rust
+
+    let result:i32 = thread::scope(|s| {
+        let mut sjhs: Vec<_> = Vec::new();
+
+        for chunk in v.chunks(100) {
+            sjhs.push(s.spawn(|| {chunk.iter().sum::<i32>()}));
+        }
+        sjhs.into_iter().map(|x| {x.join().unwrap()}).sum()
+    });
+
+Burada ``map`` metodu çağrılan fonksiyonun geri döndürdüğü değerlerden oluşan bir iterator vermektedir. Bu iteratör
+üzerinde ``sum`` işlemi uygulanıp sonuç geri döndürülmüştür. Örneği bir bütün olarak aşağıda veriyoruz.
+
+.. code-block:: rust
+
+    use std::thread;
+
+    fn main() {
+        let v: Vec<i32> = (1..=1000).collect();
+
+        let result:i32 = thread::scope(|s| {
+            let mut sjhs: Vec<_> = Vec::new();
+
+            for chunk in v.chunks(100) {
+                sjhs.push(s.spawn(|| {chunk.iter().sum::<i32>()}));
+            }
+
+            sjhs.into_iter().map(|x| {x.join().unwrap()}).sum()
+        });
+        println!("{}", result);
+    }
+
+.. figure:: _static/scope-toplam.png
+    :alt: Vektörün 100'lük parçalara ayrılıp on thread ile toplanması
+    :align: center
+
+    Vektör parçalarının ayrı thread'lerle toplanması
+
+Yukarıdaki işlemi biraz daha fonksiyonel olarak aşağıdaki gibi yazabiliriz.
+
+.. code-block:: rust
+
+    use std::thread;
+
+    fn main() {
+        let v: Vec<i32> = (1..=1000).collect();
+
+        let result:i32 = thread::scope(|s| {
+            let sjhs: Vec<_> = v
+                .chunks(100)
+                .map(|chunk| {
+                    s.spawn(|| {chunk.iter().sum::<i32>()})
+                })
+                .collect();
+
+            sjhs.into_iter().map(|x| {x.join().unwrap()}).sum()
+
+        });
+        println!("{}", result);
+    }
+
+Buradaki ``collect`` metodu hedef türü bilmek zorundadır. Aslında biz bu ``collect`` metoduna hedef türü verirsek tüm
+``scope`` ifadesini tek ifade olarak da yazabiliriz:
+
+.. code-block:: rust
+
+    use std::thread;
+
+    fn main() {
+        let v: Vec<i32> = (1..=1000).collect();
+
+        let result:i32 = thread::scope(|s| {
+            v.chunks(100)
+                .map(|chunk| {
+                    s.spawn(|| {chunk.iter().sum::<i32>()})
+                })
+                .collect::<Vec<_>>()
+                .into_iter()
+                .map(|x| {x.join().unwrap()})
+                .sum()
+        });
+
+        println!("{}", result);
+    }
+
+
+Thread'lerde Builder Yapısı ve Senkronizasyon
+=============================================
+
+Builder Yapısı ile Thread Yaratılması
+-------------------------------------
+
+Thread yaratmak için yaygın kullanılan bir yapı da ``Builder`` isimli yapıdır. ``Builder`` yapısı thread'e belirli
+özelliklerin verilmesi için kullanılmaktadır. Thread'lerin stack'lerinin birbirinden ayrıldığını belirtmiştik.
+``thread`` modülündeki ``spawn`` fonksiyonuyla bir thread yarattığımızda thread'in default stack uzunluğu 2MB
+alınmaktadır. Biz bu stack uzunluğunu ``Builder`` yapısı sayesinde değiştirebiliriz.
+
+``Builder`` yapısı ile thread yaratımı şöyle yapılmaktadır:
+
+- Önce bir ``Builder`` türünden değer ``Builder`` yapısının ``new`` ilişkili fonksiyonuyla yaratılır. Örneğin:
+
+.. code-block:: rust
+
+    let builder = Builder::new();
+
+- ``Builder`` türünden değer yaratıldıktan sonra ``Builder`` yapısının metotları ile thread'in özellikleri belirlenir.
+  ``Builder`` yapısının ``name`` metodu thread'e isim vermek için kullanılmaktadır. Metodun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub fn name(self, name: String) -> Builder
+
+Metodun parametresinin ``&mut self`` biçiminde olmadığına, ``self`` biçiminde olduğuna dikkat ediniz. Metot sahipliği
+alıp ona ismi set edip geri dönüş değeri olarak yeni bir ``Builder`` değeri vermektedir. Metot şöyle yazılmıştır:
+
+.. code-block:: rust
+
+    pub fn name(mut self, name: String) -> Builder {
+        self.name = Some(name);
+        self
+    }
+
+O halde şöyle kullanılması gerekir:
+
+.. code-block:: rust
+
+    let mut builder = Builder::new();
+
+    builder = builder.name("my thread".to_string());
+
+``Builder`` yapısının ``stack_size`` metodu yaratılacak thread'in stack boyutunu belirlemek için kullanılmaktadır:
+
+.. code-block:: rust
+
+    pub fn stack_size(self, size: usize) -> Builder
+
+Burada da aynı kalıbın uygulandığını görüyorsunuz. Örneğin:
+
+.. code-block:: rust
+
+    let mut builder = Builder::new();
+
+    builder = builder.name("my thread".to_string());
+    builder = builder.stack_size(512 * 1024);
+
+Nihayetinde thread ``Builder`` yapısının ``spawn`` metodu tarafından yaratılmaktadır. ``spawn`` metodunun parametrik
+yapısı da şöyledir:
+
+.. code-block:: rust
+
+    pub fn spawn<F, T>(self, f: F) -> Result<JoinHandle<T>>
+    where
+        F: FnOnce() -> T + Send + 'static,
+        T: Send + 'static,
+
+Biz bu parametrik yapıdaki tür sınırlamalarının anlamını ``spawn`` fonksiyonunda görmüştük. Ancak burada bir noktaya
+dikkat ediniz. Metot ``spawn`` fonksiyonunda olduğu gibi ``JoinHandle<T>`` ile değil ``Result<JoinHandle<T>>`` türü ile
+geri dönmektedir. Thread yaratılmazsa bu ``Result`` türünden hatanın nedeni elde edilebilmektedir. (Anımsanacağı gibi
+``spawn`` fonksiyonu ile thread yaratılmazsa ``spawn`` fonksiyonu panic oluşturmaktadır.) Örneğin:
+
+.. code-block:: rust
+
+    let mut builder = Builder::new();
+
+    builder = builder.name("my thread".to_string());
+    builder = builder.stack_size(1024 * 1024);
+
+    let jh = match builder.spawn(thread_proc) {
+        Err(msg) => {
+            eprintln!("{}", msg);
+            std::process::exit(1);
+        },
+        Ok(jh) => jh,
+    };
+
+    jh.join().unwrap();
+
+Burada ``spawn`` fonksiyonundan farklı olarak thread'in neden yaratılamadığına ilişkin hata mesajını da elde etmiş
+olmaktayız.
+
+Biz yukarıda metotları tek tek çağırdık. Aslında *builder kalıpları* doğrudan zincir oluşturularak kullanılmaktadır.
+Yani bu kalıpla yaratım tipik olarak şöyle yapılmaktadır:
+
+.. code-block:: rust
+
+    let jh = Builder::new()
+        .name("my thread".to_string())
+        .stack_size(1024 * 1024)
+        .spawn(thread_proc).unwrap();
+
+    jh.join().unwrap();
+
+.. code-block:: rust
+
+    use std::thread::{Builder, sleep};
+    use std::time::Duration;
+
+    fn main() {
+        let jh = Builder::new()
+            .name("my thread".to_string())
+            .stack_size(1024 * 1024)
+            .spawn(thread_proc).unwrap();
+
+        jh.join().unwrap();
+    }
+
+    fn thread_proc() {
+        for i in 0..10 {
+            println!("{}", i);
+            sleep(Duration::from_millis(1000));
+        }
+    }
+
+spawn Fonksiyonunun Gerçekleştirimi
+-----------------------------------
+
+Aslında konunun başında gördüğümüz thread modülündeki ``spawn`` fonksiyonu ``Builder`` yapısı üzerine sarmalanmış bir
+fonksiyondur. Rust Standart Kütüphanesinin kaynak kodlarında ``spawn`` fonksiyonu şöyle yazılmıştır:
+
+.. code-block:: rust
+
+    pub fn spawn<F, T>(f: F) -> JoinHandle<T>
+    where
+        F: FnOnce() -> T,
+        F: Send + 'static,
+        T: Send + 'static,
+    {
+        Builder::new().spawn(f).expect("failed to spawn thread")
+    }
+
+Thread Senkronizasyonu ve Kritik Kod Blokları
+---------------------------------------------
+
+Aslında thread'ler konusunun asıl zor ve ayrıntılı olan kısmı thread senkronizasyonudur. Biz burada belli bir derinliğe
+kadar thread senkronizasyonu konusunu ele alacağız. Tabii önce thread senkronizasyonuna neden gerek olduğunu
+açıklamalıyız.
+
+Birden fazla thread aynı kaynağa erişirken birinin kaynak üzerinden yaptığı işlemleri diğeri bozabilmektedir. Bu tür
+durumlarda bir thread'in kaynakla işini bitirdikten sonra diğer bir thread'in o kaynağı kullanması gerekir. Başından
+sonuna kadar tek bir thread akışı tarafından çalıştırılması gereken kod bloklarına
+*kritik kod blokları (critical sections)* denilmektedir. Kritik kod bloklarına neden gereksinim duyulduğuna ilişkin bir
+çırpıda onlarca örnek verilebilir. Örneğin iki thread aynı bağlı liste üzerinde işlem yapıyor olsun. Birisi bağlı
+listeye düğüm eklerken diğeri bağlı listeyi dolaşıyor olabilir. Bağlı listeye düğüm eklenirken düğümlerdeki
+göstericilerle oynamak gerekir. İşte tam bu sırada ekleme işleminin ortasında bağlı listeyi dolaşan thread çökebilir.
+İki thread'in aynı vektöre eleman insert ettiğini düşünelim. İşlem sırasında vektörün kaydırılması gerekmektedir. İşte
+ikisi bu işlemi aynı zaman dilimi içerisinde yaparsa vektör bozulabilir.
+
+Burada bir noktaya dikkat ediniz. Birden fazla thread paylaşılan kaynak üzerinde bir değişiklik yapmıyorsa yani o
+kaynağı okuyan durumdaysa herhangi bir sorun oluşmayacaktır. Senkronizasyon sorununun oluşması için kaynağa erişen
+thread'lerin en az birinin onun üzerinde değişiklik (yani yazma işlemi) yapıyor olması gerekir. Son zamanlarda bu soruna
+İngilizce *data race* denilmeye başlanmıştır.
+
+Veri Yarışı
+-----------
+
+Paylaşılan kaynaktaki bozulmayı basit örnekle görebiliriz. Aşağıdaki Rust programına dikkat ediniz:
+
+.. code-block:: rust
+
+    use std::thread;
+
+    static mut COUNT: i32 = 0;
+
+    fn main() {
+        let jh1 = thread::spawn(thread_proc1);
+        let jh2 = thread::spawn(thread_proc2);
+
+        jh1.join().unwrap();
+        jh2.join().unwrap();
+
+        unsafe {
+            let count = COUNT;
+            println!("{}", count);
+        }
+    }
+
+    fn thread_proc1() {
+        for _ in 0..1000000 {
+            unsafe {
+                COUNT += 1;
+            }
+        }
+    }
+
+    fn thread_proc2() {
+        for _ in 0..1000000 {
+            unsafe {
+                COUNT += 1;
+            }
+        }
+    }
+
+Burada aynı global değişkeni farklı iki thread bir milyon kez artırmıştır. Thread'lerin çalışması bittikten sonra bu
+değişkenin 2000000 olması beklenir. Ancak bu sonuç elde edilmeyecektir. Peki neden? İşte derleyiciler ``COUNT += 1``
+işlemini tek bir makine komutuyla yapmayabilirler. (RISC işlemcilerinde zaten mümkün de değildir. Intel işlemcilerinde
+bu mümkün olsa da atomik değildir.) Örneğin tipik olarak derleyiciler ``COUNT`` değişkeninin 1 artırılması için
+aşağıdaki gibi üç makine komutu üretmektedir:
+
+.. code-block:: text
+
+    MOV reg, COUNT
+    INC reg
+    MOV COUNT, reg
+
+Burada thread'in quantum süresinin (yani parçalı çalışma süresinin) ``COUNT`` değeri 100000'deyken ok ile gösterilen
+noktada bittiğini ve bağlamsal geçiş oluştuğunu varsayalım:
+
+.. code-block:: text
+
+    MOV reg, COUNT
+    INC reg
+    ---> bağlamsal geçiş
+    MOV COUNT, reg
+
+CPU yazmaçların değerlerini saklayarak bağlamsal geçişi yapacaktır. Bu sırada diğer thread ``COUNT`` değerini artırmaya
+devam edecektir. Örneğin diğer thread'in ``COUNT`` değerini 200000'e kadar artırdığını düşünelim. Şimdi thread yeniden
+CPU'ya atandığında kaldığı noktadan çalışmaya devam edecektir ve ``COUNT`` değişkenine 100001 değerini yerleştirecektir.
+Görüldüğü gibi sayaç bozulacaktır.
+
+.. figure:: _static/veri-yarisi.png
+    :alt: İki thread'in COUNT değişkenini artırırken oluşan veri yarışı
+    :align: center
+
+    Bağlamsal geçiş yüzünden sayacın bozulması
+
+Atomiklik
+---------
+
+Senkronizasyon dünyasında *atomiklik (atomicity)* denilen bir kavram vardır. Atomiklik bir grup işlemin sanki tek
+işlemmiş gibi kesilmeden yapılmasına denilmektedir. Atomik bir işlem diğer thread'ler tarafından ara bir noktada
+görülmez. Diğer thread'ler ya o işlemden öncesini görür ya da sonrasını görür. Makine komutlarının büyük kısmı
+atomiktir. Ancak Intel işlemcilerinde doğrudan bellek üzerinde işlem yapan makine komutları (RISC işlemcilerinde böyle
+komutlar yoktur) atomik değildir. Örneğin:
+
+.. code-block:: text
+
+    INC COUNT
+
+Bu makine komutu Intel işlemcilerinde doğrudan bellekteki bir nesneyi 1 artırmaktadır. Tabii bu tek makine komutu olsa
+da CPU yine önce ``COUNT`` değişkenini CPU'ya çekip, artırımı CPU'da yapıp, artırılmış değeri yeniden belleğe
+yazmaktadır. Bu komut Intel işlemcilerinde atomik değildir.
+
+Genel olarak CPU'larda makine komutlarının ortasında (atomik olmayanlar da dahil olmak üzere) thread'ler arası geçiş
+oluşmamaktadır. Çünkü kesmeler ancak makine komutlarının arasında işleme sokulmaktadır.
+
+Yukarıdaki örnekte eğer ``COUNT`` değişkeninin artırılması atomik bir biçimde yapılabilseydi bir sorun oluşmayacaktı.
+Programlama dilleri basit aritmetik işlemlerinin atomik yapılmasını sağlayabilmektedir. Ancak birden fazla makine
+komutunun gerektiği işlemler işlemci düzeyinde atomik yapılamamaktadır.
+
+Mutex Nesneleri
+---------------
+
+Kritik kod oluşturmak için en çok kullanılan senkronizasyon nesneleri *mutex* nesneleridir. *Mutex* sözcüğü İngilizce
+*mutual exclusion* sözcüklerinden kısaltma yapılarak uydurulmuştur. Rust'ta mutex nesneleri ``std::sync`` modülündeki
+``Mutex`` isimli yapıyla temsil edilmektedir. Yapının kullanılmasını kolaylaştırmak için aşağıdaki ``use`` bildirimi
+kullanılabilir:
+
+.. code-block:: rust
+
+    use std::sync::Mutex;
+
+``Mutex`` generic bir yapıdır:
+
+.. code-block:: rust
+
+    pub struct Mutex<T: ?Sized> { /* private fields */ }
+
+Görüldüğü gibi ``Mutex`` yapısının bir generic parametresi vardır. Bu generic parametre uzunluğu derleme aşamasında
+belirlenen bir tür olmak zorunda değildir.
+
+Rust'ta ``Mutex`` nesneleri hem bir kilit hem de bir veri tutmaktadır. (Halbuki diğer dillerde kullanılan kütüphanelerde
+mutex nesneleri yalnızca kilit tutmaktadır.) ``Mutex`` yapısının generic parametresi mutex tarafından tutulan değerin
+türünü belirtmektedir.
+
+``Mutex`` türünden değerler ``Mutex`` yapısının ``new`` ilişkili fonksiyonu ile yaratılmaktadır:
+
+.. code-block:: rust
+
+    pub const fn new(t: T) -> Mutex<T>
+
+Örneğin:
+
+.. code-block:: rust
+
+    let m: Mutex<i32> = Mutex::new(10);
+
+Tabii burada biz generic parametrenin türünü belirtmeseydik de ``new`` ilişkili fonksiyonuna verilen argümandan generic
+parametrenin türü tespit edilirdi:
+
+.. code-block:: rust
+
+    let m = Mutex::new(10);
+
+İşletim sistemlerinde mutex nesneleri için iki eylem tanımlanmıştır:
+
+1) Nesnenin sahipliğinin alınması (ya da nesnenin kilitlenmesi)
+2) Nesnenin sahipliğinin bırakılması (ya da nesnenin kilidinin açılması)
+
+Bir thread mutex'in sahipliğini almışsa (yani onu kilitlemişse) başka bir thread onun sahipliğini almaya çalışırsa diğer
+thread onun sahipliğini bırakana kadar bloke oluşur. Burada *bloke (blocking)* sözcüğü *CPU zamanı harcanmadan uykuya
+yatırılarak belli bir olay gerçekleşene kadar thread'in bekletilmesi* anlamına gelmektedir.
+
+lock Metodu ve MutexGuard
+-------------------------
+
+``Mutex`` nesnesinin sahipliğini almak için ``Mutex`` yapısının ``lock`` metodu kullanılmaktadır. ``lock`` metodunun
+parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub fn lock(&self) -> LockResult<MutexGuard<'_, T>>
+
+Metodun geri dönüş değerine dikkat ediniz. Buradaki ``LockResult`` aslında ``Result`` türünü temsil etmektedir:
+
+.. code-block:: rust
+
+    pub type LockResult<T> = Result<T, PoisonError<T>>;
+
+O halde ``lock`` ``Ok(MutexGuard<'_, T>)`` değerine ya da ``Err(PoisonError<T>)`` değerine geri dönmektedir. Buradan
+anlamamız gereken ``lock`` işleminin başarısız olabileceğidir. Bu nedenle biz ``lock`` metodunu ``unwrap``, ``expect``
+gibi metotlarla ya da ``match`` deyimi ile kullanırız. Örneğin:
+
+.. code-block:: rust
+
+    let m: Mutex<i32> = Mutex::new(10);
+    let mg = m.lock().unwrap();
+
+Peki kilitleme sonucunda bize verilen ``MutexGuard`` değeri ne anlama gelmektedir? ``MutexGuard`` RAII (Resource
+Acquisition is Initialization) nesnesini temsil etmektedir. ``MutexGuard`` türünden bir değişken faaliyet alanı
+bittiğinde mutex nesnesinin sahipliğini otomatik olarak bırakmaktadır (yani mutex nesnesini unlock etmektedir). Örneğin:
+
+.. code-block:: rust
+
+    let m: Mutex<i32> = Mutex::new(10);
+    {
+        let mg = m.lock().unwrap();
+        //...
+    }
+
+Burada iç blok sonlandığında mutex nesnesinin sahipliği geri bırakılacaktır. Buradan amaç mutex nesnesinin kilidinin en
+kötü olasılıkla otomatik bir biçimde bırakılmasını sağlamaktır.
+
+``lock`` metodunun bize verdiği ``MutexGuard`` değeri ``Deref`` trait'ini desteklemektedir. Başka bir deyişle sanki bir
+referans gibi kullanılabilmektedir. ``MutexGuard`` değişkenini biz ``*`` operatörüyle kullanırsak mutex nesnesinin
+koruduğu değere erişebiliriz. Örneğin:
+
+.. code-block:: rust
+
+    let m = Mutex::new(10);
+    let mg = m.lock().unwrap();
+    println!("{}", *mg);        // 10
+
+Eğer ``MutexGuard`` değişkeni ``mut`` ise bu durumda biz mutex nesnesinin koruduğu değeri de değiştirebiliriz. Örneğin:
+
+.. code-block:: rust
+
+    let m = Mutex::new(10);
+    let mut mg = m.lock().unwrap();
+
+    *mg = 20;
+    println!("{}", *mg);        // 20
+
+Burada ``*mg`` ile aslında ``Mutex`` nesnesi tarafından tutulan ``i32`` türünden değişkenin içerisindeki değer
+değiştirilmiştir. Anımsanacağı gibi geçici değerler zaten ``mut`` kabul edilmektedir. Yani biz bu işlemi şöyle de
+yapabilirdik:
+
+.. code-block:: rust
+
+    use std::sync::Mutex;
+
+    fn main() {
+        let m = Mutex::new(10);
+
+        let val = *m.lock().unwrap();
+        println!("{}", val);                // 10
+
+        *m.lock().unwrap() = 20;
+
+        let val = *m.lock().unwrap();
+        println!("{}", val);                // 20
+    }
+
+Her ne kadar ``MutexGuard`` türünden değişken faaliyet alanını bitirdiğinde mutex nesnesinin sahipliği bırakılıyorsa da
+bırakma işlemini daha önce ``MutexGuard`` değişkenini açıkça drop ederek de yapabiliriz. Örneğin:
+
+.. code-block:: rust
+
+    let m = Mutex::new(10);
+    let mg = m.lock().unwrap();
+    //...
+    drop(mg);
+
+Sayaç Örneğinin Mutex ile Düzeltilmesi
+--------------------------------------
+
+Şimdi de yukarıda yaptığımız bozuk sayaç artırma örneğini mutex nesnesi kullanarak düzeltelim:
+
+.. code-block:: rust
+
+    use std::thread;
+    use std::sync::Mutex;
+
+    static MUTEX: Mutex<i32> = Mutex::new(0);
+
+    fn main() {
+        let jh1 = thread::spawn(thread_proc1);
+        let jh2 = thread::spawn(thread_proc2);
+
+        jh1.join().unwrap();
+        jh2.join().unwrap();
+
+        let val = MUTEX.lock().unwrap();
+        println!("{}", val);
+    }
+
+    fn thread_proc1() {
+        for _ in 0..1000000 {
+            let mut mg = MUTEX.lock().unwrap();
+            *mg += 1;
+        }
+    }
+
+    fn thread_proc2() {
+        for _ in 0..1000000 {
+            let mut mg = MUTEX.lock().unwrap();
+            *mg += 1;
+        }
+    }
+
+Burada thread'ler içerisindeki döngüye dikkat ediniz:
+
+.. code-block:: rust
+
+    for _ in 0..1000000 {
+        let mut mg = MUTEX.lock().unwrap();
+        *mg += 1;
+    }
+
+Burada ``for`` döngüsünün bir bloğu vardır. Dolayısıyla ``for`` döngüsünün her yinelenmesinde blok sona erdiği için
+mutex nesnesinin sahipliği otomatik biçimde bırakılacaktır. Mutex nesnesinin sahipliği alındığı zaman diğer thread'ler
+``lock`` işlemi yaptıklarında ``lock`` içerisinde uykuya yatırılıp bekletilirler, ta ki mutex nesnesinin sahipliğini
+alan thread onu bırakana kadar. Artık örneğimizde kesinlikle artırımda bir *veri yarışı (data race)* söz konusu
+olmayacaktır. Örneğimizde mutex nesnesi statik ömürlü olduğu için thread fonksiyonlarında doğrudan kullanılabilmiştir.
+
+Yerel Mutex Nesneleri
+---------------------
+
+Peki yukarıdaki örnekte mutex nesnesi yerel yapılabilir miydi? Eğer mutex nesnesi yerel yapılırsa bu durumda
+thread'lerin ona erişebilmesi için kapanım kullanmak gerekir. Çünkü kapanımlar üst bloktaki değişkenleri
+kullanabilmektedir. Öte yandan thread kapanımları içerisinde kullanılan dış bloktaki değişkenlerin de statik olması
+gerekir. Örneğin:
+
+.. code-block:: rust
+
+    use std::thread;
+    use std::sync::Mutex;
+
+    fn main() {
+        static mutex: Mutex<i32> = Mutex::new(0);
+
+        let jh1 = thread::spawn(|| {
+            for _ in 0..1000000 {
+                let mut mg = mutex.lock().unwrap();
+                *mg += 1;
+            }
+        });
+        let jh2 = thread::spawn(|| {
+            for _ in 0..1000000 {
+                let mut mg = mutex.lock().unwrap();
+                *mg += 1;
+            }
+        });
+
+        jh1.join().unwrap();
+        jh2.join().unwrap();
+
+        let val = mutex.lock().unwrap();
+        println!("{}", val);
+    }
+
+Bu örnekte kapanımlar içerisinde ``main`` fonksiyonunun yerel ``mutex`` değişkeni ``static`` olduğu için bir sorun
+çıkmamaktadır. Peki ``Mutex`` değişkeni ``static`` olmasaydı ne olurdu? Bu durumda kapanımlardaki kullanım derleme
+aşamasında error ile sonuçlanırdı. Bu durumda biz daha önce görmüş olduğumuz ``scope`` fonksiyonunu kullanabiliriz:
+
+.. code-block:: rust
+
+    use std::thread;
+    use std::sync::Mutex;
+
+    fn main() {
+        let mutex: Mutex<i32> = Mutex::new(0);
+
+        thread::scope(|s| {
+            s.spawn(|| {
+                for _ in 0..1000000 {
+                    let mut mg = mutex.lock().unwrap();
+                    *mg += 1;
+                }
+            });
+
+            s.spawn(|| {
+                for _ in 0..1000000 {
+                    let mut mg = mutex.lock().unwrap();
+                    *mg += 1;
+                }
+            });
+        });
+
+        let val = mutex.lock().unwrap();
+        println!("{}", val);
+    }
+
+Rust'ta thread akışlarına parametre geçirilemediğini anımsayınız.
+
+Değer Tutmayan Mutex Nesneleri
+------------------------------
+
+Peki biz Rust'ta değer tutmayan yalnızca kritik kod için kullanılacak olan bir mutex oluşturamaz mıyız? İşte bunun tek
+yolu mutex nesnesinin generic parametresini birim yapmaktır. Örneğin:
+
+.. code-block:: rust
+
+    let mutex = Mutex::new(());
+
+Thread'lerde Panic Oluşması
+---------------------------
+
+Bir thread'de panic oluştuğunda yalnızca o thread sonlandırılmaktadır. Tüm thread'ler sonlandırılmamaktadır. Ancak eğer
+thread prosesin tek thread'iyse proses de sonlandırılmaktadır.
+
+Atomik Türler
+-------------
+
+Aslında Rust'ta tek bir makine komutu ile yapılabilecek bazı işlemlerin hiç mutex gerekmeden yapılabilmesi için
+``std::sync::atomic`` modülünde ``AtomicXXX`` isimli yapılar bulundurulmuştur. Aslında bu yapılar aynı modüldeki
+``Atomic<T>`` türüne ``type`` bildirimi ile elde edilmiştir. Örneğin:
+
+.. code-block:: rust
+
+    pub type AtomicI32 = Atomic<i32>;
+
+Ancak ``Atomic<T>`` türünü biz dışarıdan henüz kullanamamaktayız. Çünkü bu yapı henüz stabil hale getirilmemiştir,
+şimdilik yalnızca *nightly* sürümlerde kullanılabilmektedir.
+
+``AtomicXXX`` türlerinin metotları bu türlerin tuttuğu değerler üzerinde atomik biçimde işlem yapabilmektedir.
+``AtomicXXX`` türünden değerler ``new`` ilişkili fonksiyonu ile yaratılabilmektedir. Örneğin ``AtomicI32`` türünden bir
+değeri şöyle yaratabiliriz:
+
+.. code-block:: rust
+
+    let count = AtomicI32::new(0);
+
+Burada bize aslında ``Atomic<i32>`` değeri verilmektedir. Zaten aslında ``AtomicI32`` ile ``Atomic<i32>`` tamamen aynı
+anlamdadır. Ancak yukarıda da belirttiğimiz gibi biz doğrudan henüz ``Atomic<T>`` yapısını kullanamamaktayız.
+
+``Atomic<T>`` türünün çeşitli metotları değişken üzerinde atomik bağlamda işlemler yapmaktadır. Örneğin atomik bir
+değişkeni tek hamlede bir veri yarışı oluşmadan artırmak için ``fetch_add`` metodu kullanılmaktadır:
+
+.. code-block:: rust
+
+    pub fn fetch_add(&self, val: i32, order: Ordering) -> i32
+
+Burada metodun ikinci parametresi *bellek sıralaması (memory ordering)* denilen kavramla ilgilidir. Bu parametre için
+örneğin ``Ordering::Relaxed`` değeri girilebilir. Metot atomik değişkenin artırımdan önceki değeriyle geri dönmektedir.
+Burada ilginç bir noktaya dikkat ediniz. Her ne kadar bu metot yapı içerisinde tutulan değeri artırıyorsa da metodun
+parametresi ``&mut self`` değil ``&self`` biçimindedir. Böylece biz bu metodu birden fazla thread'de adres referans
+yoluyla kullanabiliriz. Örneğin:
+
+.. code-block:: rust
+
+    use std::thread;
+    use std::sync::atomic::{AtomicI32, Ordering};
+
+    fn main() {
+        let count: AtomicI32 = AtomicI32::new(0);
+
+        thread::scope(|s| {
+            s.spawn(|| {
+                for _ in 0..1000000 {
+                    unsafe {
+                        count.fetch_add(1, Ordering::Relaxed);
+                    }
+                }
+            });
+
+            s.spawn(|| {
+                for _ in 0..1000000 {
+                    unsafe {
+                        count.fetch_add(1, Ordering::Relaxed);
+                    }
+                }
+            });
+        });
+
+        println!("{}", count.into_inner());
+    }
+
+Arc Akıllı Göstericisi
+----------------------
+
+Birden fazla thread aynı nesne üzerinde işlem yaparken söz konusu nesnenin ömrünün thread'lerin ömürlerinden daha fazla
+olması gerektiğini belirtmiştik. Bunu sağlamak için ``static`` global ve yerel değişkenler kullanmıştık. Sonra da
+``scope`` fonksiyonuyla bu sorunun üstesinden gelmiştik.
+
+Rust'ta ``std::sync`` modülünde ``Arc<T>`` isminde referans sayaçlı gösterici gibi davranan bir
+*akıllı gösterici (smart pointer)* yapısı da bulunmaktadır. Bu yapı işlevsel olarak C++'taki ``shared_ptr`` sınıfına
+oldukça benzemektedir. ``Arc<T>`` türünden bir değer yaratıldığında ``T`` türünden değer ve iki sayaç da heap'te tahsis
+edilir, ``Arc<T>`` türünden değişken de aslında bu heap'teki ``T`` türünden değerin bulunduğu nesnenin adresini
+tutmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    let a: Arc<i32>;
+    a = Arc::new(10);
+
+Burada ``a`` değişkeni ``Arc<i32>`` türündendir. Ancak ``i32`` türünden değer ve iki sayaç değeri heap'te tahsis
+edilmiştir ve ``a`` değişkeni içerisinde heap'teki bu nesneyi gösteren bir gösterici bulunmaktadır. ``Arc<T>`` türü
+``Deref`` trait'ini desteklediği için bir referans gibi kullanılabilmektedir. Yani biz ``*`` operatörüyle bu ``i32``
+değerine erişebiliriz. Örneğin:
+
+.. code-block:: rust
+
+    let a = Arc::new(10);
+
+    println!("{}", *a);     // 10
+
+``Arc`` yapısı aslında iki generic parametreye sahiptir. Ancak allocator belirten ikinci generic parametre default tür
+aldığı için belirtilmek zorunda değildir. Biz ``Arc`` türünü burada ``Arc<T, A>`` biçiminde değil ``Arc<T>`` biçiminde
+belirteceğiz.
+
+``Arc<T>`` türü ``Clone`` trait'ini desteklemektedir. Aynı ``T`` değerini gösteren yeni bir ``Arc<T>`` türünden değişken
+``Arc<T>`` yapısının ``clone`` metoduyla oluşturulmaktadır. ``clone`` metodu ``Clone`` trait'inden gelmektedir. Örneğin:
+
+.. code-block:: rust
+
+    let a = Arc::new(10);
+    let b = a.clone();
+    let c = b.clone();
+
+Burada heap'teki ``i32`` türünden değerin tutulduğu nesneye hem ``a`` hem de ``b`` değişkenleri referans etmektedir. Bu
+``i32`` türünden değişkenin referans sayacı 3'tür.
+
+.. figure:: _static/arc-heap.png
+    :alt: Üç Arc değişkeninin heap'teki aynı nesneyi göstermesi
+    :align: center
+
+    ``a``, ``b`` ve ``c`` değişkenlerinin heap'teki aynı nesneyi göstermesi
+
+``Arc<T>`` akıllı gösterici yapısı aşağıdakine benzer biçimde gerçekleştirilmiştir:
+
+.. code-block:: rust
+
+    pub struct Arc<T: ?Sized, A: Allocator = Global> {
+        ptr: NonNull<ArcInner<T>>,
+        phantom: PhantomData<ArcInner<T>>,
+        alloc: A,
+    }
+
+    #[repr(C)]
+    struct ArcInner<T: ?Sized> {
+        strong: atomic::AtomicUsize,
+        weak: atomic::AtomicUsize,
+        data: T,
+    }
+
+Aslında burada ``Arc<T>`` türünden bir değişkende yalnızca ``ptr`` gösterici yer kaplamaktadır. Bunu şöyle
+gösterebiliriz:
+
+.. code-block:: rust
+
+    let a = Arc::new(vec![1, 2, 3, 4, 5]);
+
+    println!("{}", std::mem::size_of_val(&a));      // 8
+
+Burada ``a`` değişkeninin içerisindeki gösterici aslında heap'teki vektörü göstermektedir. ``a`` değişkeninin kendi
+uzunluğu 64 bit sistemlerde 8 byte'tır. Yukarıdan da görüldüğü gibi ``Arc<T>`` türünden değişkenin gösterdiği yerde üç
+elemandan oluşan bir yapı nesnesi bulunmaktadır. Bu yapı nesnesinin içerisinde iki farklı sayaç ve bir de ``T`` türünden
+nesnenin kendisi tutulmaktadır. Sayaçların ``Arc<T>`` türünden değerin içerisinde değil onun gösterdiği heap'teki
+nesnenin içerisinde olduğuna dikkat ediniz.
+
+Strong ve Weak Referans Sayaçları
+---------------------------------
+
+``Arc<T>`` türünden değişkenin gösterdiği yerdeki nesnenin iki farklı referans sayacı olduğunu belirtmiştik. Bu
+sayaçlardan birine ``strong``, diğerine ise ``weak`` denilmektedir. Heap'teki nesne ``strong`` sayacı 0'a düştüğünde yok
+edilmektedir. ``weak`` sayacın nesnenin yaşaması üzerinde etkisi yoktur. Her ``clone`` işlemi yapıldığında ``strong``
+sayaç 1 artırılır, ``Arc<T>`` türünden değişken faaliyet alanını bitirip drop edilirken (açıkça da drop edilebilir)
+``strong`` sayaç 1 eksiltilir. Heap'teki nesneyi gösteren son akıllı gösterici yok edildiğinde bu heap'teki nesne de yok
+edilmektedir. Heap'teki nesnenin ``strong`` ve ``weak`` sayaçlarını elde etmek için iki ilişkili fonksiyon
+kullanılmaktadır:
+
+.. code-block:: rust
+
+    pub fn weak_count(this: &Arc<T, A>) -> usize
+    pub fn strong_count(this: &Arc<T, A>) -> usize
+
+Bu ilişkili fonksiyonların parametresinin ``Arc<T>`` türünden referans olduğuna dikkat ediniz. Örneğin:
+
+.. code-block:: rust
+
+    use std::sync::Arc;
+
+    fn main() {
+        let a = Arc::new(vec![1, 2, 3, 4, 5]);
+
+        println!("{}", Arc::strong_count(&a));          // 1
+        {
+            let b = a.clone();
+
+            println!("{}", Arc::strong_count(&b));      // 2
+        }
+
+        println!("{}", Arc::strong_count(&a));          // 1
+
+    }
+
+Peki ``Arc<T>`` yapısının kullanım amacı nedir? İşte bu yapı aslında bir nesnenin referansının birden fazla kaynak
+tarafından tutulabilmesini sağlamak için düşünülmüştür.
+
+``Arc<T>`` türünden bir değerin tuttuğu heap'teki değer ``*`` operatörle değiştirilemez. Çünkü ``deref`` metodu bize
+``Arc<T>`` değişkeni ``mut`` bile olsa ``&T`` vermektedir, ``&mut T`` vermemektedir. Örneğin:
+
+.. code-block:: rust
+
+    let mut a = Arc::new(10);
+
+    println!("{}", *a);          // 10
+
+    *a = 20;                    // error!
+
+``Arc<T>`` değerinin referans ettiği ``T`` nesnesini değiştirmek için ``get_mut`` ilişkili fonksiyonu ile ``mut`` bir
+referans elde edilebilir. Ancak bunun bir koşulu vardır: ``mut`` referansın elde edilebilmesi için nesnenin ``strong``
+sayacının 1, ``weak`` sayacının 0 olması gerekir. Başka bir deyişle nesneye yalnızca ``get_mut`` çağrısını yapan
+değişkenden başka hiçbir değişkenin referans etmemesi gerekir. ``get_mut`` ilişkili fonksiyonunun parametrik yapısı
+şöyledir:
+
+.. code-block:: rust
+
+    pub fn get_mut(this: &mut Arc<T, A>) -> Option<&mut T>
+
+Görüldüğü gibi fonksiyon başarısız da olabilmektedir. Fonksiyon ``mut`` referans aldığı için adresi geçirilecek
+değişkenin ``mut`` olması gerekir. Örneğin:
+
+.. code-block:: rust
+
+    use std::sync::Arc;
+
+    fn main() {
+        let mut a = Arc::new(10);
+        let r: &mut i32;
+
+        println!("{}", *a);     // 10
+
+        r = Arc::get_mut(&mut a).unwrap();
+
+        *r = 20;        // geçerli
+
+        println!("{}", *a);     // 20
+    }
+
+Weak Akıllı Göstericisi
+-----------------------
+
+Peki ``Arc`` üzerinden elde edilen weak akıllı göstericisi nedir? Aslında weak gösterici C++'taki ``weak_ptr`` sınıfının
+işlevine benzer işlev görmektedir. Biz ``Arc`` nesnesine ilişkin weak bir gösterici elde edersek nesnenin ``strong``
+referans sayacı artırılmaz, ``weak`` referans sayacı artırılır. ``weak`` referans sayacının artırılması heap'teki
+nesnenin drop edilmesini engellememektedir. Ancak weak gösterici de kendi başına bir işe yaramaz, ondan yeniden strong
+bir gösterici elde etmek gerekir.
+
+Bir ``Arc<T>`` değişkeninden weak bir akıllı gösterici elde etmek için ``downgrade`` ilişkili fonksiyonu
+kullanılmaktadır. Bu ilişkili fonksiyon heap'teki nesnenin ``weak`` referans sayacını artırarak bize ``Weak<T>``
+türünden bir değer verir:
+
+.. code-block:: rust
+
+    pub fn downgrade(this: &Arc<T, A>) -> Weak<T, A>
+
+Örneğin:
+
+.. code-block:: rust
+
+    let a = Arc::new(10);
+    let w: Weak<i32> = Arc::downgrade(&a);
+
+``downgrade`` ilişkili fonksiyonu çağrıldıktan sonra elde edilen weak gösterici nesnenin yaşamı üzerinde etkili
+olmamaktadır. Bu nedenle weak gösterici doğrudan ``*`` operatörüyle kullanılamaz. ``Weak<T>`` yapısının ``upgrade``
+isimli metodu ile onun yeniden strong bir ``Arc<T>`` haline getirilmesi gerekmektedir. ``upgrade`` metodunun parametrik
+yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub fn upgrade(&self) -> Option<Arc<T, A>>
+    where
+        A: AllocatorClone,
+
+Metodun ``Option`` ile geri döndüğüne dikkat ediniz. Eğer nesne yaşamını yitirdiyse ``None`` varyantı elde edilmektedir.
+Örneğin:
+
+.. code-block:: rust
+
+    use std::sync::{Arc, Weak};
+
+    fn main() {
+        let a = Arc::new(10);
+        let w = Arc::downgrade(&a);
+        drop(a);
+
+        if let Some(b) = w.upgrade() {
+            println!("{}", *b);
+        }
+        else {
+            eprintln!("Arc value does not exist!..");
+        }
+    }
+
+Arc ile Thread'lere Değer Aktarılması
+-------------------------------------
+
+Anımsayacağınız gibi eğer ``scope`` kullanmayacaksak thread fonksiyonuna ancak değişkenleri kopyalayarak aktarabiliriz.
+İşte bu tür durumlarda ``Arc`` değişkeni clone edilerek thread fonksiyonlarına aktarılabilir. Böylece ``Arc`` bir akıllı
+gösterici olduğu için aslında aynı nesneye referans yoluyla erişilmiş olur. Örneğin:
+
+.. code-block:: rust
+
+    use std::thread;
+    use std::sync::Arc;
+
+    fn main() {
+        let a = Arc::new(vec![1, 2, 3, 4, 5]);
+
+        let jh1 = thread::spawn({
+            let b = a.clone();
+            move || {
+                for i in 0..b.len() {
+                    println!("{}", b[i]);
+                }
+            }
+        });
+
+        let jh2 = thread::spawn({
+            let b = a.clone();
+            move || {
+                for i in 0..b.len() {
+                    println!("{}", b[i]);
+                }
+            }
+        });
+
+        jh1.join();
+        jh2.join();
+    }
+
+Burada ``spawn`` fonksiyonuna argüman olarak bir blok ifadesi verilmiştir. Blok ifadesindeki deyimler tek tek
+çalıştırılıp son ifade olan kapanım ``spawn`` fonksiyonunun parametre değişkenine aktarılacaktır. Kapanımlar içerisinde
+kullanılan ``b`` değişkenleri aslında ``a`` değişkeninin belirttiği aynı vektöre referans eden klonlardır. Anımsanacağı
+gibi kapanıma üst bloktaki yerel değişkenlerden yalnızca kullanılanlar geçirilmektedir. Yani örneğimizde ``a`` değişkeni
+kapanımlarda kullanılmadığı için zaten kapanıma taşınmayacaktır.
+
+Okuma-Yazma Kilitleri
+---------------------
+
+Çok thread'li uygulamalarda birden fazla thread'in aynı paylaşılan kaynak üzerinde (örneğin bir veri yapısı) okuma
+yapmasının bir sakıncası yoktur. Birden fazla thread'in okuma amacıyla kaynağa erişmesi kaynakta bir bozulma
+yaratmamaktadır. Ancak kaynak üzerinde en az bir yazma yapan thread varsa okuma yapan thread'lerin de yazma yapan
+thread'lerin de blokede yazma ya da okuma eylemi bitene kadar beklemesi gerekir. Örneğin iki thread söz konusu olsun.
+Olası 4 durum şöyledir:
+
+.. figure:: _static/okuma-yazma-tablosu.png
+    :alt: T1 Okuma, T2 Okuma: Kilit gerekmez; diğer üç durumda (Okuma-Yazma, Yazma-Okuma, Yazma-Yazma): Kilit gerekir
+    :align: center
+
+Bu tür durumlarda yani kaynaktan hem okuma yapan hem de kaynağa yazma yapan thread'lerin bulunduğu durumlarda mutex
+kullanmak iyi bir teknik değildir. Çünkü mutex kullanımında okuma sırasında da mutex nesnesinin kilitlenmesi gerekir. Bu
+da birden fazla okuyan thread'in gereksiz bir biçimde birbirlerini beklemesi sonucunu doğurur. İşte bu tür durumlarda
+*okuma-yazma kilitleri (reader-writer lock)* kullanılmaktadır.
+
+Rust'ta okuma-yazma kilitleri ``RwLock`` isimli bir yapıyla temsil edilmiştir.
+
+
+Okuma-Yazma Kilitleri
+=====================
+
+RwLock Yapısı
+-------------
+
+``RwLock`` yapısı da generic bir yapıdır. Yani tıpkı ``Mutex`` yapısında olduğu gibi ``RwLock`` türünden bir değişken
+aynı zamanda kilitlenecek değeri de tutmaktadır:
+
+.. code-block:: rust
+
+    pub struct RwLock<T: ?Sized> { /* private fields */ }
+
+Bir ``RwLock`` türünden değer yapının yine ``new`` ilişkili fonksiyonuyla yaratılabilir. ``new`` ilişkili fonksiyonunun
+parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub const fn new(t: T) -> RwLock<T>
+
+Görüldüğü gibi fonksiyon ``T`` türünden bir değer alıp ``RwLock<T>`` türünden bir değer vermektedir. Örneğin:
+
+.. code-block:: rust
+
+    let rwlock = RwLock::new(0);
+
+read ve write Metotları
+-----------------------
+
+Okuma-yazma kilitlerinde kritik koda girilirken *okuma amaçlı mı*, *yazma amaçlı mı* girildiği belirtilmek zorundadır.
+Bu belirleme ``RwLock`` yapısında yapının ``read`` ve ``write`` metotları yoluyla yapılmaktadır. Bu metotların
+parametrik yapılarına dikkat ediniz:
+
+.. code-block:: rust
+
+    pub fn read(&self) -> LockResult<RwLockReadGuard<'_, T>>
+    pub fn write(&self) -> LockResult<RwLockWriteGuard<'_, T>>
+
+Her iki metot da başarısız olabileceğinden dolayı ``LockResult`` türüyle geri döndürülmüştür. ``LockResult`` türü
+aslında ``Result`` türündendir:
+
+.. code-block:: rust
+
+    pub type LockResult<T> = Result<T, PoisonError<T>>;
+
+O halde ``read`` metodu başarı durumunda ``Ok(RwLockReadGuard)``, ``write`` metodu da başarı durumunda
+``RwLockWriteGuard`` türünden değer vermektedir. Bu iki guard nesnesi de RAII biçiminde kullanılmaktadır. Yani tıpkı
+``MutexGuard`` nesnelerinde olduğu gibi faaliyet alanı bittiğinde kilit otomatik bırakılmaktadır.
+
+Örnek: Okuyan ve Yazan Thread'ler
+---------------------------------
+
+Aşağıdaki örnekte dört thread yaratılmıştır. Thread'lerin ikisi okuma amaçlı kilidi alırken diğer ikisi yazma amaçlı
+kilidi almaktadır. Programı çalıştırıp şu duruma dikkat ediniz: Okuma yapan ``thread_proc1`` ve ``thread_proc2`` iç içe
+geçebilmektedir, ancak yazma yapan ``thread_proc3`` ve ``thread_proc4`` iç içe geçememektedir.
+
+.. code-block:: rust
+
+    use std::thread;
+    use std::time::Duration;
+    use std::sync::{RwLock};
+
+    static RWLOCK: RwLock<i32> = RwLock::new(5);
+
+    fn main() {
+        let jhs = vec![
+            thread::spawn(thread_proc1),
+            thread::spawn(thread_proc2),
+            thread::spawn(thread_proc3),
+            thread::spawn(thread_proc4),
+        ];
+
+        jhs.into_iter().for_each(|jh| jh.join().unwrap());
+    }
+
+    fn thread_proc1() {
+        for _ in 0..5 {
+            let rw_read_guard = RWLOCK.read().unwrap();
+
+            for i in 0..*rw_read_guard {
+                println!("thread_proc1 reading...: {}", i);
+                thread::sleep(Duration::from_millis(rand::random_range(0..=1000)));
+            }
+        }
+    }
+
+
+    fn thread_proc2() {
+        for _ in 0..5 {
+            let rw_read_guard = RWLOCK.read().unwrap();
+
+            for i in 0..*rw_read_guard {
+                println!("thread_proc2 reading...: {}", i);
+                thread::sleep(Duration::from_millis(rand::random_range(0..=1000)));
+            }
+        }
+    }
+
+    fn thread_proc3() {
+        for _ in 0..5 {
+            let rw_write_guard = RWLOCK.write().unwrap();
+
+            for i in 0..*rw_write_guard {
+                println!("thread_proc3 writing...: {}", i);
+                thread::sleep(Duration::from_millis(rand::random_range(0..=1000)));
+            }
+        }
+    }
+
+    fn thread_proc4() {
+        for _ in 0..5 {
+            let rw_write_guard = RWLOCK.write().unwrap();
+
+            for i in 0..*rw_write_guard {
+                println!("thread_proc4 writing...: {}", i);
+                thread::sleep(Duration::from_millis(rand::random_range(0..=1000)));
+            }
+        }
+    }
+
+Örnek: Önbellek (Cache) Uygulaması
+----------------------------------
+
+Aşağıda ``RwLock`` yapısının kullanılmasına başka bir örnek verilmiştir. Burada ``Cache`` isimli yapı bir
+``HashMap<i32, String>`` alanına sahiptir. Bu ``Cache`` yapısı ``i32`` türünden değerlerin yazısal biçimde karesini
+tutmaktadır. Örneğin biz bu ``Cache``'e *10 değerinin karesi var mı?* diye sorduğumuzda eğer o 10 değerinin karesini
+daha önce hesaplayıp saklamışsa bize doğrudan bu sakladığı değeri vermektedir. Eğer onu daha önce hesaplamamışsa onu
+hesaplayıp hem cache'e yerleştirmekte hem de onun karesini yine bize vermektedir. Bu problemde cache'ten değer almak bir
+*okuma* eylemini, cache'e değer yazmak ise bir yazma eylemini belirtmektedir. Birden fazla thread aynı anda cache'ten
+değer okuyabilir. Ancak bir thread cache'e değer yazarken diğerleri onu beklemek zorundadır.
+
+.. code-block:: rust
+
+    use std::collections::HashMap;
+    use std::sync::RwLock;
+    use std::thread;
+
+    struct Cache {
+        map: RwLock<HashMap<u64, String>>,
+    }
+
+    impl Cache {
+        fn expensive_compute(key: u64) -> String {
+            format!("value-{}", key * key)
+        }
+
+        fn get(&self, key: u64) -> String {
+            // Fast path: shared lock, many readers in parallel.
+            if let Some(v) = self.map.read().unwrap().get(&key) {
+                return v.clone();
+            }
+            // Slow path: compute WITHOUT holding any lock.
+            let value = Self::expensive_compute(key);
+
+            let mut rw_write_guard = self.map.write().unwrap();
+            rw_write_guard.insert(key, value.clone());
+            value
+        }
+    }
+
+    fn main() {
+        let cache = Cache { map: RwLock::new(HashMap::new()) };
+        thread::scope(|s| {
+            for t in 0..4 {
+                let cache = &cache;
+                s.spawn(move || {
+                    for k in 0..10 {
+                        let _ = cache.get((k + t) % 10);
+                    }
+                });
+            }
+        });
+        println!("cached entries: {}", cache.map.read().unwrap().len()); // 10
+    }
+
+Diğer Senkronizasyon Nesneleri
+------------------------------
+
+Aslında thread senkronizasyonu konusu oldukça geniş bir konudur. Biz burada thread'ler konusunu sonlandıracağız. Diğer
+senkronizasyon nesnelerini *Rust Standart Kütüphane* dokümanlarından inceleyebilirsiniz.
+
+Rust'ta TCP/IP ve UDP/IP Soket Programlama
+==========================================
+
+Şimdi de Rust'ta TCP/IP ve UDP/IP soket programlaması üzerinde duralım.
+
+Proseslerarası Haberleşme
+-------------------------
+
+İşletim sistemleri dünyasında çalışmakta olan programların birbirlerine bilgi gönderip alması sürecine *proseslerarası
+haberleşme (interprocess communication (IPC))* denilmektedir.
+
+Proseslerarası haberleşme (interprocess communication ya da kısaca IPC) kabaca ikiye ayrılmaktadır:
+
+1) Aynı makinenin prosesleri arasında haberleşme
+2) Farklı makinelerin prosesleri arasında haberleşme
+
+Aynı makinenin prosesleri arasında haberleşmede işletim sistemleri tarafından sunulan
+*mesaj kuyrukları (message queue)*, *borular (pipes)*, *paylaşılan bellek alanları (shared memory)* gibi yöntemler
+kullanılmaktadır.
+
+Farklı makinelerin prosesleri arasında haberleşme için önceden belirlenmiş birtakım kurallara uyulması gerekmektedir.
+Haberleşmede uyulması gereken kurallara *protokol (protocol)* denilmektedir. Çeşitli protokol aileleri vardır. Bugün
+için en yaygın kullanılan protokol ailesi *IP Protokol Ailesi (IP Protocol Family)* denilen ailedir. IP protokol ailesi
+aynı zamanda Internet'in de kullandığı protokol ailesidir. Dolayısıyla IP protokol ailesini kullanarak yazılmış olan
+programlar Internet ortamında da kullanılabilmektedir.
+
+IP Protokol Ailesinin Tarihçesi
+-------------------------------
+
+Farklı makinelerin prosesleri arasında uzak mesafe haberleşme ilk kez 1969 yılında denenmiştir. Soğuk savaş yıllarında
+ABD Savunma Bakanlığına bağlı DARPA (Defense Advanced Research Projects Agency) denilen kurumun ARPA (Advanced Research
+Project Agency) denilen bölümü ismine ARPANET (Advanced Research Projects Agency Network) denilen bir proje
+başlatmıştır. ARPANET ABD savunmasında kullanılan bilgisayarların dağıtık hale getirilmesini hedeflemekteydi. Proje ABD
+Savunma Bakanlığının yanı sıra *University of California Los Angeles (UCLA)*, *Stanford Research Institute (SRI)*,
+*University of California, Santa Barbara (UCSB)* ve *University of Utah* üniversiteleri tarafından yürütülüyordu.
+Sonraları bu ARPANET genişlemeye başladı. ABD'deki diğer hükümet kurumları ve üniversiteler bu ağa bağlandılar. O
+zamanlar bu ağda NCP (Network Control Protocol) denilen bir protokol kullanıyordu. ARPANET sonraları Avrupa'ya sıçradı
+ve 80'li yılların ortalarına doğru da Türkiye'ye de geldi. 1983 yılında ARPANET NCP protokolünü bırakarak IP protokol
+ailesine geçmiştir. ARPANET 1983 yılında IP protokol ailesini kullanmaya başlayınca zamanla ismi de *Internet* haline
+gelmiştir. Internet ismi *internetworking* sözcüğünden uydurulmuştur. Internetworking ağların birbirlerine bağlanması
+anlamına gelmektedir. Bugünkü Internet'te aslında çeşitli küçük ağlar birbirleriyle bağlanarak büyük bir ağı
+oluşturmaktadır. Ağları birbirine bağlamak için *Router* denilen aygıtlar kullanılmaktadır. Bugün evlerimizde
+kullandığımız modemler aynı zamanda router özelliğine de sahiptir. Bizim evimizdeki bilgisayarlar bir
+*yerel ağ (local area network)* oluşturmaktadır. Bu yerel ağ router ile dış dünyadaki başka bir ağa (tipik olarak
+Internet ağına) bağlanmaktadır. Aslında kişiler de bir araya gelip kendi ağlarını oluşturabilirler. Ancak herkesin
+katıldığı Internet denilen ağ büyük sinerji oluşturmuştur. Belli bir kurum içerisinde oluşturulmuş bu tür ağlara
+*intranet* de denilmektedir.
+
+Protokol Katmanları ve OSI Modeli
+---------------------------------
+
+Protokol aileleri üst üste yığılmış olan protokollere sahip olabilmektedir. Her üst üste yığılmış protokole
+*katman (layer)* denilmektedir. Her katmandaki protokol *aşağıdaki katmanların zaten var olduğu fikriyle daha yüksek
+seviyeli* kuralları tanımlamaktadır. Protokol ailelerini oluşturmak için ISO ve CCITT (Comité Consultatif International
+Téléphonique et Télégraphique) kurumları tarafından ismine *OSI Reference Model* denilen dokümanlar oluşturulmuştur. OSI
+model bir protokol değildir. Protokol ailelerini oluşturacaklar için bir kılavuz niteliğindedir. OSI modelde toplam 7
+katman üst üste yığılmıştır. OSI'nin 7 katmanı şöyledir:
+
+.. figure:: _static/osi-katmanlari.png
+    :alt: OSI modelinin yedi katmanı ve her katmandaki örnek protokoller
+    :align: center
+
+- Fiziksel katman (physical layer) iletişimde kullanılacak tüm donanımsal öğelerin spesifikasyonlarını belirtmektedir.
+  Örneğin kabloların taşıma kapasitesi, konnektörler, telsiz (wireless) aktarımı söz konusuysa kullanılacak frekans gibi
+  tüm unsurlar fiziksel katmana ilişkindir. Bu katman gerçekleştirildiğinde artık veri transferi için donanımsal ortam
+  sağlanmış durumdadır.
+
+- Veri bağlantı katmanı (data link layer) ağa bağlı birimlerin (bilgisayarların) birbirlerini tanımaları için gereken
+  kuralları barındırmaktadır. Veri bağlantı katmanında ağa bağlı her birimin bir fiziksel adresi olmalıdır. Bugün
+  bilgisayarlarımızda kullandığımız *Ethernet kartı* diye bilinen network kartlarının protokolü olan Ethernet protokolü
+  OSI'nin veri bağlantı katmanına ilişkindir. Bu katman gerçekleştirildiğinde artık ağa bağlı olan her birimin
+  donanımsal bir adresi vardır. Bir birimden diğerine paket paket bilgiler gönderilip alınabilmektedir.
+
+- Ağ Katmanı (network layer) *internetworking* için gereken ana protokollerin bulunduğu katmandır. IP Protokol
+  ailesindeki IP (Internet Protocol) protokolü OSI'nin *ağ katmanına* ilişkin bir protokoldür. Bu katmandaki protokoller
+  artık ağa bağlı birimlere fiziksel değil mantıksal bir adres vermektedir. Bu katmandaki protokoller bilgilerin nasıl
+  paketlere ayrılıp nasıl iletileceği konusundaki ayrıntıları tanımlamaktadır. Bu katman gerçekleştirildiğinde artık bir
+  paket veri belli bir mantıksal adrese sahip birime iletilebilir hale gelmiştir.
+
+- Aktarım katmanı (transport layer) aynı birime giden paketlerin o birim içerisinde ayrıştırılması ve bir araya
+  getirilmesine ilişkin kuralları tanımlayan protokolleri içermektedir. Örneğin IP protokol ailesindeki TCP ve UDP
+  protokolleri tipik olarak aktarım katmanı protokolleridir. Aynı zamanda bu katman akış kontrolüne ilişkin
+  belirlemeleri de içermektedir.
+
+- İletişimde bir *oturum (session)* oluşturmak gerekebilir. Oturum katmanı bunu sağlamaktadır. IP protokol ailesinde bu
+  işlevde bir oturum katmanı bulunmamaktadır.
+
+- Bilgilerin şifrelenmesi, sıkıştırılması, sunuma hazır hale getirilmesi gibi faaliyetler sunum katmanı protokolleri
+  tarafından yapılmaktadır. IP protokol ailesinde bazı protokollerde bu tür faaliyetler vardır. Ancak OSI referans
+  modelinde belirtilen biçimde bir sunum katmanı yoktur.
+
+- Nihayet uygulama katmanı (application layer) protokolleri kullanıcı programlarının doğrudan kullandığı protokollerdir.
+  Örneğin IP ailesindeki HTTP, Telnet, SSH, POP3, IMAP gibi protokoller OSI'nin uygulama katmanına ilişkindir. Yani
+  uygulama katmanı artık kullanıcı ile etkileşimde bulunan kullanıcı için belli bir işi yerine getiren en yüksek düzeyli
+  protokolleri barındırmaktadır.
+
+IP Protokol Ailesinin Katmanları
+--------------------------------
+
+Her ne kadar OSI 7 katmanlı bir protokol ailesi tanımlamışsa da IP Protokol ailesi OSI'nin 7 katmanını kullanmamaktadır.
+IP protokol ailesi 4 katmanlı bir protokol ailesidir. IP Protokol ailesinin temel protokolleri şöyle oluşturulmuştur:
+
+.. figure:: _static/ip-katmanlari.png
+    :alt: IP protokol ailesinin dört katmanı ve OSI katmanlarıyla eşleşmesi
+    :align: center
+
+Uygulama katmanındaki popüler protokollerin çoğu TCP üzerine oturtulmuştur.
+
+IP, TCP ve UDP Protokolleri
+---------------------------
+
+Tabii IP Protokol ailesinde daha pek çok yardımcı protokoller de vardır. Biz yukarıda yalnızca temel protokolleri
+belirttik. *IP Protokolü (Internet Protocol)* aileye ismini veren en önemli protokoldür. Bu protokol bilgilerin
+paketlere ayrılması, rotalanması gibi tanımlamaları barındırmaktadır. IP protokolünde ağa bağlı olan her birime *host*
+denilmektedir. Her host'un ismine IP numarası denilen mantıksal bir adresi vardır. IP protokolünün iki önemli versiyonu
+vardır: IPV4 ve IPV6. IPV4'te IP numaraları 4 byte uzunluktadır. Ancak bu 4 byte'lık IP numaraları zamanla yetersiz
+kalmaya başlamıştır. IPV6'da IP numaraları 16 byte uzunluğundadır. Bugün hem IPV4 hem de IPV6 aynı anda
+kullanılmaktadır. Uzun bir süredir IPV4 çok daha yoğun kullanılıyordu. Ancak bugün başa baş bir noktaya gelmiştir.
+Gelecekte IPV6 çok daha yoğun kullanılacaktır.
+
+TCP (Transmission Control Protocol) IP ailesindeki ağırlıklı kullanılan aktarım (transport) protokolüdür. IP ailesinin
+HTTP, SSH, Telnet, POP3, FTP gibi protokollerinin hepsi TCP üzerine oturtulmuştur. IP protokol ailesinde doğrudan IP
+protokolü ile işlemler çok seyrek yapılmaktadır. Genellikle uygulamacılar TCP protokolünü kullanmaktadır. TCP
+kullanımına programlama dünyasında TCP/IP, UDP kullanımına ise UDP/IP de denilmektedir.
+
+Yukarıda da belirttiğimiz gibi IP protokolünün üzerine TCP (Transmission Control Protocol) ve UDP (User Datagram
+Protocol) protokolleri oturtulmuştur. Haberleşmede ağırlıklı olarak TCP protokolü kullanılmaktadır. TCP
+*stream tabanlı (stream based)* UDP ise *paket tabanlı (datagram)* bir haberleşme sunmaktadır. Stream tabanlı haberleşme
+demekle *byte'ların bir kuyruk sistemi gibi hedefte peşi sıra dizildiği ve istenilen miktarda byte'ın peşi sıra
+okunabildiği* haberleşme modeli anlaşılmaktadır. TCP aslında IP protokolünü kullanır, yani TCP ile bilgi gönderilirken
+aslında bilgi IP paketlerine bölünür bu IP paketleri gönderilir. Ancak IP paketleri peşi sıra gönderilse bile aynı
+sırada alınmak zorunda değildir. İşte TCP protokolünde bu IP paketleri içerisindeki TCP verileri hedefte yeniden
+birleştirilerek sanki peşi sıra dizilmiş bir grup byte'mış gibi okunmaktadır. Dolayısıyla biz TCP'de çalışırken *sanki
+bir byte yığını varmış da oradan sırasıyla istediğimiz kadar byte'ı okuyormuşuz gibi* bir durum oluşturulmaktadır. UDP
+ise *paket tabanlı (datagram tabanlı)* bir haberleşme sunmaktadır. UDP aslında IP protokolüne benzemektedir. UDP'de
+gönderen taraf bir grup bilgiyi bir paket olarak gönderir. Alan taraf da bu paketi alır. Alan taraf
+*önce 5 byte sonra 10 byte gibi okumalar* yapamaz. Alan taraf gelen paketi bütünsel olarak almaktadır. Yine UDP'de de
+paketler aslında IP paketleri gibi gönderilip alınmaktadır.
+
+TCP *bağlantılı (connection oriented)* bir protokoldür. TCP ile haberleşmeden önce bir taraf diğerine bağlanır. Burada
+bağlanmak demekle *iki tarafın birbirlerinin farkında olması ve hangi durumda olduğunu bilmesi* kastedilmektedir. TCP
+haberleşmesinin başlaması için bir tarafın karşı tarafa bağlanmayı istemesi ve karşı tarafın da bunu kabul etmesi
+gerekir. TCP'deki bağlantılı çalışma *client-server* tarzı bir haberleşme modelini akla getirmektedir. Client-server
+çalışma modelinde client önce server'a bağlanır. Sonra server'dan birtakım isteklerde bulunur. Server da bu istekleri
+yerine getirir. Sonuçları da client'a yollar. Bu durumda TCP/IP uygulaması oluştururken *client* ve *server* olmak üzere
+iki ayrı programın yazılması gerekmektedir. UDP ise *bağlantısız (connectionless)* bir protokoldür. Bağlantısız
+protokollerde gönderen ve alan arasında bağlantısal bir ilişki yoktur. Gönderen bilgiyi paketler biçiminde gönderir.
+Alanın paketleri alıp almadığını gönderen taraf bilmez. TCP haberleşmesini telefon konuşmasına, UDP haberleşmesini ise
+eski tip mektup haberleşmesine benzetebiliriz.
+
+TCP *güvenilir (reliable)* bir protokoldür. Bir protokolün güvenilir olması demek haberleşme sırasında bazı paketlerin
+yolda kaybolması durumunda bile bunların yeniden istenerek telafi edilebilmesi demektir. Gönderen taraf alan tarafın
+bilgiyi aldığını bilmektedir. Eğer alan taraf bilgiyi almamışsa (örneğin bilgi yolda kaybolmuşsa) gönderen taraf onu
+yeniden göndererek telafi edebilmektedir. Güvenilirliğin sağlanması için gönderen ve alan tarafın karşılıklı bir
+*akış kontrolü (flow control)* uygulaması da gerekir. Bir taraf sürekli bilgi gönderdiğinde karşı tarafın tamponu
+dolarsa gönderen taraf artık bilgi göndermeyi kesip onun tamponun boşalmasını beklemektedir. UDP ise
+*güvenilir olmayan (unreliable)* bir protokoldür. UDP'de gönderen paketi gönderir ancak alanın bunu alıp almadığını
+bilmez. Dolayısıyla paket yolda kaybolursa bunun da bir telafisi yapılamamaktadır.
+
+TCP protokolü UDP protokolüne göre daha güvenilir ancak daha yavaştır. UDP'de bir akış kontrolü olmadığından paketlerin
+karşı tarafta birleştirilmesi gibi işlemler de olmadığı için UDP hızlı bir haberleşme sunmaktadır. Ancak UDP'nin
+güvenilir olmaması ve stream tabanlı olmaması onun seyrek kullanılmasına yol açmaktadır. IP protokol ailesinin HTTP
+gibi, POP3 gibi, IMAP gibi, FTP gibi uygulama katmanı protokolleri hep TCP kullanmaktadır.
+
+Port Numaraları
+---------------
+
+Yukarıda da belirttiğimiz gibi IP protokol ailesinde ağa bağlı olan birimlere *host* denilmektedir. Bir host bir
+bilgisayar olabileceği gibi bir yazıcı, kamera, sensör vs. de olabilir. Her host'un bir IP numarası vardır. IP paketleri
+kaynak host'tan hedef host'a gönderilmektedir. Ancak hedef host'a gelen bir IP paketi orada hangi programa
+iletilecektir? IP protokolü bununla ilgilenmemiştir. İşte bu durum TCP ve UDP protokollerinde *protocol port numarası*
+denilen yöntemle ele alınmıştır. TCP ve UDP protokollerinde bir host'a giden bilgilere bir port numarası da iliştirilir.
+Hedef host'a gelen bilgiler o port'la hangi program ilgileniyorsa o programa iletilmektedir. Yani *port numarası* adeta
+bir şirketin *içsel hat numaralarına* benzemektedir. Biz TCP ve UDP'de yalnızca hedef host'un IP numarası ile bilgiyi
+göndermeyiz. Bilgiyi belli bir host'un belli port'una göndeririz. IP protokol ailesinde IP numarasıyla port numarasının
+oluşturduğu ikiliye *end point* de denilmektedir.
+
+Aşağıda TCP ve UDP protokollerinin karşılaştırması bir tablo halinde verilmektedir:
+
+.. figure:: _static/tcp-udp-karsilastirma.png
+    :alt: TCP ve UDP protokollerinin bağlantı, güvenilirlik, veri modeli gibi ölçütlerle karşılaştırılması
+    :align: center
+
+Port numaraları [0, 65535] arasındadır. İlk 1024 port numarası IP protokol ailesinin uygulama katmanındaki protokoller
+için ayrılmıştır. Dolayısıyla programcıların server programları yazarken ilk 1024 port numarasını kullanmaması gerekir.
+Bu ilk 1024 port numarasına İngilizce *well known ports* da denilmektedir. Örneğin sizin de duyduğunuz bazı uygulama
+katmanı protokollerinin port numaraları şöyledir:
+
+- HTTP: 80
+- FTP: 20, 21
+- TFTP: 69
+- SSH: 22
+- TELNET: 23
+- SMTP: 25
+- POP3: 110
+
+Port kavramı TCP ve UDP protokollerine ilişkin kavramlardır. Dolayısıyla IPV4 ve IPV6 versiyonlarında da port numaraları
+65536 tanedir. (TCP ve UDP protokollerinin V4 ve V6 biçiminde versiyonları yoktur. IP protokolünün IPV4 ve IPV6
+biçiminde versiyonları vardır.)
+
+Client-Server Haberleşme Modeli
+-------------------------------
+
+TCP/IP çalışma *client-server* tarzı bir haberleşme modelini dikte ettirmektedir. Burada client-server haberleşme modeli
+hakkında bilgiler vereceğiz.
+
+Client-server haberleşme modelinde çalışan iki program bulunmaktadır. Bunlardan birine *client* diğerine *server*
+denilmektedir. Bu modelde asıl işi yapan program *server* programdır. Client program server programdan kendisi için bir
+şey yapmasını ister *server* bunu client için yapar ve işlemin sonuçlarını client programa gönderir. Client-server
+çalışma modelinin neden yaygın bir biçimde kullanıldığını birkaç maddede açıklayabiliriz:
+
+1) Client-server model kaynakların paylaştırılması için sıkça kullanılmaktadır. Bu modelde kaynaklar server tarafından
+   erişilebilir durumdadır. Client programlar kaynaklara doğrudan erişemediği için server programdan istekte bulunur.
+   Server kaynaklara erişir ve client'ların isteklerini yerine getirir ve sonucu client programlara yollar. Örneğin bir
+   yazıcının bir bilgisayara bağlı olduğunu düşünelim. Bu yazıcı diğer bilgisayarlara bağlı değildir. Ancak bu yazıcının
+   bağlı olduğu bilgisayarda bir server program bulunabilir. Client programlar print edilecek sayfaları bu server'a
+   iletirler server program da printer'dan bunların çıktılarını alır. Ya da örneğin biz ATM cihazlarına banka kartını
+   taktığımızda ATM cihazı içerisinde client program çalışmaktadır. Bu client program bizim bilgilerimizi server
+   programa yollar, server program veritabanına erişir, para çekme isteğini onaylar, bunu ATM'deki client programa
+   bildirir. ATM'deki client program da parayı haznesinden çıkartarak müşteriye teslim eder. Burada client'ların
+   veritabanına erişemediğine yalnızca server programın eriştiğine dikkat ediniz.
+
+2) Server program güçlü bir makinede çalışıyor olabilir. Client programlar güçsüz mobil aygıtlarda bulunuyor olabilir.
+   Bu durumda client programlar server programın gücünden faydalanmaktadır. Örneğin quantum bilgisayarlar şu anda çok
+   pahalı olduğu için ancak büyük kurumlar tarafından sahiplenilmektedir. Bu kurumlar bulut sistemleriyle client-server
+   çalışma mimarisi ile bizim quantum bilgisayarlara iş yaptırabilmemizi sağlayabilmektedir. Ya da büyük dil
+   modellerinde çalışan bilgisayar donanımları çok güçlüdür. Biz bir client olarak isteğimizi aslında server programa
+   göndeririz. Server program bunu güçlü makinelerde çalıştırıp sonucu bize yollar.
+
+3) Server program bir koordinasyon yapıyor olabilir. Örneğin sosyal ağlar tamamen client-server tarzda bir uygulama
+   içermektedir. Biz kontakt listemizdeki kişilerin o anda online olup olmadığını bilmeyiz. Kullanıcılar client
+   programlardır. Server onların sisteme girdiğini anlar client programa *falanca bağlantın şu anda online oldu*
+   biçiminde bir mesaj gönderebilir. Biz ona mesaj göndermek istediğimizde mesajı aslında server'a göndeririz. Server da
+   mesajı diğer kişiye ya da kişilere gönderir. Burada tüm bilgilere server'ın sahip olduğuna ve iletişimi tamamen
+   server'ın koordine ettiğine dikkat ediniz. Oyun programları da benzerdir. Oyun oynarken aslında kişiler arasındaki
+   koordinasyon server program tarafından sağlanmaktadır.
+
+4) Client-server çalışma modelinde kaynağın server tarafında gizlendiğine dikkat ediniz. Dolayısıyla bu model kaynakları
+   gizlemede ve yetkilendirmede önemli bir işleve de sahiptir. Server farklı client'lara farklı yetkiler verebilir ve
+   bunlar arasında bir yetki derecelendirmesi uygulayabilir.
+
+Client-server çalışma modelinde bağlanmak isteyen taraf client rolündedir. Örneğin Windows'un uzak masaüstü uygulamasını
+düşünelim. Bu uygulamada biz bir Windows makineye uzaktan bağlanıp onu yönetebilmekteyiz. Burada iki ayrı program söz
+konusudur. Bizim bağlantıda kullandığımız uzak masaüstü programı client programdır. Karşı tarafta server programın
+bulunuyor olması gerekir. Bağlantı gerçekleştiğinde server program client programa ekran görüntüsünü yollar, client
+program da bunu ekranda gösterir. Client makinedeki fare ve klavye hareketlerini client program server programa
+gönderir. Server program da onları o makinede uygular.
+
+Birisine e-posta göndermek isteyelim. Biz aslında e-postayı hizmet aldığımız yerin server programına iletiriz. Bu server
+program e-postayı karşı tarafın server programına iletir. Karşı tarafın server programı e-postaları saklar. Karşı
+tarafın client programı istediğinde onu client programa yani kullanıcıya verir.
+
+IP Adreslerinin Temsili
+-----------------------
+
+Rust'ın standart kütüphanesindeki soket programlamaya ilişkin tüm türler ve fonksiyonlar ``std::net`` modülü içerisinde
+bulunmaktadır.
+
+Rust'ta IP adreslerini temsil eden üç tür vardır:
+
+.. code-block:: rust
+
+    pub struct Ipv4Addr { /* private fields */ }
+
+    pub struct Ipv6Addr { /* private fields */ }
+
+    pub enum IpAddr {
+        V4(Ipv4Addr),
+        V6(Ipv6Addr),
+    }
+
+Görüldüğü gibi ``IpAddr`` ``enum`` türü ``V4`` ve ``V6`` isminde iki varyanta sahiptir. Biz buradaki örneklerde IPV4
+kullanacağız.
+
+Bir IPV4 adresi oluşturmak için ``Ipv4Addr`` yapısının ``new`` ilişkili fonksiyonu kullanılabilir. ``new`` ilişkili
+fonksiyonu bizden 4 ayrı byte'ı ``u8`` olarak istemektedir:
+
+.. code-block:: rust
+
+    pub const fn new(a: u8, b: u8, c: u8, d: u8) -> Ipv4Addr
+
+Örneğin:
+
+.. code-block:: rust
+
+    let ipv4 = Ipv4Addr::new(127, 0, 0, 1);         // this machine
+
+*127.0.0.1* IPV4 adresi her zaman makineyi temsil etmektedir.
+
+IPV4 adresleri ``Ipv4Addr`` yapısının ``from_xxx`` ilişkili fonksiyonlarıyla da oluşturulabilmektedir. Örneğin
+``from_bits`` ilişkili fonksiyonu 4 byte'lık IPV4 adresini tek hamlede ``u32`` olarak istemektedir:
+
+.. code-block:: rust
+
+    pub const fn from_bits(bits: u32) -> Ipv4Addr
+
+``from_octets`` ilişkili fonksiyonu IPV4 adreslerini ``u8`` türünden 4 elemanlı bir dizi biçiminde istemektedir:
+
+.. code-block:: rust
+
+    pub const fn from_octets(octets: [u8; 4]) -> Ipv4Addr
+
+Bu yapı ``FromStr`` trait'ini desteklediği için yapının ``from_str`` ilişkili fonksiyonu vardır:
+
+.. code-block:: rust
+
+    fn from_str(s: &str) -> Result<Ipv4Addr, AddrParseError>
+
+Bu metot *noktalı decimal formatta* bir string dilim referansını alıp ondan ``Ipv4Addr`` değeri oluşturmaktadır.
+Örneğin:
+
+.. code-block:: rust
+
+    let addr = Ipv4Addr::from_str("127.0.0.1").expect("invalid IPV4 address!..");
+
+Bu ilişkili fonksiyonu kullanmak için ``FromStr`` trait'ini ``use`` etmeyi unutmayınız:
+
+.. code-block:: rust
+
+    use std::str::FromStr;
+
+``Ipv4Addr`` içerisindeki IPV4 adresleri yapının ``octets`` metodu ile bir dizi biçiminde elde edilebilir:
+
+.. code-block:: rust
+
+    pub const fn octets(&self) -> [u8; 4]
+
+``Ipv4Addr`` yapısı içerisinde bazı özel sabitler de vardır:
+
+.. code-block:: rust
+
+    pub const BROADCAST: Ipv4Addr
+
+``BROADCAST`` sabiti IPV4'teki UDP için broadcast adresidir. Bunun değeri her zaman *255.255.255.255* biçimindedir.
+``LOCALHOST`` sabiti her zaman *127.0.0.1* adresini belirtir. Bu IPv4 protokolünde işlemin yapıldığı host'un IP adresini
+temsil etmektedir:
+
+.. code-block:: rust
+
+    pub const LOCALHOST: Ipv4Addr
+
+``UNSPECIFIED`` sabiti kullanılmayan *0.0.0.0* IPV4 adresini belirtmektedir:
+
+.. code-block:: rust
+
+    pub const UNSPECIFIED: Ipv4Addr
+
+Yukarıda da belirttiğimiz gibi ``IpAddr`` isimli ``enum`` türü ``V4`` ve ``V6`` varyantlarına sahiptir. Örneğin:
+
+.. code-block:: rust
+
+    let addr: IpAddr = IpAddr::V4(Ipv4Addr::from_str("127.0.0.1").unwrap());
+
+End Point Kavramı ve Soket Adresleri
+------------------------------------
+
+Biz IP adresi ve port numarasından oluşan bilgiye *end point* dendiğini söylemiştik. Rust'ta end point ``SocketAddrV4``
+ve ``SocketAddrV6`` yapılarıyla temsil edilmektedir. Yani bu yapılar yalnızca IP adresi değil aynı zamanda port
+numarasını da tutmaktadır.
+
+Bir ``SocketAddrV4`` değeri yapının ``new`` metodu ile ``Ipv4Addr`` ve port numarası belirtilerek yaratılabilir:
+
+.. code-block:: rust
+
+    pub const fn new(ip: Ipv4Addr, port: u16) -> SocketAddrV4
+
+Örneğin:
+
+.. code-block:: rust
+
+    let sock_addr = SocketAddrV4::new(Ipv4Addr::new(127, 0, 0, 1), 55555);
+
+Yapının ``ip`` isimli metodu değişkenin içerisindeki IPV4 adresini, ``port`` isimli metodu da port numarasını bize
+vermektedir:
+
+.. code-block:: rust
+
+    pub const fn ip(&self) -> &Ipv4Addr
+    pub const fn port(&self) -> u16
+
+Bu yapı ``ToSocketAddrs`` isimli trait'i desteklemektedir.
+
+Ayrıca Rust'ta IPV4 ya da IPV6 end point'ini tutan ``SocketAddr`` isimli bir ``enum`` türü de vardır:
+
+.. code-block:: rust
+
+    pub enum SocketAddr {
+        V4(SocketAddrV4),
+        V6(SocketAddrV6),
+    }
+
+Aslında ``&str`` türü de ``ToSocketAddrs`` trait'ini desteklemektedir. Dolayısıyla biz doğrudan ``ToSocketAddrs``
+istenen yere string de girebiliriz. Buradaki IP adresi ile port numarasının ``':'`` karakteriyle ayrılması gerekir.
+Örneğin:
+
+*192.168.1.10:55555*
+
+TCP Server Programının Organizasyonu
+------------------------------------
+
+Şimdi biz TCP server ve TCP client programların nasıl yazıldığını görelim. Önce server programının yazımından
+başlayalım.
+
+TCP server programı için aşağı düzeyde sırasıyla şu adımlardan geçilmesi gerekmektedir:
+
+.. figure:: _static/tcp-server-akisi.png
+    :alt: TCP server adımları: soket yaratma, bind, dinleme, accept, gönderme/alma, shutdown, kapatma
+    :align: center
+
+C'de yazılmış aşağı seviyeli soket kütüphanelerinde bu adımların her biri fonksiyonlar çağrılarak
+gerçekleştirilmektedir. Ancak Rust nesne tabanlı bir dil olduğu için bu adımlar ``TcpListener`` isimli yapının
+metotlarıyla gerçekleştirilmektedir. Yani Rust'ta TCP server programlar tipik olarak ``TcpListener`` yapısıyla
+gerçekleştirilmektedir.
+
+TcpListener Yapısı ile Server Programı
+--------------------------------------
+
+``TcpListener`` yapısıyla server program tipik olarak şu aşamalardan geçilerek oluşturulmaktadır:
+
+1) Rust'ta soket yaratımı zaten ``TcpListener`` yapısının ``bind`` ilişkili fonksiyonu tarafından yapılmaktadır.
+   ``bind`` ilişkili fonksiyonu hem soketi yaratmakta hem de onu bağlamakta ve aynı zamanda soketi dinleme konumuna da
+   sokmaktadır. Yani yukarıdaki ilk üç adımı yerine getirmektedir. Soketin bağlanması (bind edilmesi) *ben şu ağ
+   arayüzünden ve şu porta gelen bağlantı istekleriyle ilgileniyorum* demenin bir yoludur. ``bind`` ilişkili
+   fonksiyonunun parametrik yapısına dikkat ediniz:
+
+.. code-block:: rust
+
+    pub fn bind<A: ToSocketAddrs>(addr: A) -> Result<TcpListener>
+
+Fonksiyonun generic olduğuna ve generic parametrenin ``ToSocketAddrs`` trait'ini desteklemesi gerektiğine dikkat ediniz.
+Anımsayacağınız gibi ``SocketAddrV4``, ``SocketAddrV6`` ve ``SocketAddr`` türleri bu trait'i desteklemektedir. Bağlama
+işlemi yapılırken *ben host'taki tüm ağ arayüzlerinden gelen istekleri kabul etmek istiyorum* demek için ``Ipv4Addr``
+yapısının ``UNSPECIFIED`` sabiti kullanılmalıdır. Örneğin:
+
+.. code-block:: rust
+
+    let tcp_listener = TcpListener::bind(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, 55555)).unwrap();
+
+Burada server host'taki 55555 numaralı port için herhangi bir ağ arayüzünden gelen bağlantı istekleri ile
+ilgilenmektedir. ``bind`` fonksiyonu başarısız olabilir. Bu nedenle geri dönüş değeri ``std::io::Result`` türündendir.
+
+Soketin dinleme konumuna sokulmasıyla (listen işlemi) artık işletim sistemi soket için bir kuyruk oluşturur ve bağlantı
+istekleri geldiğinde bu istekleri bu kuyruğa yerleştirir. Server programını yazanlar bu kuyruktan bağlantı isteklerini
+alıp bağlantıyı sağlamalıdır. Eğer bağlantı isteği kuyruğa gelip belli bir zaman aşımı içerisinde server bağlantıyı
+sağlamazsa bağlanan tarafa bu durum bir hata mesajıyla iletilir. ``bind`` metodunda bloke oluşmamaktadır.
+
+2) Artık kuyruklanan bağlantı istekleri ``accept`` metoduyla ele alınıp bağlantı sağlanmalıdır. ``accept`` metodunun
+   parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub fn accept(&self) -> Result<(TcpStream, SocketAddr)>
+
+``accept`` metodu çağrıldığında eğer kuyrukta zaten bir bağlantı isteği yoksa ``accept`` blokede bekler. Ancak kuyrukta
+zaten bir bağlantı isteği varsa ``accept`` bunu kabul eder ve bloke olmadan bağlantıyı sağlar. Metodun başarı durumunda
+iki elemanlı bir demete geri döndüğüne dikkat ediniz. Metot başarısızlık durumunda ``std::io`` modülündeki ``Result``
+türüne geri dönmektedir. Metodun başarı durumunda geri döndürdüğü demetin birinci elemanı ``TcpStream`` türünden, ikinci
+elemanı ise ``SocketAddr`` türünden değerlerdir. ``TcpStream`` yapısını izleyen paragraflarda göreceğiz. Bu yapı soket
+konuşmasında kullanılmaktadır. ``accept`` bağlantıyı sağladıktan sonra karşı tarafın IP adresi ve port numarasını da
+elde etmektedir. Demetin ikinci elemanı bunu belirtmektedir. Örneğin:
+
+.. code-block:: rust
+
+    let (tcp_stream, client_addr) = match tcp_listener.accept() {
+        Err(msg) => {
+            eprintln!("{}", msg);
+            std::process::exit(0);
+        },
+        Ok(conn_info) => conn_info
+    };
+
+Aşağı seviyeli soket kütüphanesinde (Rust bunu sarmalamaktadır) server'ın dinleme ve accept yapmada kullandığı sokete
+*pasif soket* ya da *dinleme soketi* denilmektedir. Ancak her ``accept`` işlemi aslında yeni bir soketin de
+yaratılmasına yol açmaktadır. Yani her ``accept`` o anda bağlanan client ile konuşmakta kullanılan yeni bir soket de
+vermektedir. Buna aktif soket denilmektedir. Rust'ta ``accept`` metodunun geri döndürdüğü ``TcpStream`` nesnesi bu aktif
+soketi de barındırmaktadır.
+
+Aslında ``TcpListener`` yapısının ``incoming`` ve ``into_incoming`` metotları bize bir iterator vermektedir. Bu iteratör
+her dolaşıldığında ``accept`` uygulanmaktadır. Örneğin:
+
+.. code-block:: rust
+
+    for tcp_stream in listener.incoming() {
+        match tcp_stream {
+            Ok(tcp_stream) => {
+                handle_connection(tcp_stream);
+            }
+            Err(e) => { /* connection failed */ }
+        }
+    }
+
+Burada bir döngü içerisinde sürekli ``accept`` yapılmaktadır.
+
+Biz server programda ``accept`` işlemine kadar geldik. Bundan sonrası aslında client programla aynıdır. Bu nedenle bu
+ortak kısmı birlikte ele alacağız. Ancak şimdi client programın organizasyonuna bakalım.
+
+TCP Client Programının Organizasyonu
+------------------------------------
+
+Client program şu adımlardan geçilerek oluşturulmaktadır:
+
+.. figure:: _static/tcp-client-akisi.png
+    :alt: TCP client adımları: soket yaratma, isteğe bağlı bind, connect, gönderme/alma, shutdown, kapatma
+    :align: center
+
+Client program Rust'ta ``TcpStream`` yapısı kullanılarak yazılmaktadır. Tipik olarak şunlar yapılır:
+
+1) ``TcpStream`` yapısının ``connect`` ilişkili fonksiyonu zaten kendi içerisinde soketi yaratıp connect işlemini yapıp
+   ``TcpStream`` değerini geri döndürmektedir. Yani yukarıdaki akışta connect işlemi dahil işlemleri yapmaktadır.
+   ``connect`` ilişkili fonksiyonunun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub fn connect<A: ToSocketAddrs>(addr: A) -> Result<TcpStream>
+
+Fonksiyon server'ın IP adresinin ve port numarasının bulunduğu ``SocketAddrV4`` ya da diğer ``ToSocketAddrs`` trait'ini
+destekleyen nesneyi parametre olarak almaktadır. Fonksiyon başarı durumunda ``TcpStream`` değeriyle geri dönmektedir.
+
+Örneğin:
+
+.. code-block:: rust
+
+    let tcp_stream = match TcpStream::connect(SocketAddrV4::new(Ipv4Addr::new(127, 0, 0, 1), 55555)) {
+        Err(msg) => {
+            eprintln!("{}", msg);
+            std::process::exit(0);
+        },
+        Ok(tcp_stream) => tcp_stream
+    };
+
+Yukarıda da belirttiğimiz gibi biz doğrudan ``ToSocketAddrs`` için ``&str`` de girebiliriz:
+
+.. code-block:: rust
+
+    let tcp_stream = match TcpStream::connect("127.0.0.1:55555") {
+        Err(msg) => {
+            eprintln!("{}", msg);
+            std::process::exit(0);
+        },
+        Ok(tcp_stream) => tcp_stream
+    };
+
+2) Peki client'ın kendi host'undaki port numarası nedir? İşte client program yazılırken bir bind işlemi yapılmadıysa
+   işletim sistemi client için belli bir aralıkta bir port numarası atamaktadır. İşletim sisteminin atadığı bu port
+   numaralarına İngilizce *ephemeral ports* denmektedir. Maalesef Rust'ta ``TcpStream`` yapısında bağlanan tarafın
+   port'unun açıkça set edileceği bir mekanizma bulunmamaktadır. Bunun için kütüphane değiştirmek gerekir. Client
+   tarafın soketinin zaten aktif olduğuna dikkat ediniz. Pasif soket kavramı server programa ilişkindir.
+
+TcpStream ile Haberleşme
+------------------------
+
+Bağlanmış sokette ``TcpStream`` yapısının ``peer_addr`` metodu her zaman karşı tarafın IP adresini ve port numarasını
+vermektedir. Metodun parametrik yapısı şöyledir:
+
+.. code-block:: rust
+
+    pub fn peer_addr(&self) -> Result<SocketAddr>
+
+Artık her iki tarafın da elinde ``TcpStream`` türünden nesneler vardır. Haberleşme bunlarla yapılmaktadır. ``TcpStream``
+yapısı ``Read`` ve ``Write`` trait'lerini desteklemektedir. Bundan sonra işlemler artık dosya işlemleri gibi
+yürütülmektedir.
+
+==================
+TCP ile Haberleşme
+==================
+
+TcpStream ile Veri Gönderme
+---------------------------
+
+Bağlantı sonucunda her iki tarafta da ``TcpStream`` türünden bir nesne bulunmaktadır. Haberleşme bu ``TcpStream``
+nesneleri yoluyla yapılmaktadır. ``TcpStream`` yapısı dosya işlemlerinde gördüğümüz ``Read`` ve ``Write`` trait'lerini
+desteklemektedir. Yani biz bu sayede ``TcpStream`` nesnesini sanki bir dosyaymış gibi kullanabiliriz. Örneğin karşı
+tarafa bir yazı göndermek isteyelim. Bunun için ``TcpStream`` yapısının ``Write`` trait'inden gelen ``write`` metodu
+kullanılır. ``write`` metodunun parametrik yapısını anımsayınız:
+
+.. code-block:: rust
+
+    fn write(&mut self, buf: &[u8]) -> Result<usize, Error>;
+
+Burada iki üç noktaya dikkat ediniz:
+
+- Metodun birinci parametresi ``&mut self`` biçimindedir. Yani bu metodu çağırabilmek için ``TcpStream`` türünden
+  değişkenin ``mut`` olması gerekir.
+
+- Metodun ikinci parametresi ``u8`` türünden bir dilim referansı almaktadır. Dilim referanslarının aslında bir şişman
+  gösterici olduğunu, kendi içerisinde hem bir adres hem bir uzunluk tuttuğunu anımsayınız. Biz bu durumda karşı tarafa
+  göndereceğimiz bilgiyi ``u8`` türünden bir diziye yerleştirip onun adresini metoda verebiliriz.
+
+- Metot başarılı olursa ``Ok(usize)`` değerine, başarısız olursa ``Err(std::io::Error)`` değerine geri dönmektedir.
+
+Bu durumda örneğin karşı tarafa bir yazıyı şöyle gönderebiliriz:
+
+.. code-block:: rust
+
+    let size = tcp_stream.write("hello server".as_bytes()).unwrap();
+
+``str`` türünün ``as_bytes`` metodu UTF-8 yazısının adresini ve uzunluğunu ``&[u8]`` olarak vermektedir. Burada
+gönderilen byte sayısı (``unwrap`` yapıldığına dikkat ediniz) ``size`` değişkenine atanmıştır.
+
+Sokete yazma işleminde dikkat edilmesi gereken önemli iki nokta vardır:
+
+- Gönderilmek istenen byte'lar önce yerel makinedeki *network tamponu* denilen tampona yazılır, oradan işletim sistemi
+  tarafından TCP paketleri oluşturularak hedefe aktarılır. ``write`` fonksiyonu geri döndüğünde gönderilmek istenen
+  byte'lar hedefe varmış olmak zorunda değildir. Yalnızca yerel makinedeki network tamponuna yazma yapılmıştır. TCP
+  paketlerinin karşı tarafa iletilmesi göreli olarak daha uzun bir süreçtir.
+
+- Gönderilmek istenen byte'ların önce yerel makinedeki network tamponuna yazıldığını belirtmiştik. İşte network
+  tamponunda o anda yeterli yer olmayabilir. Bu durumda ``write`` metodu gönderilmek istenen tüm byte'ları değil
+  yalnızca bazı byte'ları network tamponuna yazıp hemen geri dönmektedir. Yani yazma talep edilenden daha az
+  olabilmektedir. Eğer ``write`` metodu network tamponu tamamen dolu olduğu için hiç byte yazamazsa en az 1 byte'ı
+  tampona yazana kadar blokede bekler. UNIX/Linux sistemlerinde tüm yazılmak istenen byte'lar network tamponuna yazılana
+  kadar sinyal oluşmamışsa bloke oluşmaktadır. Ancak Windows sistemlerinde kısmi yazım yukarıda anlattığımız gerekçeyle
+  mümkün olmaktadır.
+
+Tamamen istenen miktarda byte'ın gönderilmesini garanti etmek istiyorsanız ``write`` metodu bir kez değil döngü
+içerisinde tüm byte'ların network tamponuna yazıldığından emin olana kadar devam ettirmeniz gerekir.
+
+TcpStream ile Veri Okuma
+------------------------
+
+Soketten okuma yapmak için ``Read`` trait'inden gelen ``read`` metodu kullanılabilir. ``read`` metodunun parametrik
+yapısını anımsayınız:
+
+.. code-block:: rust
+
+    fn read(&mut self, buf: &mut [u8]) -> Result<usize, Error>
+
+Burada yine ilk parametrenin ``&mut self`` olduğuna dikkat ediniz. ``read`` metodu ikinci parametresiyle belirtilen
+dilim referansındaki uzunluk kadar bilgiyi soketten okumak ister. Ancak eğer sokete gelmiş ve tamponlanmış en az 1 byte
+bilgi varsa ``read`` bloke olmadan okuyabildiği kadar byte'ı okuyup geri döner. Eğer sokete hiç bilgi gelmemişse yani
+network tamponu boşsa ``read`` en az 1 byte okuyana kadar blokede bekler. ``read`` metodu da başarı durumunda
+``Ok(usize)`` değerine, başarısızlık durumunda ``Err(std::io::Error)`` değerine geri döner. ``read`` metodunda talep
+edilen miktardan daha az byte'ın okunabileceğine dikkat ediniz.
+
+``read`` metodu normalde 0 ile geri dönmez. Çünkü zaten sokete hiç bilgi gelmemişse blokede beklemektedir. Ancak karşı
+taraf soketi kapatmışsa ``read`` metodu 0 ile geri dönmektedir. Programda bu durumun da kontrol edilmesi gerekir.
+
+TCP haberleşmesinde tek bir ``write`` ile gönderilen byte'ların tek bir ``read`` ile okunmasının bir garantisi yoktur.
+Örneğin ``write`` ile tek hamlede 1000 byte başarılı bir biçimde gönderilmiş olsun. Bu 1000 byte işletim sistemi
+tarafından iki farklı TCP paketine ayrılarak gönderiliyor olabilir. Bu paketlerden ilki hedefe vardığında hemen orada
+``read`` için bekleyen thread bunu okuyabilir.
+
+Soketin Kapatılması
+-------------------
+
+Haberleşme bittikten sonra soketin hemen kapatılmaması, önce ``shutdown`` yapılması iyi bir tekniktir. Aktif bir sokette
+``shutdown`` işlemi ``TcpStream`` yapısının ``shutdown`` metoduyla yapılmaktadır:
+
+.. code-block:: rust
+
+    pub fn shutdown(&self, how: Shutdown) -> Result<()>
+
+Metodun ``Shutdown`` isimli ``enum`` türünden bir parametresi vardır. ``Shutdown`` ``enum`` türü şöyle tanımlanmıştır:
+
+.. code-block:: rust
+
+    pub enum Shutdown {
+        Read,
+        Write,
+        Both,
+    }
+
+``Shutdown::Read`` *ben artık soketten okuma yapmayacağım ancak yazma yapabilirim* anlamına, ``Shutdown::Write``
+*ben artık sokete yazma yapmayacağım ama okuma yapabilirim* anlamına, ``Shutdown::Both`` ise
+*ben artık sokete yazma da soketten okuma da yapmayacağım* anlamına gelmektedir.
+
+Soket drop işlemi sırasında kapatılmaktadır. Yani soketi kapatan ayrıca bir ``close`` metodu yoktur. Eğer soketi
+``TcpStream`` değişkeni faaliyet alanını bitirmeden kapatmak istiyorsanız açıkça ``drop`` fonksiyonunu çağırabilirsiniz.
+Örneğin:
+
+.. code-block:: rust
+
+    drop(tcp_stream);
+
+Örnek: Client Programdan Server Programa Yazı Gönderme
+------------------------------------------------------
+
+Aşağıdaki örnekte client program server programa bağlanıp klavyeden (stdin dosyasından) aldığı yazıları server programa
+yollamaktadır. server da alınan bu yazıları ekrana (stdout dosyasına) yazdırmaktadır. Client program *quit* yazısını
+gönderdiğinde hem kendisi hem de server program sonlanmaktadır.
+
+.. code-block:: rust
+
+    // server.rs
+
+    use std::net::{Ipv4Addr, SocketAddrV4, TcpListener, Shutdown};
+    use std::io::Read;
+
+    const PORT: u16 = 55555;
+
+    fn main() {
+        let tcp_listener = TcpListener::bind(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, PORT)).unwrap();
+
+        println!("waiting client connection...");
+
+        let (mut tcp_stream, client_addr) = match tcp_listener.accept() {
+            Err(msg) => {
+                eprintln!("{}", msg);
+                std::process::exit(0);
+            },
+            Ok(conn_info) => conn_info
+        };
+
+        println!("connected client: {}:{}", client_addr.ip(), client_addr.port());
+
+        let mut text: [u8; 1024] = [0; 1024];
+        loop {
+            let size = tcp_stream.read(&mut text).unwrap();
+            if size == 0 {
+                break;
+            }
+            let s = std::str::from_utf8(&text[0..size]).unwrap();
+            println!("{}", s);
+            if s == "quit" {
+               break;
+            }
+        }
+        tcp_stream.shutdown(Shutdown::Both).unwrap();
+    }
+
+.. code-block:: rust
+
+    // client.rs
+
+    use std::net::{Ipv4Addr, SocketAddrV4, TcpStream, Shutdown};
+    use std::io::{stdin, stdout, Write};
+
+    const PORT: u16 = 55555;
+
+    fn main() {
+        let mut tcp_stream = match TcpStream::connect(SocketAddrV4::new(Ipv4Addr::new(127, 0, 0, 1), PORT)) {
+            Err(msg) => {
+                eprintln!("{}", msg);
+                std::process::exit(0);
+            },
+            Ok(tcp_stream) => tcp_stream
+        };
+
+        let peer_addr = tcp_stream.peer_addr().unwrap();
+        println!("connected server: {}:{}", peer_addr.ip(), peer_addr.port());
+
+        let mut s = String::new();
+        loop {
+            print!("Bir yazı giriniz:");
+            stdout().flush().unwrap();
+            stdin().read_line(&mut s).unwrap();
+            let trimmed_s = s.trim();
+
+            let _ = tcp_stream.write(trimmed_s.as_bytes()).unwrap();
+
+            if trimmed_s == "quit" {
+                break;
+            }
+            s.clear();
+        }
+        tcp_stream.shutdown(Shutdown::Both).unwrap();
+    }
+
+Örnek: Yazının Ters Çevrilip Geri Gönderilmesi
+----------------------------------------------
+
+Yukarıdaki client-server programı biraz daha geliştirelim. Client yazıyı server'a göndersin, server da yazıyı ters
+çevirip client'a geri göndersin.
+
+.. code-block:: rust
+
+    // server.rs
+
+    use std::net::{Ipv4Addr, SocketAddrV4, TcpListener, Shutdown};
+    use std::io::{Read, Write};
+
+    const PORT: u16 = 55555;
+
+    fn main() {
+        let tcp_listener = TcpListener::bind(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, PORT)).unwrap();
+
+        println!("waiting client connection...");
+
+        let (mut tcp_stream, client_addr) = match tcp_listener.accept() {
+            Err(msg) => {
+                eprintln!("{}", msg);
+                std::process::exit(0);
+            },
+            Ok(conn_info) => conn_info
+        };
+
+        println!("connected client: {}:{}", client_addr.ip(), client_addr.port());
+
+        let mut text: [u8; 1024] = [0; 1024];
+        loop {
+            let size = tcp_stream.read(&mut text).unwrap();
+            if size == 0 {
+                break;
+            }
+            let s = std::str::from_utf8(&text[0..size]).unwrap();
+            println!("{}", s);
+            if s == "quit" {
+               break;
+            }
+
+            let rev_s: String = s.chars().rev().collect();
+            let _ = tcp_stream.write(rev_s.as_bytes()).unwrap();
+        }
+        tcp_stream.shutdown(Shutdown::Both).unwrap();
+    }
+
+.. code-block:: rust
+
+    // client.rs
+
+    use std::net::{Ipv4Addr, SocketAddrV4, TcpStream, Shutdown};
+    use std::io::{stdin, stdout, Write, Read};
+
+
+    const PORT: u16 = 55555;
+
+    fn main() {
+        let mut tcp_stream = match TcpStream::connect(SocketAddrV4::new(Ipv4Addr::new(127, 0, 0, 1), PORT)) {
+            Err(msg) => {
+                eprintln!("{}", msg);
+                std::process::exit(0);
+            },
+            Ok(tcp_stream) => tcp_stream
+        };
+
+        let peer_addr = tcp_stream.peer_addr().unwrap();
+        println!("connected server: {}:{}", peer_addr.ip(), peer_addr.port());
+
+        let mut s = String::new();
+        loop {
+            print!("Bir yazı giriniz:");
+            stdout().flush().unwrap();
+            stdin().read_line(&mut s).unwrap();
+            let trimmed_s = s.trim();
+
+            let _ = tcp_stream.write(trimmed_s.as_bytes()).unwrap();
+
+            if trimmed_s == "quit" {
+                break;
+            }
+            s.clear();
+
+            let mut text: [u8; 1024] = [0; 1024];
+            let size = tcp_stream.read(&mut text).unwrap();
+            if size == 0 {
+                break;
+            }
+            let s = std::str::from_utf8(&text[0..size]).unwrap();
+            println!("{}", s);
+        }
+        tcp_stream.shutdown(Shutdown::Both).unwrap();
+    }
+
+Çok Client'lı Server Programları
+--------------------------------
+
+Şimdi de çok client'lı server programların yazımı üzerinde duralım. Server program her ``accept`` işlemi yaptığında yeni
+bir client ile bağlantı kurar. ``TcpListener`` yapısının ``accept`` metodu da yeni bağlanılan client ile konuşmakta
+kullanılacak yeni bir ``TcpStream`` nesnesi vermektedir. Yani biz ``accept`` işlemini bir döngü içerisinde yaparsak
+birden fazla client ile bağlanabiliriz. Ancak çok client'lı server programların asıl zor olan tarafı aynı anda server'ın
+bu client'larla konuşmasıdır. Tek akışlı bir programda bir client için ``read`` ile okuma yapıldığında akış bloke olur,
+diğer client'larla konuşma yapılamaz. İşte bu biçimde uygulamalar için dört temel IO modeli kullanılmaktadır:
+
+1) Thread modeli
+2) Multiplexed IO modeli
+3) Asenkron IO modeli
+4) Async/Await modeli
+
+Biz kursumuzda yalnızca thread modelini açıklayacağız. Bu modelde server program her client bağlantısını kurduğunda yeni
+bir thread yaratır ve o client ile o thread'in konuşmasını sağlar. Böylece bir thread bloke olduğunda diğer thread'ler
+diğer client'larla konuşmaya devam edecektir.
+
+Multiplexed IO modelinde programcı bir döngü içerisinde ``select`` ya da ``poll`` isimli fonksiyonları çağırarak bekler.
+Ancak bu fonksiyonlara konuşulacak client'lara ilişkin soket nesnelerini verir. Bu fonksiyon eğer hiçbir client'ta
+hareket yoksa blokede akışı bekletir. Eğer en az bir client için bir olay gerçekleşmişse blokeyi çözer ve hangi
+soketlere ilişkin hangi olayların gerçekleştiğini programcıya bildirir. Programcı da gereğini yaparak yeniden bu
+fonksiyonları çağırır. ``select``/``poll`` modeli UNIX türevi sistemlerdeki en çok kullanılan modeldir. Linux işletim
+sisteminde ``epoll`` isimli daha yetenekli ve performansı daha yüksek bir ``poll`` türevi fonksiyon da bulunmaktadır.
+Windows sistemleri de bu modeli desteklemektedir.
+
+Asenkron IO modeli de oldukça yaygın kullanılmaktadır. Bu modelde bir iş başlatılır ancak arka planda sürdürülür. Yani
+bloke oluşmamaktadır. Başlatılan işe ilişkin bir durum gerçekleştiğinde programcının belirlediği fonksiyonlar çağrılır.
+Böylece programcı thread yaratmadan bir grup soketten okuma yapmak isteyebilir. Örneğin okuma istekleri için koşul
+gerçekleştiğinde (karşı taraf sokete yazma yapmış olabilir) programcının fonksiyonu asenkron bir biçimde çağrılır.
+Programcı da fonksiyonda okumayı yapıp yeniden yeni işlemi başlatır. Bu modelde de aslında arka planda işletim sistemi
+tarafından thread'ler yaratılmaktadır. Ancak server programı yazan bunu kendisi yapmamaktadır. Windows'ta
+*IO Completion Port* denilen asenkron IO modeli en çok tercih edilen modeldir.
+
+Async/Await modeli bir çeşit *cooperative multitask* ortam sunmaktadır. Burada aynı thread'de birden fazla akış bir olay
+döngüsü içerisinde oluşturulmaktadır. Son yıllarda eski programlama dillerine *coroutine* ismi altında async/await
+modeli eklenmiştir ve Rust gibi yeni dillerde de bu modeli uygulamak için dil özellikleri tanımlanmıştır. Ancak biz
+kursumuzda bu async/await modelini görmeyeceğiz.
+
+Thread Modeli ile Çok Client'lı Server
+--------------------------------------
+
+Çok client'lı uygulamalar için thread modeli yukarıda da belirttiğimiz gibi oldukça kolaydır. Döngü içerisinde
+``accept`` yapılır. Her client bağlantısı için yeni bir thread yaratılır ve bağlanılan client'la o thread'in konuşması
+sağlanır. Yukarıdaki server uygulamasını basit bir biçimde çok client'lı hale aşağıdaki gibi getirebiliriz:
+
+.. code-block:: rust
+
+    use std::net::{Ipv4Addr, SocketAddrV4, TcpListener, TcpStream, Shutdown, SocketAddr};
+    use std::io::{Read, Write};
+    use std::thread;
+
+    const PORT: u16 = 55555;
+
+    fn main() {
+        let tcp_listener = TcpListener::bind(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, PORT)).unwrap();
+
+        loop {
+            println!("waiting client connection...");
+
+            match tcp_listener.accept() {
+                Err(msg) => {
+                    eprintln!("{}", msg);
+                    continue;
+                },
+                Ok((tcp_stream, client_addr)) => thread::spawn(move || {
+                    handle_client(tcp_stream, client_addr)
+                })
+            };
+        }
+    }
+
+    fn handle_client(mut tcp_stream: TcpStream, client_addr: SocketAddr) -> std::io::Result<()> {
+        println!("connected client: {}:{}", client_addr.ip(), client_addr.port());
+
+        let mut text: [u8; 1024] = [0; 1024];
+        loop {
+            let size = tcp_stream.read(&mut text)?;
+            if size == 0 {
+                break;
+            }
+            let s = std::str::from_utf8(&text[0..size]).unwrap();
+            println!("{}:{} => {}", client_addr.ip(), client_addr.port(), s);
+            if s == "quit" {
+                break;
+            }
+
+            let rev_s: String = s.chars().rev().collect();
+            let _ = tcp_stream.write(rev_s.as_bytes()).unwrap();
+        }
+        tcp_stream.shutdown(Shutdown::Both);
+
+        Ok(())
+    }
+
+Burada artık ``accept`` işleminin döngü içerisinde yapıldığına dikkat ediniz:
+
+.. code-block:: rust
+
+    loop {
+        println!("waiting client connection...");
+
+        match tcp_listener.accept() {
+            Err(msg) => {
+                eprintln!("{}", msg);
+                continue;
+            },
+            Ok((tcp_stream, client_addr)) => thread::spawn(move || {
+                handle_client(tcp_stream, client_addr)
+            })
+        };
+    }
+
+Her client ile bağlantı sağlandığında yeni bir thread yaratılıp ``handle_client`` fonksiyonu çağrılmıştır. Bu fonksiyon
+farklı client'lar için aynı şeyi yapmaktadır:
+
+.. code-block:: rust
+
+    fn handle_client(mut tcp_stream: TcpStream, client_addr: SocketAddr) -> std::io::Result<()> {
+        println!("connected client: {}:{}", client_addr.ip(), client_addr.port());
+
+        let mut text: [u8; 1024] = [0; 1024];
+        loop {
+            let size = tcp_stream.read(&mut text)?;
+            if size == 0 {
+                break;
+            }
+            let s = std::str::from_utf8(&text[0..size]).unwrap();
+            println!("{}:{} => {}", client_addr.ip(), client_addr.port(), s);
+            if s == "quit" {
+                break;
+            }
+
+            let rev_s: String = s.chars().rev().collect();
+            let _ = tcp_stream.write(rev_s.as_bytes()).unwrap();
+        }
+        tcp_stream.shutdown(Shutdown::Both);
+
+        Ok(())
+    }
+
+Örneği bir bütün olarak aşağıda veriyoruz.
+
+.. code-block:: rust
+
+    // server.rs
+
+    use std::net::{Ipv4Addr, SocketAddrV4, TcpListener, TcpStream, Shutdown, SocketAddr};
+    use std::io::{Read, Write};
+    use std::thread;
+
+    const PORT: u16 = 55555;
+
+    fn main() {
+        let tcp_listener = TcpListener::bind(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, PORT)).unwrap();
+
+        loop {
+            println!("waiting client connection...");
+
+            match tcp_listener.accept() {
+                Err(msg) => {
+                    eprintln!("{}", msg);
+                    continue;
+                },
+                Ok((tcp_stream, client_addr)) => thread::spawn(move || {
+                    handle_client(tcp_stream, client_addr)
+                })
+            };
+        }
+    }
+
+    fn handle_client(mut tcp_stream: TcpStream, client_addr: SocketAddr) -> std::io::Result<()> {
+        println!("connected client: {}:{}", client_addr.ip(), client_addr.port());
+
+        let mut text: [u8; 1024] = [0; 1024];
+        loop {
+            let size = tcp_stream.read(&mut text)?;
+            if size == 0 {
+                break;
+            }
+            let s = std::str::from_utf8(&text[0..size]).unwrap();
+            println!("{}:{} => {}", client_addr.ip(), client_addr.port(), s);
+            if s == "quit" {
+                break;
+            }
+
+            let rev_s: String = s.chars().rev().collect();
+            let _ = tcp_stream.write(rev_s.as_bytes()).unwrap();
+        }
+        tcp_stream.shutdown(Shutdown::Both);
+
+        Ok(())
+    }
+
+.. code-block:: rust
+
+    // client.rs
+
+    use std::net::{Ipv4Addr, SocketAddrV4, TcpStream, Shutdown};
+    use std::io::{stdin, stdout, Write, Read};
+
+
+    const PORT: u16 = 55555;
+
+    fn main() {
+        let mut tcp_stream = match TcpStream::connect(SocketAddrV4::new(Ipv4Addr::new(127, 0, 0, 1), PORT)) {
+            Err(msg) => {
+                eprintln!("{}", msg);
+                std::process::exit(0);
+            },
+            Ok(tcp_stream) => tcp_stream
+        };
+
+        let peer_addr = tcp_stream.peer_addr().unwrap();
+        println!("connected server: {}:{}", peer_addr.ip(), peer_addr.port());
+
+        let mut s = String::new();
+        loop {
+            print!("Bir yazı giriniz:");
+            stdout().flush().unwrap();
+            stdin().read_line(&mut s).unwrap();
+            let trimmed_s = s.trim();
+
+            let _ = tcp_stream.write(trimmed_s.as_bytes()).unwrap();
+
+            if trimmed_s == "quit" {
+                break;
+            }
+            s.clear();
+
+            let mut text: [u8; 1024] = [0; 1024];
+            let size = tcp_stream.read(&mut text).unwrap();
+            if size == 0 {
+                break;
+            }
+            let s = std::str::from_utf8(&text[0..size]).unwrap();
+            println!("{}", s);
+        }
+        tcp_stream.shutdown(Shutdown::Both).unwrap();
+    }
+
+BufReader ve BufWriter Kullanımı
+--------------------------------
+
+Biz ``TcpStream`` nesnesini vererek ondan ``BufReader`` ve ``BufWriter`` nesneleri oluşturabiliriz. Bu sayede daha
+yüksek seviyeli işlem yapan metotları kullanma olanağı elde edebiliriz. Örneğin:
+
+.. code-block:: rust
+
+    let buf_reader = BufReader::new(tcp_stream);
+    let buf_writer = BufWriter::new(tcp_stream);
+
+``BufReader`` ve ``BufWriter`` yapılarının ``new`` ilişkili fonksiyonlarının sırasıyla ``Read`` ve ``Write``
+trait'lerini destekleyen herhangi türden bir değeri parametre olarak alabildiğini anımsayınız.
+
+Yukarıda yapmış olduğumuz örneği bu kez ``BufReader`` ve ``BufWriter`` yapılarını kullanarak aşağıda yeniden yapıyoruz:
+
+.. code-block:: rust
+
+    // server.rs
+
+    use std::net::{Ipv4Addr, SocketAddrV4, TcpListener, TcpStream, Shutdown, SocketAddr};
+    use std::io::{Read, Write, BufRead, BufReader, BufWriter};
+    use std::thread;
+
+    const PORT: u16 = 55555;
+
+    fn main() {
+        let tcp_listener = TcpListener::bind(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, PORT)).unwrap();
+
+        loop {
+            println!("waiting client connection...");
+
+            match tcp_listener.accept() {
+                Err(msg) => {
+                    eprintln!("{}", msg);
+                    continue;
+                },
+                Ok((tcp_stream, client_addr)) => thread::spawn(move || {
+                    handle_client(tcp_stream, client_addr)
+                })
+            };
+        }
+    }
+
+    fn handle_client(mut tcp_stream: TcpStream, client_addr: SocketAddr) -> std::io::Result<()> {
+        println!("connected client: {}:{}", client_addr.ip(), client_addr.port());
+
+        let mut buf_reader = BufReader::new(tcp_stream.try_clone()?);
+        let mut buf_writer = BufWriter::new(tcp_stream);
+
+        loop {
+            let mut line = String::new();
+            let size = buf_reader.read_line(&mut line)?;
+
+
+            if size ==  0 {
+                break;
+            }
+
+            print!("{}:{} => {}", client_addr.ip(), client_addr.port(), line);
+            if line == "quit" {
+                break;
+            }
+
+            if line.ends_with('\n') {
+                line.pop();
+            }
+            let mut reversed: String = line.chars().rev().collect();
+            reversed.push('\n');
+
+            let _ = buf_writer.write_all(reversed.as_bytes())?;
+            buf_writer.flush();
+        }
+        buf_reader.get_ref().shutdown(Shutdown::Write)?;
+        drop(buf_reader);
+        drop(buf_writer);
+
+        Ok(())
+    }
+
+.. code-block:: rust
+
+    // client.rs
+
+    use std::net::{Ipv4Addr, SocketAddrV4, TcpStream, Shutdown};
+    use std::io::{Read, Write, BufRead, BufReader, BufWriter, stdout, stdin};
+
+    const PORT: u16 = 55555;
+
+    fn main() {
+        let mut tcp_stream = match TcpStream::connect(SocketAddrV4::new(Ipv4Addr::new(127, 0, 0, 1), PORT)) {
+            Err(msg) => {
+                eprintln!("{}", msg);
+                std::process::exit(0);
+            },
+            Ok(tcp_stream) => tcp_stream
+        };
+
+        let peer_addr = tcp_stream.peer_addr().unwrap();
+        println!("connected server: {}:{}", peer_addr.ip(), peer_addr.port());
+
+        let mut buf_reader = BufReader::new(tcp_stream.try_clone().unwrap());
+        let mut buf_writer = BufWriter::new(tcp_stream);
+
+        let mut s = String::new();
+        loop {
+            print!("Bir yazı giriniz:");
+            stdout().flush().unwrap();
+            stdin().read_line(&mut s).unwrap();
+
+            let _ = buf_writer.write_all(s.as_bytes());
+            buf_writer.flush();
+
+            if s == "quit\r\n" {
+                break;
+            }
+            s.clear();
+
+            let mut line = String::new();
+            let _ = buf_reader.read_line(&mut line).unwrap();
+            print!("{}", line);
+        }
+        buf_reader.get_ref().shutdown(Shutdown::Write).unwrap();
+        drop(buf_reader);
+        drop(buf_writer);
+    }
+
+==========================
+Rust'ta UDP/IP Programlama
+==========================
+
+UDP Haberleşmesi
+----------------
+
+Şimdi de Rust'ta UDP/IP programlama üzerinde duralım. Daha önceden de belirttiğimiz gibi UDP haberleşmesi paket
+(datagram) temelinde yapılmaktadır. Gönderen taraf paketi gönderir, alan taraf bunun tamamını alır. Haberleşmede bir
+bağlantı söz konusu değildir. Herhangi bir akış kontrolü de uygulanmamaktadır. Yani gönderen taraf paketi gönderir ancak
+karşı tarafın bunu alıp almadığını bilemez.
+
+TCP protokolünde genel olarak bağlanmak isteyen taraf istemci, bağlantıyı kabul eden taraf sunucu durumundadır. Ancak
+UDP haberleşmesinde istemci-sunucu kavramları tam belirgin halde değildir. UDP haberleşmesinde daha çok hizmet verme
+durumuna göre hangi programın sunucu hangi programın istemci olduğu anlaşılmaktadır. UDP haberleşmesinde genellikle
+okuma yapan taraf sunucu olarak isimlendirilmektedir.
+
+Sunucu ve İstemci Programların Organizasyonu
+--------------------------------------------
+
+Rust'ta ve aşağı seviyeli soket programlamada UDP haberleşmesi oldukça kolaydır. Aşağı seviyeli soket programlamada
+sunucu program şu adımlardan geçilerek oluşturulmaktadır:
+
+.. figure:: _static/udp-server-akisi.png
+    :alt: UDP sunucu adımları: soket yaratma, bağlama, gönderme/alma, kapatma
+    :align: center
+
+İstemci program da şu adımlardan geçilerek oluşturulmaktadır:
+
+.. figure:: _static/udp-client-akisi.png
+    :alt: UDP istemci adımları: soket yaratma, isteğe bağlı bağlama, gönderme/alma, kapatma
+    :align: center
+
+UdpSocket Yapısı
+----------------
+
+Rust'ta UDP haberleşmesi için ``std::net`` modülündeki ``UdpSocket`` yapısı kullanılmaktadır. Bu yapının ``bind`` isimli
+ilişkili fonksiyonu arka planda soketi yaratıp bind işlemini yapmaktadır:
+
+.. code-block:: rust
+
+    pub fn bind<A: ToSocketAddrs>(addr: A) -> Result<UdpSocket>
+
+Görüldüğü gibi fonksiyonun parametresi yine *end point* almaktadır. Örneğin sunucu taraf ``UdpSocket`` nesnesini şöyle
+oluşturabilir:
+
+.. code-block:: rust
+
+    let udp_socket = UdpSocket::bind("0.0.0.0:55555").unwrap();
+
+Burada anımsanacağı gibi *0.0.0.0* IP adresi *herhangi bir network kartından gelen paketler* anlamına gelmektedir.
+Burada sunucu 55555 numaralı UDP portunu kullanmaktadır.
+
+Paketlerin Alınması
+-------------------
+
+UDP'de karşı tarafın gönderdiği paketler ``recv_from`` isimli metotla alınmaktadır:
+
+.. code-block:: rust
+
+    pub fn recv_from(&self, buf: &mut [u8]) -> Result<(usize, SocketAddr)>
+
+Başarı durumunda geri döndürülen demetin ilk elemanı byte dizisine yerleştirilen byte sayısını, ikinci elemanı ise
+paketi gönderen host'un IP adresini ve port numarasını belirtmektedir. Eğer metoda geçirilen ``buf`` parametresindeki
+dizi küçük kalıyorsa yani UDP paketi bu dizinin uzunluğundan büyükse paketin geri kalan kısmı atılmaktadır. Basit bir
+sunucu program şöyle olabilir:
+
+.. code-block:: rust
+
+    use std::net::{UdpSocket};
+
+    fn main() {
+        let udp_socket = UdpSocket::bind("0.0.0.0:55555").unwrap();
+        let mut buf = [0u8; 4096];
+
+        loop {
+            println!("waiting message...");
+            let (size, sock_addr) = udp_socket.recv_from(&mut buf).unwrap();
+            let s = std::str::from_utf8(&buf[0..size]).unwrap();
+            if s == "quit" {
+                break;
+            }
+            print!("Message from {}:{} => {}", sock_addr.ip(), sock_addr.port(), s);
+        }
+    }
+
+Paketlerin Gönderilmesi
+-----------------------
+
+Karşı tarafa UDP paketi göndermek için ``send_to`` metodu kullanılmaktadır:
+
+.. code-block:: rust
+
+    pub fn send_to<A: ToSocketAddrs>(&self, buf: &[u8], addr: A) -> Result<usize>
+
+Görüldüğü gibi metot bizden gönderilecek byte'lara ilişkin diziyi ve karşı tarafın end point adresini istemektedir. Bu
+durumda istemci program da şöyle yazılabilir:
+
+.. code-block:: rust
+
+    use std::io::{stdin, stdout, Write};
+    use std::net::{UdpSocket, SocketAddr};
+    use std::str::FromStr;
+
+    fn main() {
+        let udp_socket = UdpSocket::bind("0.0.0.0:0").unwrap();
+
+        let mut s = String::new();
+        loop {
+
+            print!("Bir yazı giriniz:");
+            stdout().flush().unwrap();
+            stdin().read_line(&mut s).unwrap();
+            let trimmed_s = s.trim();
+
+            let _ = udp_socket.send_to(trimmed_s.as_bytes(), SocketAddr::from_str("127.0.0.1:55555").unwrap()).unwrap();
+            if trimmed_s == "quit" {
+                break;
+            }
+            s.clear();
+        }
+    }
+
+Örnek: Yazının Ters Çevrilip Geri Gönderilmesi
+----------------------------------------------
+
+Aşağıda sunucu program UDP paketiyle aldığı yazıyı ters çevirip istemciye yine UDP paket olarak göndermektedir.
+
+.. code-block:: rust
+
+    // udpserver.rs
+
+    use std::net::{UdpSocket};
+
+    fn main() {
+        let udp_socket = UdpSocket::bind("0.0.0.0:55555").unwrap();
+        let mut buf = [0u8; 4096];
+
+        loop {
+            let (size, sock_addr) = udp_socket.recv_from(&mut buf).unwrap();
+            let s = std::str::from_utf8(&buf[0..size]).unwrap();
+            println!("Message from {}:{} => {}", sock_addr.ip(), sock_addr.port(), s);
+
+            let mut reversed: String = s.chars().rev().collect();
+            let _ = udp_socket.send_to(reversed.as_bytes(), sock_addr).unwrap();
+        }
+    }
+
+.. code-block:: rust
+
+    // udpclient.rs
+
+    use std::io::{stdin, stdout, Write};
+    use std::net::{UdpSocket, SocketAddr};
+    use std::str::FromStr;
+
+    fn main() {
+        let udp_socket = UdpSocket::bind("0.0.0.0:0").unwrap();
+
+        let mut s = String::new();
+        let mut buf = [0u8; 4096];
+
+        loop {
+
+            print!("Bir yazı giriniz:");
+            stdout().flush().unwrap();
+            stdin().read_line(&mut s).unwrap();
+            let trimmed_s = s.trim();
+
+            let _ = udp_socket.send_to(trimmed_s.as_bytes(), SocketAddr::from_str("127.0.0.1:55555").unwrap()).unwrap();
+
+            let (size, sock_addr) = udp_socket.recv_from(&mut buf).unwrap();
+            let reverse = std::str::from_utf8(&buf[0..size]).unwrap();
+            println!("{}", reverse);
+
+            if trimmed_s == "quit" {
+                break;
+            }
+            s.clear();
+        }
+    }
